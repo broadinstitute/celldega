@@ -1,0 +1,345 @@
+# Storyboard: Fig 2, Clerk making sense of an Atera human kidney section.
+#
+# The conversation is a real Clerk session (notebooks/clerk/Clerk_Atera_Kidney_Figure.ipynb,
+# saved in notebooks/clerk/clerk_files/atera_kidney_figure), copied into the build by
+# figures/tools/prepare_kidney.py. Each `clerk_row` panel renders the saved case as the
+# gallery page does (Landscape | Clustergram | Clerk, linked), opens parts of the
+# conversation and clicks its links, so the views show what a reader clicking them sees.
+
+id: kidney
+technology: Xenium
+base_url: https://raw.githubusercontent.com/broadinstitute/Celldega_Atera_v1_WTA_Kidney_non_diseased_FFPE/3a46ab4db67821eef3b8ff8d1c3704fb7b3bb48f
+
+views:
+  section: {target: [28322, 16570], zoom: -6.6}
+
+rows:
+  - id: a
+    title: Clerk reads the linked views
+    titles_inside: true
+    layout:
+      col:
+        - row: [a1, a2, a3, a4, a5]
+        - {row: [aclerk, aclaude], gap: 140}
+      gap: 84
+    links:
+      - {from: {panel: a1, side: bottom}, to: aclerk, route: down, entry: 0.42, channel: 0}
+      - {from: {panel: a2, side: bottom}, to: aclerk, route: down, entry: 0.46, channel: 1}
+      - {from: {panel: a3, side: bottom}, to: aclerk, route: down, entry: 0.50, channel: 2}
+      - {from: {panel: a4, side: bottom}, to: aclerk, route: down, entry: 0.54, channel: 3}
+      - {from: {panel: a5, side: bottom}, to: aclerk, route: down, entry: 0.58, channel: 4}
+      - {from: {panel: aclerk, side: right}, to: {panel: aclaude, side: left}, route: straight, head: both}
+    panels:
+      - id: a1
+        title: "Landscape: image + view"
+        widget: landscape
+        view: section
+        size: [520, 330]
+        action: "Share your current view"
+        bubble: {x: 3, y: 74}
+      - id: a2
+        title: "Clustergram: gene expression"
+        widget: clustergram
+        matrix: expression.zarr
+        rank_dim: 5
+        size: [460, 300]
+        logo: assets/scanpy.png
+        action: "Share gene expression signatures"
+        bubble: {x: 3, y: 74}
+      - id: a3
+        title: "Clustergram: neighborhood enrichment"
+        widget: clustergram
+        matrix: nhood_enrichment.zarr
+        size: [400, 300]
+        logo: assets/squidpy.png
+        action: "Share neighborhood enrichment"
+        bubble: {x: 3, y: 74}
+      - id: a4
+        title: "Yearbook: cell portraits"
+        widget: yearbook
+        cluster_attr: cluster
+        front_end_query: {cluster: {attr: cluster, value: "20"}, gene: NPHS2, max_cells: 40}
+        num_rows: 2
+        num_cols: 4
+        portrait_size_um: 30
+        size: [520, 360]
+        action: "Share cell portraits"
+        bubble: {x: 3, y: 74}
+      - id: a5
+        title: "Enrich"
+        title_inside: bottom-right
+        widget: enrich
+        genes: cluster_16_markers
+        library: CellMarker_2024
+        size: [360, 420]
+        shot: widget
+        settle_ms: 5000
+        action: "Share gene-set results"
+        bubble: {x: 3, y: 60}
+      - id: aclerk
+        static:
+          images: [assets/celldega_mark.svg]
+          caption: "Clerk"
+          lines: ["Sends Claude what the views show (images, values) with your question",
+                  "Answers with links that restore the views; labels clusters"]
+          direction: row
+        aspect: 9
+        bubbles:
+          - {text: "Ask a question", x: 64, y: -16}
+      - id: aclaude
+        static:
+          caption: "Claude"
+          lines: ["through Claude Code"]
+          direction: row
+        aspect: 4.2
+
+  - id: b
+    title: A conversation with Clerk
+    titles_inside: true
+    layout:
+      row:
+        - col:
+            - blab
+            - b2a
+            - row: [b2b, b2c, b2d]
+          gap: 76
+          margin_right: 100
+        - {cell: bclerk, width: 620}
+    links:
+      - {from: {panel: blab, side: right, at: 0.4}, to: {panel: bclerk, mark: q2views, side: left}, route: into, lane: 0}
+      - {from: {panel: bclerk, mark: showboth2, side: left}, to: {panel: blab, side: right, at: 0.62}, route: gutter, lane: 1, color: link}
+      - {from: {panel: bclerk, mark: fig2a, side: top-left}, to: {panel: b2a, side: right}, route: gutter, exit: up, lane: 2, color: link}
+      - {from: {panel: bclerk, mark: fig2b, side: top-left}, to: {panel: b2b, side: top}, route: gutter, exit: up, lane: 5, level: 2, color: link}
+      - {from: {panel: bclerk, mark: fig2c, side: top-left}, to: {panel: b2c, side: top}, route: gutter, exit: up, lane: 3, level: 1, color: link}
+      - {from: {panel: bclerk, mark: fig2d, side: top-left}, to: {panel: b2d, side: top}, route: gutter, exit: up, lane: 4, level: 0, color: link}
+    panels:
+      - id: bclerk
+        title: Clerk
+        title_inside: top-right
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: &matrices
+          - {name: Gene expression, url: expression.zarr}
+          - {name: Neighborhood enrichment, url: nhood_enrichment.zarr}
+        view: section
+        widths: [640, 560, 560]
+        height: 650
+        rank_dim: 5
+        shot: clerk
+        settle_ms: 9000
+        actions:
+          - {keep_turns: [0, 1]}
+          - {open_section: "Evidence", turn: 1}
+          - {fold: "^(Work|Enrichr)"}
+          - {hide_text: "^Sent with"}
+          - {hide_text: "^(A conversation named|Saved this conversation|Reopen it with|Reopened conversation)"}
+          # Room above each evidence bullet, for the arrows leaving its link.
+          - {clerk_css: ".celldega-clerk li { margin-top: 10px !important; }"}
+          # Parts not needed for the figure, cut with a torn divider.
+          - {cut: "^Enrichr", turn: 0, scope: "details"}
+          - {cut: "^Look at single cells", turn: 0, scope: "p"}
+          - {cut: "^Proximal tubule", turn: 1, scope: "li"}
+          - {cut: "^Zoom to the T and B", turn: 1, scope: "p"}
+          - {mark_text: "Fig 2A", turn: 1, within: "a.clerk-view", mark: fig2a, space_above: 22}
+          - {mark_text: "Fig 2B", turn: 1, within: "a.clerk-view", mark: fig2b, space_above: 22}
+          - {mark_text: "Fig 2C", turn: 1, within: "a.clerk-view", mark: fig2c, space_above: 22}
+          - {mark_text: "Fig 2D", turn: 1, within: "a.clerk-view", mark: fig2d, space_above: 22}
+          - {unroll_clerk: true, wait: 1500}
+          - {mark_css: "img", turn: 1, mark: q2views}
+          - {mark_text: "Show both views", turn: 1, within: "a", mark: showboth2}
+          - {mark_text: "Fig 2A", turn: 1, within: "a.clerk-view", mark: fig2a}
+          - {mark_text: "Fig 2B", turn: 1, within: "a.clerk-view", mark: fig2b}
+          - {mark_text: "Fig 2C", turn: 1, within: "a.clerk-view", mark: fig2c}
+          - {mark_text: "Fig 2D", turn: 1, within: "a.clerk-view", mark: fig2d}
+        highlight: [showboth2, fig2a, fig2b, fig2c, fig2d]
+        bubbles:
+          - {text: "Click to return to the views sent with the question", mark: showboth2, side: right}
+      - id: blab
+        title: "Clerk's labels on the views, sent with question 2"
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [640, 560, 560]
+        height: 650
+        rank_dim: 5
+        shot: views
+        settle_ms: 9000
+        action: "Ask Clerk about cluster expression signatures"
+        bubble: {x: 2, y: 18, tail: false}
+        logo_bubble: assets/scanpy.png
+      - id: b2a
+        title: "Fig 2A, glomerulus: both views return"
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [640, 560, 560]
+        height: 650
+        rank_dim: 5
+        shot: views
+        settle_ms: 9000
+        actions:
+          - {open_section: "Evidence", turn: 1}
+          - {click_text: "Fig 2A", turn: 1, within: "a.clerk-view", wait: 9000}
+        action: "Ask Clerk about neighborhood enrichment"
+        bubble: {x: 2, y: 18, tail: false}
+        logo_bubble: assets/squidpy.png
+      - id: b2b
+        title: "Fig 2B: collecting duct"
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [640, 560, 560]
+        height: 440
+        shot: landscape
+        settle_ms: 9000
+        actions:
+          - {open_section: "Evidence", turn: 1}
+          - {click_text: "Fig 2B", turn: 1, within: "a.clerk-view", wait: 9000}
+      - id: b2c
+        title: "Fig 2C: artery walls"
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [640, 560, 560]
+        height: 440
+        shot: landscape
+        settle_ms: 9000
+        actions:
+          - {open_section: "Evidence", turn: 1}
+          - {click_text: "Fig 2C", turn: 1, within: "a.clerk-view", wait: 9000}
+      - id: b2d
+        title: "Fig 2D: lymphoid aggregates"
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [640, 560, 560]
+        height: 440
+        shot: landscape
+        settle_ms: 9000
+        actions:
+          - {open_section: "Evidence", turn: 1}
+          - {click_text: "Fig 2D", turn: 1, within: "a.clerk-view", wait: 9000}
+
+  - id: c
+    title: Why do glomerular endothelial cells carry podocyte genes?
+    titles_inside: true
+    channel: 84
+    layout:
+      row:
+        - col:
+            - row: [c3b, czoom]
+            - cyb
+          gap: 60
+          margin_right: 100
+        - {cell: cclerk, width: 620}
+    boxes:
+      - {over: czoom, name: nphs2_tiles, rows: [NPHS2], cols: ["16", "20"], color: link}
+    links:
+      - {from: {panel: czoom, box: nphs2_tiles, side: right}, to: {panel: cclerk, mark: q3, side: left}, route: into, lane: 1, color: link}
+      - {from: {panel: cclerk, mark: fig3b, side: top-left, between: ehd3_above}, to: {panel: c3b, side: bottom}, route: below, exit: up, lane: 0, color: link, thin: true}
+      - {from: {panel: cyb, side: right}, to: {panel: cclerk, mark: q4, side: left}, route: into, lane: 2}
+    panels:
+      - id: cclerk
+        title: Clerk
+        title_inside: top-right
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [640, 560, 560]
+        height: 650
+        rank_dim: 5
+        shot: clerk
+        settle_ms: 9000
+        actions:
+          - {keep_turns: [2, 3]}
+          - {open_section: "Evidence", turn: 2}
+          - {open_section: "Evidence", turn: 3}
+          - {fold: "^(Work|Enrichr)"}
+          - {hide_text: "^Sent with"}
+          - {hide_text: "^Show (this|both) views?"}
+          - {hide_text: "^(A conversation named|Saved this conversation|Reopen it with|Reopened conversation)"}
+          # Fewer pictures in the text: the views are shown beside it.
+          - {clerk_css: ".celldega-clerk .clerk-turn img { display: none; } .celldega-clerk li { margin-top: 10px !important; }"}
+          - {cut: "^Clerk showed", turn: 2, scope: "div"}
+          - {cut: "^Tests whether", turn: 2, scope: "div"}
+          - {cut: "^(The pattern fits contact|Cluster 20 keeps its own identity)", turn: 2, scope: "li"}
+          - {cut: "^\\S?\\s*Changed the Landscape", turn: 2, scope: "div"}
+          # Turn 3's notebook suggestion: turn 5 drafts it.
+          - {cut: "^A notebook could test this", turn: 2, scope: "p"}
+          - {cut: "^\\S?\\s*Suggested an analysis notebook", turn: 2, scope: "div"}
+          - {cut: "^Own identity kept", turn: 3, scope: "li"}
+          - {cut: "^Show cluster 20 cells that have no podocyte", turn: 3, scope: "p"}
+          - {hide_text: "^(Tests whether|the number of neighboring podocytes|scale with|Peritubular endothelium \\(cluster 13\\) serves)"}
+          - {unroll_clerk: true, wait: 1500}
+          - {mark_text: "Why does endothelial cluster 20", turn: 2, mark: q3}
+          - {mark_text: "Fig 3B", turn: 2, within: "a.clerk-view", mark: fig3b}
+          # The gene link on the line above Fig 3B's (the arrow leaves between them).
+          - {mark_text: "EHD3", turn: 2, within: "li .clerk-gene:visible", nth: 0, mark: ehd3_above}
+          - {mark_text: "The Yearbook now shows", turn: 3, mark: q4}
+        highlight: [q3, fig3b]
+      - id: c3b
+        title: "Fig 3B's glomerulus: the two cell types"
+        widget: clerk_row
+        conversation: conversation.json
+        matrices: *matrices
+        view: section
+        widths: [560, 560, 560]
+        height: 560
+        shot: landscape
+        settle_ms: 9000
+        max_tiles_to_view: 60
+        actions:
+          - {open_section: "Evidence", turn: 2}
+          - {click_text: "Fig 3B", turn: 2, within: "a.clerk-view", wait: 12000}
+          - {apply_part: landscape, changes: {clusters: ["16", "20"], sliders: {cell: 100}, layers: {transcripts: false}}, wait: 4000}
+          # Center the glomerulus (Fig 3B's view has it low and to the right).
+          - {apply_part: landscape, changes: {view: {target: [29397, 17400], zoom: -1.4}}, wait: 6000}
+        notes:
+          - {text: "podocytes (16), purple", x: 74, y: 22}
+          - {text: "glomerular endothelium (20), green", x: 66, y: 28}
+      - id: czoom
+        title: "Clustergram: podocyte and endothelial genes"
+        widget: clustergram
+        matrix: expression.zarr
+        size: [480, 440]
+        manual_cat: facts.case_col_cat
+        changes: {order: {col: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "17", "18", "19", "21", "22", "23", "24", "25", "26", "27", "16", "20"]}, crop: {row: [NPHS2, NPHS1, PTPRO, PODXL, EHD3, EMCN, PLAT, PECAM1], col: ["5", "7", "13", "25", "16", "20"]}}
+        shot: widget
+      - id: cyb
+        title: "Yearbook"
+        widget: yearbook
+        cluster_attr: cluster
+        actions:
+          - {type: "20", within: "xpath=//*[normalize-space(text())='Cluster:']/following-sibling::input[1]"}
+          - {type: NPHS2, within: "xpath=//*[normalize-space(text())='Gene:']/following-sibling::input[1]"}
+          - {click_button: Query, wait: 6000}
+          - {type: "NPHS2, EHD3", within: "input[placeholder='Gene search']", press: Enter, wait: 6000}
+        num_rows: 2
+        num_cols: 4
+        portrait_size_um: 20
+        size: [1200, 700]
+        # Numbered as Clerk refers to them (reading order).
+        notes:
+          - {text: "1", x: 3.2, y: 20.5}
+          - {text: "2", x: 28.2, y: 20.5}
+          - {text: "3", x: 53.2, y: 20.5}
+          - {text: "4", x: 78.2, y: 20.5}
+          - {text: "5", x: 3.2, y: 63.0}
+          - {text: "6", x: 28.2, y: 63.0}
+          - {text: "7", x: 53.2, y: 63.0}
+          - {text: "8", x: 78.2, y: 63.0}
+        shot: widget
+        action: "Query cluster 20, ranked by NPHS2"
+        bubble: {x: 57, y: 2, tail: false}
+
+caption: |
+  **Figure 2 (draft). Clerk makes sense of a human kidney section.** Atera WTA kidney
+  (non-diseased, FFPE): {n_cells:,} cells in {n_clusters} Leiden clusters. Clerk runs
+  Claude (Opus, high effort) on what the linked views show; the conversation is quoted
+  from one session.

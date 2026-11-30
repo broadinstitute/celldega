@@ -31,9 +31,14 @@
       const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       let viz = null;
       let model = null;
+      let row_parts = null;
 
       const mark_parts = (el) => {
         el.dataset.shot = 'widget';
+        el.querySelectorAll('[data-shot-name]').forEach((d) => {
+          d.dataset.shot = d.dataset.shotName;
+        });
+        if (el.querySelector('[data-shot-name]')) return;
         const canvas = el.querySelector('canvas');
         if (!canvas) return;
         let root = canvas;
@@ -120,7 +125,7 @@
             // for technologies without a known pixel size (e.g. Visium HD).
             scale_bar_microns_per_pixel: spec.microns_per_pixel ?? null,
             cell_name_prefix: false,
-            cluster_attr: spec.labels || 'leiden',
+            cluster_attr: spec.cluster_attr || spec.labels || 'leiden',
           };
           if (spec.labels) {
             values.meta_cell_parquet = await bytes(`${spec.data}/labels_${spec.labels}.meta_cell.parquet`);
@@ -129,6 +134,87 @@
           el.style.width = `${width}px`;
           model = make_model(values);
           viz = await celldega.render_yearbook({ model, el });
+        } else if (spec.widget === 'clerk_row') {
+          // Landscape | Clustergram | Clerk from a saved Clerk case, linked as on
+          // the gallery page: the conversation's links change the views.
+          const conversation = await (await fetch(new URL(`${spec.data}/${spec.conversation}`, location.href))).json();
+          el.style.display = 'inline-flex';
+          el.style.gap = '14px';
+          el.style.alignItems = 'flex-start';
+          const part = (name, w) => {
+            const div = document.createElement('div');
+            div.dataset.part = name;
+            div.style.width = `${w}px`;
+            div.style.flex = 'none';
+            el.appendChild(div);
+            return div;
+          };
+          const [lw, cw, kw] = spec.widths || [640, 520, 520];
+          const [lpart, cpart, kpart] = [part('landscape', lw), part('clustergram', cw), part('clerk', kw)];
+          // Shots of parts: the views (Landscape + Clustergram) or the conversation.
+          const views = document.createElement('div');
+          views.style.display = 'inline-flex';
+          views.style.gap = '14px';
+          views.style.alignItems = 'flex-start';
+          el.insertBefore(views, lpart);
+          views.append(lpart, cpart);
+          views.dataset.shotName = 'views';
+          lpart.dataset.shotName = 'landscape';
+          cpart.dataset.shotName = 'clustergram';
+          kpart.dataset.shotName = 'clerk';
+          // Cells shown by Clerk's labels: the case's column categories, as the
+          // Landscape's label set (the ▾ beside CELL).
+          const categories =
+            conversation.annotations?.manual_cat?.col ?? conversation.clustergram_categories?.col ?? {};
+          const attribute = Object.keys(categories)[0];
+          const labeled = attribute && spec.color_by_labels !== false;
+          const set_name = spec.label_set_name || 'Cell type (Clerk)';
+          const ls = await celldega.landscape(lpart, {
+            ...(labeled
+              ? {
+                  label_sets: {
+                    [set_name]: {
+                      labels: categories[attribute].values,
+                      colors: categories[attribute].colors,
+                    },
+                  },
+                  cell_attribute: set_name,
+                }
+              : {}),
+            technology: spec.technology,
+            base_url: spec.base_url,
+            width: lw,
+            height: spec.height || 650,
+            ini_x: spec.view.target[0],
+            ini_y: spec.view.target[1],
+            ini_zoom: spec.view.zoom,
+            max_tiles_to_view: spec.max_tiles_to_view ?? 25,
+            loading: false,
+          });
+          const cgm = await celldega.clustergram(cpart, {
+            matrices: spec.matrices.map((m) => ({ name: m.name, url: new URL(`${spec.data}/${m.url}`, location.href).href })),
+            active_matrix: spec.active_matrix || '',
+            width: cw - 100,
+            height: (spec.height || 650) - 150,
+            rank_dim: spec.rank_dim ?? null,
+            manual_cat: conversation.annotations?.manual_cat ?? conversation.clustergram_categories ?? null,
+            loading: false,
+          });
+          const ck = await celldega.clerk(kpart, { conversation, width: kw, height: spec.height || 650, loading: false });
+          // The page's note about reading a saved case belongs to the gallery page,
+          // not to the figure.
+          [...kpart.querySelectorAll('div, p, span')]
+            .filter((e) => e.children.length === 0 && e.textContent.trim().startsWith('A saved conversation'))
+            .forEach((e) => { e.style.display = 'none'; });
+          celldega.link_models(cgm.model, 'click_info', ls.model, 'update_trigger');
+          celldega.link_models(ls.model, 'selected_clusters', cgm.model, 'highlighted_cols');
+          [['landscape', ls], ['clustergram', cgm]].forEach(([name, v]) => {
+            celldega.link_models(ck.model, `${name}_request`, v.model, 'view_request');
+            celldega.link_models(v.model, 'view_result', ck.model, `${name}_result`);
+          });
+          el.style.width = 'auto';
+          viz = null;
+          row_parts = { landscape: ls, clustergram: cgm, clerk: ck };
         } else if (spec.widget === 'enrich') {
           model = make_model({
             gene_list: spec.genes,
@@ -192,6 +278,9 @@
             include_values: false,
           });
         }
+        if (kind === 'yearbook') {
+          return { cells: model.get('cells') || [], page: model.get('current_page') || 0 };
+        }
         if (kind === 'enrich') {
           return {
             selected_term: model.get('selected_term') || '',
@@ -200,6 +289,14 @@
           };
         }
         return {};
+      };
+
+      // Changes to one part of a row (Landscape or Clustergram), e.g. after a
+      // link click.
+      window.apply_part = async (part, changes) => {
+        const done = await row_parts[part].apply_state(changes);
+        await sleep(1500);
+        return done;
       };
 
       // Changes after the first render (e.g. after a click), as the widget's own
@@ -249,6 +346,143 @@
         viz.apply_state({ view });
         await sleep(1000);
       };
+
+      // The whole conversation, without the panel's scrolling (for a tall shot),
+      // and without the question box (a saved case can't be asked).
+      // One torn divider where several end up back to back (cuts in different
+      // containers, with nothing shown between them).
+      const merge_cuts = () => {
+        for (let pass = 0; pass < 20; pass += 1) {
+          const cuts = [...document.querySelectorAll('#panel .figure-cut')]
+            .filter((c) => c.style.display !== 'none')
+            .map((c) => [c, c.getBoundingClientRect()])
+            .sort((a, b) => a[1].top - b[1].top);
+          const pair = cuts.findIndex(
+            ([, r], i) => i > 0 && r.top - cuts[i - 1][1].bottom < 30
+          );
+          if (pair < 0) return;
+          cuts[pair][0].style.display = 'none';
+        }
+      };
+
+      window.unroll_clerk = () => {
+        const panel = document.querySelector('#panel [data-part=clerk] .celldega-clerk');
+        if (!panel) return false;
+        panel.style.height = 'auto';
+        [...panel.children].forEach((child) => {
+          if (child.style.overflowY === 'auto') {
+            child.style.overflowY = 'visible';
+            child.style.flex = 'none';
+          }
+          if (child.querySelector?.('textarea')) child.style.display = 'none';
+        });
+        merge_cuts();
+        return true;
+      };
+
+      // Extra CSS for the conversation's capture (e.g. room between evidence
+      // bullets for arrows), scoped to the Clerk panel.
+      window.clerk_css = (css) => {
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.querySelector('#panel [data-part=clerk]').appendChild(style);
+        return true;
+      };
+
+      // Wrap a phrase of a turn's text in a span (so it can be boxed and an arrow
+      // can start at it); returns whether it was found.
+      window.wrap_text = (turn, text, id) => {
+        const root = document.querySelectorAll('#panel [data-part=clerk] .clerk-turn')[turn];
+        if (!root) return false;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent.indexOf(text);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + text.length);
+          const span = document.createElement('span');
+          span.dataset.wrapped = id;
+          range.surroundContents(span);
+          return true;
+        }
+        return false;
+      };
+
+      // Cut parts of a turn from the figure (e.g. an unneeded bullet), leaving a
+      // torn-paper divider with an ellipsis where each run of them was.
+      const CUT_SVG =
+        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'>" +
+        "<path d='M0,8 L3,3 L6,8 L9,3 L12,8' fill='none' stroke='%23b8b8b8' stroke-width='1.5'/></svg>\")";
+      window.cut_clerk = (turn, scope, pattern) => {
+        const root = document.querySelectorAll('#panel [data-part=clerk] .clerk-turn')[turn];
+        if (!root) return 0;
+        const re = new RegExp(pattern);
+        let n = 0;
+        root.querySelectorAll(scope).forEach((el) => {
+          if (el.dataset.cut || !re.test(el.textContent.trim())) return;
+          el.dataset.cut = '1';
+          el.style.display = 'none';
+          n += 1;
+          // One divider per run of cut siblings.
+          let prev = el.previousElementSibling;
+          while (prev && prev.dataset.cut === '1') prev = prev.previousElementSibling;
+          if (prev && prev.classList.contains('figure-cut')) return;
+          const cut = document.createElement(el.tagName === 'LI' ? 'li' : 'div');
+          cut.className = 'figure-cut';
+          cut.style.cssText =
+            `list-style:none;height:18px;margin:6px 0;text-align:center;line-height:18px;` +
+            `background:${CUT_SVG} repeat-x center;`;
+          cut.innerHTML =
+            "<span style='background:#fff;padding:0 10px;color:#888;font:600 15px sans-serif'>…</span>";
+          el.parentNode.insertBefore(cut, el);
+        });
+        return n;
+      };
+
+      // Show only some turns of the conversation (0-based), e.g. a figure's
+      // first two questions.
+      window.keep_turns = (keep) => {
+        const turns = [...document.querySelectorAll('#panel [data-part=clerk] .clerk-turn')];
+        turns.forEach((t, i) => { t.style.display = keep.includes(i) ? '' : 'none'; });
+        return turns.length;
+      };
+
+      // Fold (close) sections whose summary matches, e.g. the Enrichr results.
+      window.fold_sections = (pattern) => {
+        const re = new RegExp(pattern);
+        let n = 0;
+        document.querySelectorAll('#panel [data-part=clerk] details').forEach((d) => {
+          const summary = d.querySelector(':scope > summary');
+          if (summary && re.test(summary.textContent)) {
+            d.open = false;
+            n += 1;
+          }
+        });
+        return n;
+      };
+
+      // Hide elements whose own text matches (e.g. "Sent with: ..." lines).
+      window.hide_text = (pattern) => {
+        const re = new RegExp(pattern);
+        let n = 0;
+        document.querySelectorAll('#panel [data-part=clerk] *').forEach((e) => {
+          if (e.children.length === 0 && re.test(e.textContent.trim())) {
+            e.style.display = 'none';
+            n += 1;
+          }
+        });
+        return n;
+      };
+
+      // The parts of a row (Landscape, Clustergram, Clerk), as page boxes.
+      window.part_boxes = () =>
+        Object.fromEntries(
+          [...document.querySelectorAll('#panel [data-part]')].map((d) => {
+            const r = d.getBoundingClientRect();
+            return [d.dataset.part, { x: r.x, y: r.y, width: r.width, height: r.height }];
+          })
+        );
 
       window.capture_ready = true;
     </script>

@@ -84,7 +84,13 @@ def panel_spec(story: dict, facts: dict, panel: dict) -> dict:
     """What capture.html needs to render a panel."""
     view = panel.get("view", "tissue")
     if isinstance(view, str):
-        view = story.get("views", {}).get(view) or facts["views"][view]
+        # A named view (the storyboard's, then facts.json's); panels without a map
+        # (Clustergram, Enrich, Yearbook) don't need one.
+        view = (
+            story.get("views", {}).get(view)
+            or facts.get("views", {}).get(view)
+            or {"target": [0, 0], "zoom": 0}
+        )
     view = camera(view, panel.get("size", [480, 420]))
     data = f"/figures/build/{story['id']}/data"
     spec = {
@@ -117,6 +123,14 @@ def panel_spec(story: dict, facts: dict, panel: dict) -> dict:
         "microns_per_pixel",
         "label_sets",
         "cell_attribute",
+        "conversation",
+        "matrices",
+        "active_matrix",
+        "widths",
+        "height",
+        "color_by_labels",
+        "cluster_attr",
+        "label_set_name",
     ):
         if key in panel:
             spec[key] = from_facts(panel[key], facts)
@@ -327,6 +341,25 @@ def col_label_point(png: Path, geometry: dict, name: str) -> tuple[float, float]
     return cx / width, (top - 14) / height
 
 
+async def doc_box(page, box: dict | None) -> dict | None:
+    """A box from bounding_box() (viewport pixels) in page coordinates, so boxes
+    taken before and after the page scrolls (e.g. for a tall screenshot) agree."""
+    if not box:
+        return box
+    sx, sy = await page.evaluate("() => [window.scrollX, window.scrollY]")
+    return {**box, "x": box["x"] + sx, "y": box["y"] + sy}
+
+
+def scoped(page, action: dict, default: str):
+    """Where an action searches for its text: `within` (CSS or xpath=), optionally
+    inside one turn of a Clerk conversation (`turn`, 0-based)."""
+    within = action.get("within", default)
+    if "turn" in action:
+        turn = page.locator("#panel [data-part=clerk] .clerk-turn").nth(action["turn"])
+        return turn.locator(within)
+    return page.locator(within if within.startswith("xpath=") else f"#panel {within}")
+
+
 def fraction_box(box: dict, frame: dict) -> list[float]:
     return [
         (box["x"] - frame["x"]) / frame["width"],
@@ -344,10 +377,41 @@ async def run_actions(page, actions: list[dict], scratch: Path) -> dict:
         if "click_text" in action:
             text = action["click_text"]
             pattern = re.compile(text) if action.get("regex") else text
-            locator = page.locator(f"#panel {action.get('within', '*')}", has_text=pattern).first
+            locator = scoped(page, action, "*").filter(has_text=pattern).nth(action.get("nth", 0))
             await locator.click()
             if action.get("mark"):
-                marks[action["mark"]] = await locator.bounding_box()
+                marks[action["mark"]] = await doc_box(page, await locator.bounding_box())
+        elif "mark_text" in action:
+            # Record where a piece of text sits (e.g. a link in the conversation),
+            # for an arrow, without clicking it.
+            text = action["mark_text"]
+            pattern = re.compile(text) if action.get("regex") else text
+            if "within" in action:
+                locator = scoped(page, action, "*").filter(has_text=pattern)
+            else:
+                # The innermost element showing the text (e.g. a plain line).
+                scope = (
+                    page.locator("#panel [data-part=clerk] .clerk-turn").nth(action["turn"])
+                    if "turn" in action
+                    else page.locator("#panel")
+                )
+                locator = scope.get_by_text(pattern)
+            target = locator.nth(action.get("nth", 0))
+            if action.get("space_above"):
+                # Open a gap above this line only (for an arrow leaving the link).
+                await target.evaluate(
+                    "(el, px) => { el.style.display = 'inline-block'; el.style.marginTop = px + 'px'; }",
+                    action["space_above"],
+                )
+            marks[action["mark"]] = await doc_box(page, await target.bounding_box())
+        elif "scroll_to" in action:
+            text = action["scroll_to"]
+            pattern = re.compile(text) if action.get("regex") else text
+            await (
+                page.locator(f"#panel {action.get('within', '*')}", has_text=pattern)
+                .nth(action.get("nth", 0))
+                .scroll_into_view_if_needed()
+            )
         elif "dblclick_col" in action:
             # Double-click a column label: the Clustergram ranks its rows by that
             # column. Find the label from the matrix's geometry in a first shot.
@@ -386,12 +450,53 @@ async def run_actions(page, actions: list[dict], scratch: Path) -> dict:
             await locator.fill(action["type"])
             if action.get("press"):
                 await locator.press(action["press"])
+        elif "clerk_css" in action:
+            await page.evaluate("css => window.clerk_css(css)", action["clerk_css"])
+        elif "mark_css" in action:
+            # Record where an element sits (e.g. a question's view thumbnails).
+            target = scoped(page, {**action, "within": action["mark_css"]}, action["mark_css"])
+            box = await target.nth(action.get("nth", 0)).bounding_box()
+            marks[action["mark"]] = await doc_box(page, box)
+        elif "wrap_text" in action:
+            found = await page.evaluate(
+                "([t, x, m]) => window.wrap_text(t, x, m)",
+                [action.get("turn", 0), action["wrap_text"], action["mark"]],
+            )
+            if found:
+                box = await page.locator(f'#panel [data-wrapped="{action["mark"]}"]').bounding_box()
+                marks[action["mark"]] = await doc_box(page, box)
+        elif "cut" in action:
+            await page.evaluate(
+                "([t, sc, p]) => window.cut_clerk(t, sc, p)",
+                [action.get("turn", 0), action.get("scope", "li"), action["cut"]],
+            )
+        elif "keep_turns" in action:
+            await page.evaluate("k => window.keep_turns(k)", action["keep_turns"])
+        elif "unroll_clerk" in action:
+            await page.evaluate("() => window.unroll_clerk()")
+        elif "fold" in action:
+            await page.evaluate("p => window.fold_sections(p)", action["fold"])
+        elif "hide_text" in action:
+            await page.evaluate("p => window.hide_text(p)", action["hide_text"])
+        elif "open_section" in action:
+            # Open (expand) the nth section whose summary matches (in a turn).
+            pattern = re.compile(action["open_section"])
+            summary = scoped(page, {**action, "within": "details > summary"}, "details > summary")
+            await (
+                summary.filter(has_text=pattern)
+                .nth(action.get("nth", 0))
+                .evaluate("s => { s.parentElement.open = true; }")
+            )
         elif "mark_dialog" in action:
             await page.evaluate("title => window.mark_dialog(title)", action["mark_dialog"])
         elif "zoom_rows" in action:
             await page.evaluate("count => window.zoom_rows(count)", action["zoom_rows"])
         elif "bold_gene" in action:
             await page.evaluate("gene => window.bold_gene(gene)", action["bold_gene"])
+        elif "apply_part" in action:
+            await page.evaluate(
+                "([p, c]) => window.apply_part(p, c)", [action["apply_part"], action["changes"]]
+            )
         elif "apply" in action:
             await page.evaluate("changes => window.apply_changes(changes)", action["apply"])
         if action.get("wait"):
@@ -417,7 +522,7 @@ async def capture(storyboard: Path, only: list[str] | None = None) -> Path:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(channel="chrome", headless=True)
             context = await browser.new_context(
-                viewport={"width": 1800, "height": 1400}, device_scale_factor=SCALE
+                viewport={"width": 2400, "height": 1400}, device_scale_factor=SCALE
             )
             for panel in capture_order(all_panels(story)):
                 if only and panel["id"] not in only:
@@ -452,10 +557,17 @@ async def capture_panel(context, url, story, facts, panel, captures, manifest) -
     target = page.locator(f'[data-shot="{shot}"]').first
     image = captures / f"{panel['id']}.png"
     await target.screenshot(path=str(image))
-    frame = await target.bounding_box()
+    frame = await doc_box(page, await target.bounding_box())
     parts = page.locator('#panel [data-shot="canvas"]')
-    canvas = await parts.first.bounding_box() if await parts.count() else None
-    state = await page.evaluate("kind => window.panel_state(kind)", panel["widget"])
+    canvas = await doc_box(page, await parts.first.bounding_box()) if await parts.count() else None
+    state = (
+        await page.evaluate("kind => window.panel_state(kind)", panel["widget"])
+        if panel["widget"] in ("clustergram", "enrich", "yearbook")
+        else {}
+    )
+    parts_boxes = await page.evaluate("() => window.part_boxes()")
+    for name, box in parts_boxes.items():
+        marks[f"part:{name}"] = await doc_box(page, box)
     geometry = {
         "canvas": fraction_box(canvas, frame) if canvas else [0, 0, 1, 1],
         "canvas_px": [canvas["width"], canvas["height"]] if canvas else None,
@@ -474,7 +586,7 @@ async def capture_panel(context, url, story, facts, panel, captures, manifest) -
         "shot": shot,
         "spec": spec,
         "geometry": geometry,
-        "state": state if panel["widget"] == "enrich" else None,
+        "state": state if panel["widget"] in ("enrich", "yearbook") else None,
         "captured_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "errors": errors,
     }

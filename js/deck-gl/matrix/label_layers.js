@@ -20,6 +20,7 @@ import {
   get_zoomed_axis_label_font_size,
   is_axis_index_visible,
 } from '../../matrix/crop_filter';
+import { row_label_room_px } from '../../matrix/label_room';
 import {
   buildColAxisSlice,
   emitMatrixSliceRequest,
@@ -48,29 +49,8 @@ import {
 
 const MAX_COL_LABEL_PIXEL_OFFSET = 18;
 
-// Row labels end (right-aligned) at this x, in the rows view's coordinates.
-const ROW_LABEL_X = 50;
 // Label layers draw at getSize * SIZE_SCALE pixels.
 const SIZE_SCALE = 2;
-// Gap kept between a fitted label and the left edge of the label area.
-const LABEL_EDGE_PAD = 3;
-
-/**
- * Room a row label has, in pixels: from where it ends (next to the heatmap) to
- * the left edge of the label area. The rows view keeps its x zoom and target
- * fixed, so this only changes with the layout.
- */
-export const row_label_room_px = (viz_state) => {
-  const { row_region, label_row_x, rows_target_x } = viz_state.viz || {};
-  // Without a layout yet, nothing is shortened (NaN fails fit_label's check).
-  if (row_region === undefined) return Number.NaN;
-  const target_x = rows_target_x ?? label_row_x;
-  return (
-    row_region / 2 +
-    (ROW_LABEL_X - target_x) * 2 ** (viz_state.zoom?.ini_zoom_x ?? 0) -
-    LABEL_EDGE_PAD
-  );
-};
 
 /** The row labels' current font size in pixels (it follows the y zoom). */
 export const row_label_font_px = (viz_state) =>

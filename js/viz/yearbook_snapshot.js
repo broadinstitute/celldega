@@ -1,4 +1,6 @@
+import { gene_color } from '../global_variables/gene_comparison';
 import { capture_deck } from '../utils/canvas_capture';
+import { rgbToHex } from '../utils/hexToRgb';
 
 import {
   apply_landscape_state,
@@ -36,6 +38,19 @@ export const create_yearbook_snapshot_api = ({
       selected_cells: selection.get_selected_cells(),
       display,
     };
+  };
+  // What the Yearbook shows, as Clerk is told it: the saved view plus each shown
+  // gene's transcript color, so the dots in its portraits can be told apart. (Not
+  // part of the saved view, whose genes take their colors when restored.)
+  const get_observed_state = () => {
+    const observed = get_replay_state();
+    const colors = {};
+    (observed.display?.genes || []).forEach((name) => {
+      const rgb = gene_color(state.genes, name);
+      if (Array.isArray(rgb)) colors[name] = rgbToHex(rgb);
+    });
+    if (Object.keys(colors).length) observed.gene_colors = colors;
+    return observed;
   };
   const apply_state = async (saved) => {
     const known = state.cats.cell_name_to_index_map;
@@ -119,7 +134,7 @@ export const create_yearbook_snapshot_api = ({
         await ready();
         await wait_for_canvas(deck, () => state.disposed);
       }),
-    get_state: get_replay_state,
+    get_state: get_observed_state,
     get_replay_state,
     capture_raster: (options) => capture_deck(deck, root, options),
     apply_state: (saved) => wait_for_operation(() => apply_state(saved)),

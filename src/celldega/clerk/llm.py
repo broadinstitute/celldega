@@ -157,6 +157,7 @@ def build_prompt(
     history_chars: int | None = None,
     matrix_states: dict[str, dict] | None = None,
     matrices: list[dict] | None = None,
+    has_yearbook_image: bool = False,
 ) -> str:
     """Assemble the prompt for one question from the gathered evidence.
 
@@ -167,6 +168,8 @@ def build_prompt(
             ``name`` and (optionally) ``score`` / ``genes`` keys.
         info: Any extra free-text context (dataset, cluster id, notes).
         has_image: Whether a Landscape raster is attached to the message.
+        has_yearbook_image: Whether the Yearbook's portraits are attached (after the
+            Landscape raster, when both are).
         history: Earlier turns, ``[{"role": "user" | "assistant", "content": ...}]``.
             Error entries are skipped; only the most recent questions are kept (see
             ``history_questions`` / ``history_chars``).
@@ -254,12 +257,7 @@ def build_prompt(
     if yearbook_text:
         parts += ["## Yearbook (what the scientist sees)", yearbook_text, ""]
 
-    if has_image:
-        parts += [
-            "## Image",
-            "A screenshot of the current Landscape view is attached.",
-            "",
-        ]
+    parts += _images_section(has_image, has_yearbook_image)
 
     if notes:
         parts += ["## Evidence notes", *(f"- {note}" for note in notes), ""]
@@ -589,7 +587,15 @@ def format_yearbook_state(state: dict | None, *, max_cells: int = 30) -> str:
         lines.append("Selected by the scientist: " + ", ".join(selected[:max_cells]))
     display = state.get("display") or {}
     if display.get("genes"):
-        lines.append("Colored by: " + ", ".join(map(str, display["genes"])))
+        # Each gene's transcripts are dots in its own color (in the portraits' image).
+        colors = state.get("gene_colors") or {}
+        lines.append(
+            "Colored by: "
+            + ", ".join(
+                f"{gene} (transcripts {colors[gene]})" if gene in colors else str(gene)
+                for gene in map(str, display["genes"])
+            )
+        )
     return "\n".join(lines)
 
 
@@ -1117,6 +1123,7 @@ def build_follow_up(
     yearbook_state: dict | None = None,
     has_image: bool = False,
     matrix_states: dict[str, dict] | None = None,
+    has_yearbook_image: bool = False,
 ) -> str:
     """The message for a follow-up round: only what is new since the last message."""
     parts: list[str] = []
@@ -1134,8 +1141,7 @@ def build_follow_up(
     yearbook_text = format_yearbook_state(yearbook_state)
     if yearbook_text:
         parts += ["## Yearbook now", yearbook_text, ""]
-    if has_image:
-        parts += ["## Image", "A new screenshot of the Landscape view is attached.", ""]
+    parts += _images_section(has_image, has_yearbook_image, new=True)
     if notes:
         parts += ["## Notes", *(f"- {note}" for note in notes), ""]
     if lookups:
@@ -1148,6 +1154,30 @@ def build_follow_up(
 
 
 #: How each linked view is named to Clerk.
+def _images_section(has_image: bool, has_yearbook_image: bool, *, new: bool = False) -> list[str]:
+    """The prompt's note on the attached images, in the order they are attached."""
+    shots = []
+    if has_image:
+        shots.append("the current Landscape view")
+    if has_yearbook_image:
+        shots.append(
+            "the Yearbook's portraits: the cells of its current page, in the order "
+            "listed under Yearbook (left to right, top to bottom), each centered on its "
+            "cell, with the tissue image, cell outlines and, for the genes it is colored "
+            "by, their transcripts as dots"
+        )
+    if not shots:
+        return []
+    kind = "a new screenshot" if new else "a screenshot"
+    if len(shots) == 1:
+        return ["## Image", f"Attached: {kind} of {shots[0]}.", ""]
+    return [
+        "## Images",
+        f"Attached, in this order: {kind} of {shots[0]}; then {kind} of {shots[1]}.",
+        "",
+    ]
+
+
 VIEW_NAMES = {
     "landscape_state": "Landscape",
     "clustergram_state": "Clustergram",
@@ -1173,6 +1203,7 @@ def build_next_question(
     actions_help: str | None = None,
     matrix_states: dict[str, dict] | None = None,
     matrices: list[dict] | None = None,
+    has_yearbook_image: bool = False,
 ) -> str:
     """The message for a new question in a conversation that continues one session.
 
@@ -1200,8 +1231,7 @@ def build_next_question(
         if text:
             changed.append(title)
             parts += [f"## {title} now (changed since you last saw it)", text, ""]
-    if has_image:
-        parts += ["## Image", "A new screenshot of the Landscape view is attached.", ""]
+    parts += _images_section(has_image, has_yearbook_image, new=True)
     if unchanged:
         parts += [
             "## Unchanged",
@@ -1232,6 +1262,7 @@ def next_question(
     question: str,
     *,
     image_b64: str | None = None,
+    yearbook_image_b64: str | None = None,
     model: str = "",
     timeout: int = DEFAULT_TIMEOUT,
     effort: str = "",
@@ -1241,9 +1272,20 @@ def next_question(
     (see :func:`build_next_question`)."""
     if not session.started:
         raise ValueError("start the session with ask(..., session=session) first")
-    prompt = build_next_question(question, has_image=bool(image_b64), **evidence)
+    prompt = build_next_question(
+        question,
+        has_image=bool(image_b64),
+        has_yearbook_image=bool(yearbook_image_b64),
+        **evidence,
+    )
     return run_claude(
-        prompt, image_b64=image_b64, model=model, timeout=timeout, effort=effort, session=session
+        prompt,
+        image_b64=image_b64,
+        yearbook_image_b64=yearbook_image_b64,
+        model=model,
+        timeout=timeout,
+        effort=effort,
+        session=session,
     )
 
 
@@ -1254,13 +1296,17 @@ def run_claude(
     timeout: int = DEFAULT_TIMEOUT,
     effort: str = "",
     session: Session | None = None,
+    yearbook_image_b64: str | None = None,
 ) -> str:
     """Call the ``claude`` CLI (no tools) and return the answer text.
 
     Args:
         prompt: The fully-assembled prompt (see :func:`build_prompt`).
         image_b64: Optional base64 PNG payload (no ``data:`` prefix) to attach as an
-            image content block. When provided, the streaming stdin path is used.
+            image content block: the Landscape's screenshot. With any image, the
+            streaming stdin path is used.
+        yearbook_image_b64: Optional base64 PNG of the Yearbook's portraits, attached
+            after the Landscape's screenshot.
         model: Optional model alias or id (e.g. ``"opus"``, ``"sonnet"``, ``"haiku"``).
             Empty string inherits the CLI's configured default.
         timeout: Seconds before the subprocess is killed.
@@ -1291,7 +1337,8 @@ def run_claude(
         cmd += ["--effort", effort]
 
     stdin_data: str | None = None
-    if image_b64:
+    images = [image for image in (image_b64, yearbook_image_b64) if image]
+    if images:
         # Multimodal: stream-json in requires stream-json out + --verbose.
         cmd += [
             "--input-format",
@@ -1300,19 +1347,19 @@ def run_claude(
             "stream-json",
             "--verbose",
         ]
+        # The images in the order the prompt names them (see _images_section).
         user_msg = {
             "type": "user",
             "message": {
                 "role": "user",
                 "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": "image/png",
-                            "data": image_b64,
-                        },
-                    },
+                    *(
+                        {
+                            "type": "image",
+                            "source": {"type": "base64", "media_type": "image/png", "data": image},
+                        }
+                        for image in images
+                    ),
                     {"type": "text", "text": prompt},
                 ],
             },
@@ -1400,10 +1447,13 @@ def ask(
     history_chars: int | None = None,
     matrix_states: dict[str, dict] | None = None,
     matrices: list[dict] | None = None,
+    yearbook_image_b64: str | None = None,
 ) -> str:
     """Build the prompt from evidence (and earlier turns) and run the model.
 
     With a :class:`Session`, this starts it; continue with :func:`follow_up`.
+    ``image_b64`` is the Landscape's screenshot and ``yearbook_image_b64`` the
+    Yearbook's portraits (each attached when given).
     """
     prompt = build_prompt(
         question,
@@ -1411,6 +1461,7 @@ def ask(
         enrichr_terms=enrichr_terms,
         info=info,
         has_image=bool(image_b64),
+        has_yearbook_image=bool(yearbook_image_b64),
         history=history,
         clustergram_state=clustergram_state,
         matrix_states=matrix_states,
@@ -1427,7 +1478,13 @@ def ask(
         history_chars=history_chars,
     )
     return run_claude(
-        prompt, image_b64=image_b64, model=model, timeout=timeout, effort=effort, session=session
+        prompt,
+        image_b64=image_b64,
+        yearbook_image_b64=yearbook_image_b64,
+        model=model,
+        timeout=timeout,
+        effort=effort,
+        session=session,
     )
 
 
@@ -1446,6 +1503,7 @@ def follow_up(
     timeout: int = DEFAULT_TIMEOUT,
     effort: str = "",
     matrix_states: dict[str, dict] | None = None,
+    yearbook_image_b64: str | None = None,
 ) -> str:
     """Continue a started :class:`Session` with only what is new (see :func:`build_follow_up`)."""
     if not session.started:
@@ -1460,7 +1518,14 @@ def follow_up(
         enrich_state=enrich_state,
         yearbook_state=yearbook_state,
         has_image=bool(image_b64),
+        has_yearbook_image=bool(yearbook_image_b64),
     )
     return run_claude(
-        prompt, image_b64=image_b64, model=model, timeout=timeout, effort=effort, session=session
+        prompt,
+        image_b64=image_b64,
+        yearbook_image_b64=yearbook_image_b64,
+        model=model,
+        timeout=timeout,
+        effort=effort,
+        session=session,
     )

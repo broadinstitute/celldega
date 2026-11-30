@@ -81,6 +81,19 @@ def locator_box(box: dict, manifest: dict) -> list[float] | None:
     """Where one panel's view sits on another: a Landscape zoom (``view_of``), or
     the rows and columns a zoomed Clustergram shows (``rows_of``)."""
     on = manifest.get(box["over"])
+    if on and "rows" in box:
+        # Cells of a Clustergram: the given rows x columns.
+        geometry = on["geometry"]
+        rows = [r for r in box["rows"] if r in geometry.get("rows", {})]
+        cols = [str(c) for c in box["cols"] if str(c) in geometry.get("cols", {})]
+        if not rows or not cols:
+            return None
+        mx0, my0, mx1, my1 = geometry["matrix"]
+        half_row = (my1 - my0) / len(geometry["rows"]) / 2
+        half_col = (mx1 - mx0) / len(geometry["cols"]) / 2
+        ys = [geometry["rows"][r]["y"] for r in rows]
+        xs = [geometry["cols"][c]["x"] for c in cols]
+        return [min(xs) - half_col, min(ys) - half_row, max(xs) + half_col, max(ys) + half_row]
     other = manifest.get(box.get("view_of") or box.get("rows_of"))
     if not on or not other:
         return None
@@ -156,8 +169,23 @@ def anchor(spec: dict | str, manifest: dict, panels: dict, boxes: dict) -> dict:
         return {"panel": panel, "fx": row["x_end"] + 0.004, "fy": row["y"]}
     if "mark" in spec:
         x0, y0, x1, y1 = geometry["marks"][spec["mark"]]
-        return {"panel": panel, "fx": x0, "fy": (y0 + y1) / 2}
-    return {"panel": panel, "side": spec.get("side", "top")}
+        side = spec.get("side", "left")
+        # edge-left / edge-right: the panel's edge, level with the mark (an arrow
+        # leaves the panel there without crossing its text).
+        fx = {
+            "left": x0,
+            "right": x1,
+            "edge-left": -0.004,
+            "edge-right": 1.004,
+            "top-left": x0 + 0.012,
+        }.get(side, (x0 + x1) / 2)
+        fy = {"top": y0, "bottom": y1, "top-left": y0}.get(side, (y0 + y1) / 2)
+        out = {"panel": panel, "fx": fx, "fy": fy}
+        if spec.get("between") in geometry["marks"]:
+            # Midway between the line above (its mark's bottom) and this mark's top.
+            out["exit_fy"] = (geometry["marks"][spec["between"]][3] + y0) / 2
+        return out
+    return {"panel": panel, "side": spec.get("side", "top"), "at": spec.get("at")}
 
 
 # --- HTML ---
@@ -208,6 +236,11 @@ def bubble_html(text: str, where, marks: dict, esc) -> str:
     if not isinstance(where, dict):
         return f"<div class='bubble {where}'>{esc(text)}</div>"
     ident = f" id='b-{where['id']}'" if where.get("id") else ""
+    if where.get("logo"):
+        # A tool's logo before the text (e.g. Scanpy, Squidpy).
+        text_html = f"<img class='bubble-logo' src='{where['logo']}' alt=''>{esc(text)}"
+        esc = lambda value: value  # noqa: E731 - already escaped
+        text = text_html
     key = where.get("mark") or (f"box:{where['box']}" if where.get("box") else None)
     if key in marks:
         x0, y0, _, y1 = marks[key]
@@ -215,6 +248,14 @@ def bubble_html(text: str, where, marks: dict, esc) -> str:
         if where.get("side", "below") == "above":
             style = f"{left};bottom:calc({(1 - y0) * 100:.2f}% + 16px);top:auto"
             return f"<div class='bubble'{ident} style='{style}'>{esc(text)}</div>"
+        if where.get("side") == "right":
+            # To the right of the mark, its tail pointing left at it.
+            x1 = marks[key][2]
+            style = (
+                f"left:calc({x1 * 100:.2f}% + 18px);right:auto;"
+                f"top:{(y0 + y1) / 2 * 100:.2f}%;bottom:auto;transform:translateY(-50%)"
+            )
+            return f"<div class='bubble tail-left'{ident} style='{style}'>{esc(text)}</div>"
         style = f"{left};top:calc({y1 * 100:.2f}% + 16px);bottom:auto"
         return f"<div class='bubble tail-up'{ident} style='{style}'>{esc(text)}</div>"
     cls, tail_style = bubble_tail(where.get("tail", True))
@@ -239,10 +280,13 @@ def static_html(panel: dict, esc) -> str:
     caption = (
         f"<div class='tools-caption'>{esc(spec['caption'])}</div>" if spec.get("caption") else ""
     )
+    direction = "row" if spec.get("direction") == "row" else "column"
+    lines = "".join(f"<div class='tools-line'>{esc(line)}</div>" for line in spec.get("lines", []))
+    bubbles = "".join(bubble_html(b["text"], b, {}, esc) for b in panel.get("bubbles", []))
     return (
         f"<figure class='panel' id='p-{panel['id']}'>"
-        f"<div class='frame tools' style='aspect-ratio:{panel.get('aspect', 1)}'>"
-        f"{images}{caption}</div></figure>"
+        f"<div class='frame tools {direction}' style='aspect-ratio:{panel.get('aspect', 1)}'>"
+        f"{images}<div class='tools-text'>{caption}{lines}</div>{bubbles}</div></figure>"
     )
 
 
@@ -256,7 +300,9 @@ def panel_html(
     row_boxes,
     insets=(),
     titles_inside=False,
+    box_colors=None,
 ) -> str:
+    box_colors = box_colors or {}
     if panel.get("static"):
         return static_html(panel, esc)
     entry = manifest[panel.get("copy_of", panel["id"])]
@@ -271,18 +317,35 @@ def panel_html(
     if panel.get("insight") and panel.get("insight_above"):
         parts.append(f"<div class='insight above'>{esc(panel['insight'])}</div>")
     image = (build / "captures" / entry["screenshot"]).relative_to(build).as_posix()
-    parts.append(f"<div class='frame'><img src='{image}' alt=''>")
+    frame_cls = f"frame {panel['frame']}" if panel.get("frame") else "frame"
+    parts.append(f"<div class='{frame_cls}'><img src='{image}' alt=''>")
     if panel.get("title") and inside:
         parts.append(f"<div class='panel-title inside {inside}'>{esc(panel['title'])}</div>")
-    for (on, _), rect in row_boxes.items():
+    for (on, name), rect in row_boxes.items():
         if on != panel["id"] or rect is None:
             continue
         x0, y0, x1, y1 = rect
+        cls = "locator link" if name in box_colors.get(panel["id"], set()) else "locator"
         parts.append(
-            "<div class='locator' style='"
+            f"<div class='{cls}' style='"
             f"left:{x0 * 100:.2f}%;top:{y0 * 100:.2f}%;"
             f"width:{(x1 - x0) * 100:.2f}%;height:{(y1 - y0) * 100:.2f}%'></div>"
         )
+    marks_here = entry.get("geometry", {}).get("marks", {})
+    for name in panel.get("highlight", []):
+        if name in marks_here:
+            x0, y0, x1, y1 = marks_here[name]
+            parts.append(
+                "<div class='mark-box' style='"
+                f"left:calc({x0 * 100:.2f}% - 4px);top:calc({y0 * 100:.2f}% - 3px);"
+                f"width:calc({(x1 - x0) * 100:.2f}% + 8px);height:calc({(y1 - y0) * 100:.2f}% + 6px)'></div>"
+            )
+    parts.extend(
+        f"<div class='note-label' style='left:{note['x']}%;top:{note['y']}%'>{esc(note['text'])}</div>"
+        for note in panel.get("notes", [])
+    )
+    if panel.get("logo"):
+        parts.append(f"<img class='panel-logo' src='{panel['logo']}' alt=''>")
     parts.extend(insets)
     marks = dict(entry.get("geometry", {}).get("marks", {}))
     marks.update(
@@ -296,7 +359,10 @@ def panel_html(
         bubble_html(extra["text"], extra, marks, esc) for extra in panel.get("bubbles", [])
     )
     if panel.get("action"):
-        parts.append(bubble_html(panel["action"], panel.get("bubble", "top-left"), marks, esc))
+        where = panel.get("bubble", "top-left")
+        if panel.get("logo_bubble") and isinstance(where, dict):
+            where = {**where, "logo": panel["logo_bubble"]}
+        parts.append(bubble_html(panel["action"], where, marks, esc))
     parts.append("</div>")
     parts.append(
         legend_html(
@@ -318,19 +384,28 @@ def aspect(node, aspects: dict) -> float:
     """Width / height of a layout node (panel id, {row: [...]} or {col: [...]})."""
     if isinstance(node, str):
         return aspects[node]
+    if "cell" in node:
+        return aspects[node["cell"]]
     if "row" in node:
         return sum(aspect(child, aspects) for child in node["row"])
     return 1 / sum(1 / aspect(child, aspects) for child in node["col"])
 
 
-def layout_html(node, aspects: dict, render, esc=html.escape, legend=None) -> str:
-    grow = aspect(node, aspects)
+def layout_html(node, aspects: dict, render, esc=html.escape, legend=None, scale=1.0) -> str:
+    grow = aspect(node, aspects) * scale
     if isinstance(node, str):
         return f"<div class='cell' style='flex:{grow:.4f} 1 0px'>{render(node)}</div>"
+    if "cell" in node:
+        # A fixed width (e.g. a conversation, sized for reading); the rest share
+        # what is left.
+        return f"<div class='cell' style='flex:none;width:{node['width']}px'>{render(node['cell'])}</div>"
     kind = "lrow" if "row" in node else "lcol"
-    children = "".join(
-        layout_html(child, aspects, render, esc, legend) for child in node.get("row") or node["col"]
-    )
+    kids = node.get("row") or node["col"]
+    # Grow factors that sum below 1 claim only that share of the free space
+    # (CSS flexbox), so scale them up, keeping their ratios.
+    total = sum(aspect(k, aspects) for k in kids if isinstance(k, str) or "cell" not in k)
+    kid_scale = 1 / total if 0 < total < 1 else 1.0
+    children = "".join(layout_html(k, aspects, render, esc, legend, kid_scale) for k in kids)
     extra = f";margin-right:{node['margin_right']}px" if node.get("margin_right") else ""
     if node.get("gap") is not None:
         extra += f";gap:{node['gap']}px"
@@ -368,11 +443,20 @@ ARROWS_JS = """
   svg.setAttribute('height', figure.scrollHeight);
   svg.innerHTML = `<defs><marker id="head" viewBox="0 0 10 10" refX="8.5" refY="5"
     markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-    <path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>`;
+    <path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker>
+    <marker id="head-link" viewBox="0 0 10 10" refX="8.5" refY="5"
+    markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#1f5bd8"/></marker></defs>`;
   figure.appendChild(svg);
   const box = (el) => {
     const r = el.getBoundingClientRect();
     return { left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height };
+  };
+  // Where an arrow leaves a line of text, when its anchor names the line above.
+  const exitY = (a) => {
+    if (a.exit_fy == null) return null;
+    const r = box(document.getElementById(`p-${a.panel}`).querySelector('.frame img'));
+    return r.top + a.exit_fy * r.height;
   };
   const point = (a) => {
     if (a.bubble) {
@@ -386,17 +470,33 @@ ARROWS_JS = """
     }
     const r = box(panel);
     if (a.side === 'left') return [r.left, r.top + r.height / 2];
-    if (a.side === 'right') return [r.left + r.width, r.top + r.height / 2];
+    if (a.side === 'right') {
+      const f = box(panel.querySelector('.frame') || panel);
+      return [f.left + f.width, f.top + f.height * (a.at ?? 0.5)];
+    }
     if (a.side === 'bottom') return [r.left + r.width / 2, r.top + r.height + 2];
     return [r.left + r.width / 2, r.top - 2];
   };
   let head = 'end';
+  let color = '';
+  let thin = false;
   const draw = (d) => {
-    for (const [cls] of [['halo'], ['line']]) {
+    for (const [cls] of thin ? [['line']] : [['halo'], ['line']]) {
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.setAttribute('d', d);
-      path.setAttribute('class', cls);
-      if (cls === 'line') path.setAttribute(`marker-${head}`, 'url(#head)');
+      path.setAttribute(
+        'class',
+        cls === 'line' ? ['line', color, thin ? 'thin' : ''].filter(Boolean).join(' ') : cls
+      );
+      const marker = color === 'link' ? 'url(#head-link)' : 'url(#head)';
+      if (cls === 'line') {
+        if (head === 'both') {
+          path.setAttribute('marker-start', marker);
+          path.setAttribute('marker-end', marker);
+        } else {
+          path.setAttribute(`marker-${head}`, marker);
+        }
+      }
       svg.appendChild(path);
     }
   };
@@ -405,7 +505,9 @@ ARROWS_JS = """
   const L = 16;
   for (const link of LINKS) {
     // Which end carries the arrowhead: 'end' (the `to` anchor) or 'start'.
-    head = link.head === 'start' ? 'start' : 'end';
+    head = ['start', 'both'].includes(link.head) ? link.head : 'end';
+    color = link.color || '';
+    thin = Boolean(link.thin);
     const [x0, y0] = point(link.from);
     const [x1, y1] = point(link.to);
     if (link.route === 'elbow') {
@@ -432,10 +534,12 @@ ARROWS_JS = """
     } else if (link.route === 'straight') {
       draw(`M${x0},${y0} L${x1},${y1}`);
     } else if (link.route === 'side') {
-      // A smooth curve leaving horizontally, then a straight run into the target.
-      const xe = x1 - 2 - L;
+      // A smooth curve leaving horizontally, then a straight run into the target
+      // (left to right or right to left).
+      const dir = x1 >= x0 ? 1 : -1;
+      const xe = x1 - dir * (2 + L);
       const dx = Math.max(24, Math.abs(xe - x0) * 0.5);
-      draw(`M${x0},${y0} C${x0 + dx},${y0} ${xe - dx},${y1} ${xe},${y1} H${x1 - 2}`);
+      draw(`M${x0},${y0} C${x0 + dir * dx},${y0} ${xe - dir * dx},${y1} ${xe},${y1} H${x1 - dir * 2}`);
     } else if (link.route === 'square') {
       // Squared off: straight across when the target's frame spans this height,
       // else out to the gutter, along it, and in.
@@ -446,6 +550,65 @@ ARROWS_JS = """
           ? `M${x0},${y0} H${frame.left - 2}`
           : `M${x0},${y0} H${frame.left - 2 - L} V${ty} H${frame.left - 2}`
       );
+    } else if (link.route === 'down') {
+      // Down from the source, along its own channel (a staircase: channel 0, 1,
+      // ... lower each time, so no two cross), then down into the target at its
+      // own point along the top (entry: a fraction of the target's width).
+      const frameEl = document.getElementById(`p-${link.to.panel}`).querySelector('.frame');
+      const tgt = box(frameEl || document.getElementById(`p-${link.to.panel}`));
+      const ex = tgt.left + tgt.width * (link.entry ?? 0.5);
+      const top = tgt.top - 2;
+      const cy = y0 + 14 + 10 * (link.channel ?? 0);
+      draw(`M${x0},${y0} V${cy} H${ex} V${top}`);
+    } else if (link.route === 'gutter') {
+      // From a link in a panel (e.g. Clerk's text) out to the gap beside the
+      // panel, along it, and into the target: from its right (side right) or,
+      // along a channel above it, from the top (side top). A link inside a line
+      // of text leaves upward first (exit: up), through the space above its line,
+      // so the arrow never crosses text. Lanes keep the arrows from crossing.
+      const lane = link.lane ?? 0;
+      const src = box(document.getElementById(`p-${link.from.panel}`).querySelector('.frame'));
+      const gx = src.left - 16 - 12 * lane;
+      let d = `M${x0},${y0}`;
+      if (link.exit === 'up') d += ` V${exitY(link.from) ?? y0 - (link.rise ?? 10)}`;
+      if (link.to.side === 'top') {
+        // The channel's height above the target (level 0 lowest): an arrow going
+        // farther along it must turn higher, over the others' drops.
+        const cy = y1 - 12 - 9 * (link.level ?? lane);
+        draw(`${d} H${gx} V${cy} H${x1} V${y1}`);
+      } else {
+        draw(`${d} H${gx} V${y1} H${x1 + 2}`);
+      }
+    } else if (link.route === 'below') {
+      // From a link in a panel: out (upward first, with exit: up) to the gap beside
+      // the panel, along it to the gap under the target, along that, and up into
+      // the target's bottom edge, passing under the panels in between.
+      const lane = link.lane ?? 0;
+      const src = box(document.getElementById(`p-${link.from.panel}`).querySelector('.frame'));
+      const tgt = box(document.getElementById(`p-${link.to.panel}`).querySelector('.frame'));
+      const gx = src.left - 16 - 12 * lane;
+      const bottom = tgt.top + tgt.height;
+      const gy = bottom + (link.drop ?? 26);
+      const tx = tgt.left + tgt.width * (link.entry ?? 0.5);
+      let d = `M${x0},${y0}`;
+      if (link.exit === 'up') d += ` V${exitY(link.from) ?? y0 - (link.rise ?? 10)}`;
+      draw(`${d} H${gx} V${gy} H${tx} V${bottom + 2}`);
+    } else if (link.route === 'into') {
+      // From a panel on the left into a point inside a panel on the right (e.g.
+      // a question's view thumbnails in Clerk), through the gap between them.
+      const lane = link.lane ?? 0;
+      const tgt = box(document.getElementById(`p-${link.to.panel}`).querySelector('.frame'));
+      const gx = tgt.left - 16 - 12 * lane;
+      draw(`M${x0},${y0} H${gx} V${y1} H${x1 - 2}`);
+    } else if (link.route === 'over') {
+      // From a link in a panel: right to the panel's edge, up to a channel above
+      // the panels, along it, and down into the target (one lane per link).
+      const src = box(document.getElementById(`p-${link.from.panel}`));
+      const top = box(document.getElementById(`row-${link.row}`).querySelector('.layout')).top;
+      const lane = link.lane ?? 0;
+      const gx = src.left + src.width + 10 + 10 * lane;
+      const cy = top - 14 - 10 * lane;
+      draw(`M${x0},${y0} H${gx} V${cy} H${x1} V${y1 - 2}`);
     } else if (link.route === 'lane') {
       // Between a panel's title and a row of a matrix, via a channel just above
       // the panel and a lane beside the matrix (lanes keep the arrows from crossing).
@@ -508,7 +671,9 @@ def figure_html(story: dict, manifest: dict, facts: dict, build: Path) -> tuple[
             "row": [p for p in panels if p in aspects and p not in inset_ids]
         }
         boxes = {
-            (box["over"], box.get("view_of") or box.get("rows_of")): locator_box(box, manifest)
+            (box["over"], box.get("view_of") or box.get("rows_of") or box.get("name")): locator_box(
+                box, manifest
+            )
             for box in row.get("boxes", [])
         }
         lane_links = [link for link in row.get("links", []) if link.get("route") == "lane"]
@@ -525,6 +690,15 @@ def figure_html(story: dict, manifest: dict, facts: dict, build: Path) -> tuple[
                 "route": link.get("route", "curve"),
                 "bend": link.get("bend", 1),
                 "head": link.get("head", "end"),
+                "lane": link.get("lane"),
+                "level": link.get("level"),
+                "drop": link.get("drop"),
+                "entry": link.get("entry"),
+                "exit": link.get("exit"),
+                "rise": link.get("rise"),
+                "channel": link.get("channel"),
+                "color": link.get("color", ""),
+                "thin": link.get("thin", False),
                 "row": row["id"],
             }
             if link in lane_links:
@@ -544,7 +718,16 @@ def figure_html(story: dict, manifest: dict, facts: dict, build: Path) -> tuple[
                 inset_html(inset, panels, manifest, build, esc)
             )
 
-        def render(pid, row_boxes=boxes, panels=panels, insets=row_insets, row=row):
+        colored = {}
+        for b in row.get("boxes", []):
+            if b.get("color") == "link":
+                colored.setdefault(b["over"], set()).add(
+                    b.get("view_of") or b.get("rows_of") or b.get("name")
+                )
+
+        def render(
+            pid, row_boxes=boxes, panels=panels, insets=row_insets, row=row, colored=colored
+        ):
             return panel_html(
                 panels[pid],
                 story,
@@ -555,6 +738,7 @@ def figure_html(story: dict, manifest: dict, facts: dict, build: Path) -> tuple[
                 row_boxes,
                 insets.get(pid, []),
                 row.get("titles_inside", False),
+                colored,
             )
 
         def key_html(spec, cls="row-legend"):

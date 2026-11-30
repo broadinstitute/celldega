@@ -20,6 +20,8 @@ const setup = () => {
   };
   const apply = jest.fn(async () => []);
   const make = new Function(
+    'gene_color',
+    'rgbToHex',
     'capture_deck',
     'apply_landscape_state',
     'get_landscape_replay_state',
@@ -30,6 +32,8 @@ const setup = () => {
     'wait_for_operation',
     `${source}; return create_yearbook_snapshot_api;`
   )(
+    (genes, name) => genes?.color_dict_gene?.[name],
+    (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`,
     jest.fn(() => ({ png: 'UE5H' })),
     apply,
     () => ({ ...display }),
@@ -58,6 +62,7 @@ const setup = () => {
       ]),
     },
     model: { set: jest.fn(), save_changes: jest.fn() },
+    genes: { color_dict_gene: { G1: [255, 0, 255] } },
   };
   const refresh = jest.fn(async () => {});
   const selection = {
@@ -88,6 +93,13 @@ test('Yearbook captures ordered portraits, grid identity, page, zoom and selecti
   });
   expect(api.identity().grid).toEqual({ rows: 1, cols: 2, size: 50, gap: 4 });
   expect(api.source().widget).toBe('Yearbook');
+});
+
+test("Clerk is told each shown gene's transcript color; saved views are not", () => {
+  const { api } = setup();
+  expect(api.get_state().gene_colors).toEqual({ G1: '#ff00ff' });
+  expect(api.get_state().display).toEqual(api.get_replay_state().display);
+  expect(api.get_replay_state()).not.toHaveProperty('gene_colors');
 });
 
 test('restores captured order without rerunning a query and waits for refresh', async () => {

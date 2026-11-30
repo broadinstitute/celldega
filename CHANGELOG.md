@@ -48,6 +48,12 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Changed
 
+- **Clerk** now shows Claude the Yearbook's portraits: when a Yearbook is shown, its
+  image goes with the Landscape's screenshot (alone when the Yearbook stands in the
+  Landscape's place in a stack), so Clerk can read cell shapes and where transcripts
+  sit, for example to judge whether a gene's signal is spillover from a neighboring
+  cell. Before, Clerk saw only the Yearbook's query and cell list.
+
 - **Pre-releases load their own front end from the CDN:** an alpha, beta or
   release candidate installed from PyPI (e.g. `0.30.0a1`) loads the matching npm
   bundle (`celldega@0.30.0-alpha.1`) instead of embedding the local one in every
@@ -60,7 +66,9 @@ All notable changes to Celldega are documented here. This project follows
 
 - **Clustergram:** long column labels (sub-cluster names, or a label annotated
   as "4 (Normal)") shrink to fit the column label area instead of being cut off
-  at the top, down to a legible floor; short labels keep their size.
+  at the top, down to a legible floor; short labels keep their size. A matrix
+  cropped to a few rows likewise keeps its row labels small enough to fit,
+  instead of growing them until each was shortened to "…".
 
 - **Clerk:** the panel keeps its hidden parts hidden when the page around it
   styles forms or buttons, so a docs notebook no longer shows the report-name

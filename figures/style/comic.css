@@ -160,6 +160,40 @@ body {
   font-weight: 600;
   text-align: center;
 }
+.frame.tools.row {
+  flex-direction: row;
+  gap: 18px;
+  padding: 10px 18px;
+}
+.frame.tools.row img {
+  width: auto;
+  height: 70%;
+  max-height: 96px;
+}
+.frame.tools.row .tools-caption {
+  text-align: left;
+  font-size: 30px;
+  font-weight: 700;
+}
+.tools-line {
+  font-size: 19px;
+  line-height: 1.3;
+  color: #333333;
+  margin-top: 4px;
+}
+
+/* A tool's logo in a panel's corner */
+.frame img.panel-logo {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  height: 34px;
+  width: auto;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 4px;
+  padding: 2px 4px;
+  z-index: 3;
+}
 
 /* Locator box: where a zoomed panel looks */
 .locator {
@@ -192,6 +226,28 @@ body {
   margin-bottom: 5px;
 }
 
+.locator.link {
+  border-color: #1f5bd8;
+}
+/* A blue frame: a zoom into a blue box elsewhere */
+.frame.link {
+  border: 3px solid #1f5bd8;
+}
+/* Small labels set by hand on a panel (e.g. on a zoom) */
+.note-label {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  line-height: 1.2;
+  font-size: 19px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #1f5bd8;
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
 /* Arrows between panels (drawn by compose.py's script) */
 svg.arrows {
   position: absolute;
@@ -207,6 +263,21 @@ svg.arrows .halo {
   stroke-width: 8;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+/* A thin arrow, without the white halo, for threading between lines of text */
+svg.arrows .line.thin {
+  stroke-width: 2;
+}
+svg.arrows .line.link {
+  stroke: #1f5bd8;
+}
+/* A box around a link in a captured panel (e.g. a figure link in Clerk's text) */
+.mark-box {
+  position: absolute;
+  z-index: 3;
+  border: 2.5px solid #1f5bd8;
+  border-radius: 5px;
+  pointer-events: none;
 }
 svg.arrows .line {
   fill: none;
@@ -242,6 +313,23 @@ svg.arrows .line {
 }
 .bubble.no-tail::after {
   display: none;
+}
+/* A tool's logo inside a bubble */
+.frame .bubble img.bubble-logo {
+  display: inline-block;
+  width: auto;
+  height: 26px;
+  vertical-align: middle;
+  margin: -3px 8px 0 0;
+}
+/* Tail on the left, pointing left at what the bubble is about */
+.bubble.tail-left::after {
+  left: -13px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  border-width: 7px 13px 7px 0;
+  border-color: transparent var(--ink) transparent transparent;
 }
 /* A long, thin tail pointing down at what the bubble is about (--tail px) */
 .bubble.long-tail::after {

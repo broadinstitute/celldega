@@ -180,12 +180,14 @@ A conversation runs in one CLI session. The first question sends all the evidenc
 Each later call resumes the session and sends only what is new:
 
 - **A follow-up round** (after a lookup, or a view change Clerk asked to see) sends
-  the lookup results, any view that changed, and a screenshot only if the view moved.
+  the lookup results, any view that changed, a screenshot only if the view moved, and
+  the Yearbook's portraits only if it shows other cells.
 - **A new question** sends only the linked views whose state changed since Clerk last
   saw them, and names the others as unchanged. It also sends what happened in the
   panel in between, such as labels applied or an analysis that ran. The Landscape's
-  screenshot goes only with a changed Landscape. "Sent with" under your question marks
-  the views that weren't resent "(unchanged)".
+  screenshot goes only with a changed Landscape, and the Yearbook's portraits only with
+  a changed Yearbook. "Sent with" under your question marks the views that weren't
+  resent "(unchanged)".
 
 The API caches the conversation so far, so each later call re-reads it at about a
 tenth of the price. In a test with a 34k-token prompt, a follow-up cost $0.008 instead
@@ -511,8 +513,12 @@ clusters without a proposal with `Unassigned`, and records the labels used in
 ## Looking at single cells in a Yearbook
 
 Link a [Yearbook](../yearbook.md) and each question also sends Clerk its portraits: the
-query, page, the cells on screen and an image of them, shown under your question. Clerk
-can choose which cells the Yearbook shows, in one of two ways:
+query, page, the cells on screen and an image of them, shown under your question. The
+image goes to Claude with the Landscape's screenshot (on its own when the Yearbook stands
+in the Landscape's place in a [stack](#stacks)), so Clerk can judge the cells' shape and
+size and where each gene's transcripts sit: through a cell, or at an edge it shares with
+a neighbor. A hidden Yearbook sends nothing. Clerk can choose which cells the Yearbook
+shows, in one of two ways:
 
 - **The Yearbook's own query**: a cluster's cells, ranked by a gene's expression. The
   Yearbook runs it in the browser, so no AnnData is needed.

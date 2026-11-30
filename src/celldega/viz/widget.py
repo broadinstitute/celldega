@@ -4212,6 +4212,8 @@ class Clerk(CelldegaWidget):
         # An earlier screenshot of a Landscape now hidden would mislead.
         hidden = "landscape" in (views.get("hidden") or ())
         call["image_b64"] = None if hidden else (self.image_b64 or None)
+        # The Yearbook's portraits, when it is shown (a hidden Yearbook isn't captured).
+        call["yearbook_image_b64"] = views.get("yearbook_image") or None
 
     def _answer(self, question, call):
         """Answer one question (worker thread), following any actions Clerk asks for."""
@@ -5315,6 +5317,7 @@ class Clerk(CelldegaWidget):
                 enrichr_terms=kwargs.pop("enrichr_terms", None) or [],
                 info=kwargs.pop("info", None) or self.context_info,
                 image_b64=kwargs.pop("image_b64", None) or self.image_b64 or None,
+                yearbook_image_b64=kwargs.pop("yearbook_image_b64", None),
                 model=kwargs.pop("model", None) or self.model,
                 effort=kwargs.pop("effort", None) or self.effort,
                 timeout=kwargs.pop("timeout", None) or self.timeout,
@@ -5459,6 +5462,7 @@ _SENT_KEYS = (
     "enrich_state",
     "yearbook_state",
     "image_b64",
+    "yearbook_image_b64",
     "gene_list",
     "enrichr_terms",
     "info",
@@ -5506,6 +5510,11 @@ def _views_since(sent: dict, call: dict) -> dict:
         out["neighborhoods"] = call["neighborhoods"]
     if call.get("image_b64") and ("landscape_state" in out or not sent.get("image_b64")):
         out["image_b64"] = call["image_b64"]
+    # Likewise the Yearbook's portraits only with a changed Yearbook.
+    if call.get("yearbook_image_b64") and (
+        "yearbook_state" in out or not sent.get("yearbook_image_b64")
+    ):
+        out["yearbook_image_b64"] = call["yearbook_image_b64"]
     for key in ("gene_list", "enrichr_terms", "actions_help"):
         if call.get(key) and call.get(key) != sent.get(key):
             out[key] = call[key]
@@ -5532,6 +5541,10 @@ def _changed_views(call: dict, views: dict, image_b64: str) -> dict:
         changed["matrix_states"] = named
     if views.get("image_fresh") and image_b64 and image_b64 != call.get("image_b64"):
         changed["image_b64"] = image_b64
+    # The Yearbook's portraits go with its state (a re-capture of the same cells can
+    # differ by a few pixels).
+    if "yearbook_state" in changed and views.get("yearbook_image"):
+        changed["yearbook_image_b64"] = views["yearbook_image"]
     return changed
 
 

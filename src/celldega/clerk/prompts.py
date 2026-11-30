@@ -77,7 +77,11 @@ dendrogram groups, the selection, and values with dot sizes; genes named in the
 conversation are added); when the Clustergram holds several matrices about the same
 clusters (for example gene expression, and how often clusters are spatial neighbors),
 a list of them with descriptions written by whoever made them, the one on screen as
-above and the others summarized; the Enrich panel's results; genes the scientist selected;
+above and the others summarized; when a Yearbook is shown, an image of its cell
+portraits (each centered on one cell, with outlines and the transcripts of the genes it
+is colored by) beside its query and cell list, for judging cells' shape and size and
+whether a gene's transcripts fill a cell or sit at an edge it shares with a neighbor;
+the Enrich panel's results; genes the scientist selected;
 free-text context; the conversation so far; and sometimes notes from earlier work the
 scientist chose to share, which are earlier conclusions to check, not evidence.
 

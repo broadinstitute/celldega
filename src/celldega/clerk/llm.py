@@ -37,7 +37,14 @@ import tempfile
 import time
 import uuid
 
-from .prompts import ACTIONS_FENCE, FINDINGS_FENCE, SYSTEM_PROMPT, VIEWS_FENCE, actions_help
+from .prompts import (
+    ACTIONS_FENCE,
+    FINDINGS_FENCE,
+    SYSTEM_PROMPT,
+    VIEWS_FENCE,
+    actions_help,
+    relabel_views,
+)
 
 
 DEFAULT_TIMEOUT = 180
@@ -907,7 +914,7 @@ def extract_views(answer: str) -> tuple[str, dict | None, str | None]:
 
     A view is what Clerk wants to show for a point it makes: ``{"caption": ...,
     "landscape": {...}, "clustergram": {...}}`` with ``apply_state`` settings (see
-    :data:`VIEW_KEYS`). The answer cites it as ``[Fig 1A](view:1A)``; nothing changes
+    :data:`VIEW_KEYS`). The answer cites it as ``[Clerk-Fig 1A](view:1A)``; nothing changes
     until the scientist clicks. Invalid views are dropped and reported.
 
     Returns:
@@ -1010,7 +1017,11 @@ def _format_history(
             continue
         if m["role"] == "user" or not groups:
             groups.append([])
-        text = _enrichment_line(m) if m["role"] == "enrichment" else m.get("content", "")
+        if m["role"] == "enrichment":
+            text = _enrichment_line(m)
+        else:
+            # Earlier answers with the current view label (older ones say "Fig 1A").
+            text = relabel_views(m.get("content", ""))
         groups[-1].append(f"{labels[m['role']]}: {str(text).strip()}")
     lines = [line for group in groups[-max_questions:] for line in group] if max_questions else []
     # Drop the oldest lines until the transcript fits the character budget.

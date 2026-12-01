@@ -230,9 +230,9 @@ def inset_html(inset: dict, panels: dict, manifest: dict, build: Path, esc) -> s
 
 def bubble_html(text: str, where, marks: dict, esc) -> str:
     """An action bubble. ``where``: top-left (default), top-right, bottom-left,
-    bottom-right; {x, y} (percent of the frame; ``tail``: True, False or a length);
-    or {mark | box, side, dx}: just below (tail up) or above (tail down) a marked
-    element (e.g. the Enrich term or gene clicked) or a locator box on the panel. ``id`` lets an arrow start from it."""
+    bottom-right; {x, y} (percent of the frame); or {mark | box, side, dx}: just
+    below, above or to the right of a marked element (e.g. the Enrich term or gene
+    clicked) or a locator box on the panel. ``id`` lets an arrow start from it."""
     if not isinstance(where, dict):
         return f"<div class='bubble {where}'>{esc(text)}</div>"
     ident = f" id='b-{where['id']}'" if where.get("id") else ""
@@ -243,34 +243,22 @@ def bubble_html(text: str, where, marks: dict, esc) -> str:
         text = text_html
     key = where.get("mark") or (f"box:{where['box']}" if where.get("box") else None)
     if key in marks:
-        x0, y0, _, y1 = marks[key]
+        x0, y0, x1, y1 = marks[key]
         left = f"left:{x0 * 100 + where.get('dx', 0):.1f}%;right:auto"
-        if where.get("side", "below") == "above":
+        side = where.get("side", "below")
+        if side == "above":
             style = f"{left};bottom:calc({(1 - y0) * 100:.2f}% + 16px);top:auto"
-            return f"<div class='bubble'{ident} style='{style}'>{esc(text)}</div>"
-        if where.get("side") == "right":
-            # To the right of the mark, its tail pointing left at it.
-            x1 = marks[key][2]
+        elif side == "right":
+            # To the right of the mark, level with it.
             style = (
                 f"left:calc({x1 * 100:.2f}% + 18px);right:auto;"
                 f"top:{(y0 + y1) / 2 * 100:.2f}%;bottom:auto;transform:translateY(-50%)"
             )
-            return f"<div class='bubble tail-left'{ident} style='{style}'>{esc(text)}</div>"
-        style = f"{left};top:calc({y1 * 100:.2f}% + 16px);bottom:auto"
-        return f"<div class='bubble tail-up'{ident} style='{style}'>{esc(text)}</div>"
-    cls, tail_style = bubble_tail(where.get("tail", True))
-    style = f"left:{where['x']}%;top:{where['y']}%;right:auto;bottom:auto{tail_style}"
-    return f"<div class='bubble{cls}'{ident} style='{style}'>{esc(text)}</div>"
-
-
-def bubble_tail(tail) -> tuple[str, str]:
-    """A bubble's tail: True (the short default), False (none) or a length in px
-    (a long, thin pointer down to what the bubble is about)."""
-    if tail is False:
-        return " no-tail", ""
-    if isinstance(tail, (int, float)) and not isinstance(tail, bool):
-        return " long-tail", f";--tail:{tail}px"
-    return "", ""
+        else:
+            style = f"{left};top:calc({y1 * 100:.2f}% + 16px);bottom:auto"
+    else:
+        style = f"left:{where['x']}%;top:{where['y']}%;right:auto;bottom:auto"
+    return f"<div class='bubble'{ident} style='{style}'>{esc(text)}</div>"
 
 
 def static_html(panel: dict, esc) -> str:
@@ -312,15 +300,17 @@ def panel_html(
     inside = panel.get("title_inside", titles_inside)
     if inside is True:
         inside = "top-left"
+    # `title_size`: a smaller title (px) for a small panel; the stylesheet's is 22.
+    size = f" style='font-size:{panel['title_size']}px'" if panel.get("title_size") else ""
     if panel.get("title") and not inside:
-        parts.append(f"<div class='panel-title'>{esc(panel['title'])}</div>")
+        parts.append(f"<div class='panel-title'{size}>{esc(panel['title'])}</div>")
     if panel.get("insight") and panel.get("insight_above"):
         parts.append(f"<div class='insight above'>{esc(panel['insight'])}</div>")
     image = (build / "captures" / entry["screenshot"]).relative_to(build).as_posix()
     frame_cls = f"frame {panel['frame']}" if panel.get("frame") else "frame"
     parts.append(f"<div class='{frame_cls}'><img src='{image}' alt=''>")
     if panel.get("title") and inside:
-        parts.append(f"<div class='panel-title inside {inside}'>{esc(panel['title'])}</div>")
+        parts.append(f"<div class='panel-title inside {inside}'{size}>{esc(panel['title'])}</div>")
     for (on, name), rect in row_boxes.items():
         if on != panel["id"] or rect is None:
             continue
@@ -397,14 +387,21 @@ def layout_html(node, aspects: dict, render, esc=html.escape, legend=None, scale
         return f"<div class='cell' style='flex:{grow:.4f} 1 0px'>{render(node)}</div>"
     if "cell" in node:
         # A fixed width (e.g. a conversation, sized for reading); the rest share
-        # what is left.
-        return f"<div class='cell' style='flex:none;width:{node['width']}px'>{render(node['cell'])}</div>"
+        # what is left. `rise` lifts it into the empty space beside the row's title.
+        rise = f";margin-top:-{node['rise']}px" if node.get("rise") else ""
+        return (
+            f"<div class='cell' style='flex:none;width:{node['width']}px{rise}'>"
+            f"{render(node['cell'])}</div>"
+        )
     kind = "lrow" if "row" in node else "lcol"
     kids = node.get("row") or node["col"]
-    # Grow factors that sum below 1 claim only that share of the free space
-    # (CSS flexbox), so scale them up, keeping their ratios.
+    # Beside a fixed-width cell the rest share what is left, but grow factors that
+    # sum below 1 claim only that share of it (CSS flexbox), so scale them up,
+    # keeping their ratios. Elsewhere such a group keeps its spare width empty (e.g.
+    # Fig 1's crypt-depth Clustergram leaves it as a gutter for its lane arrows).
+    has_cell = any(isinstance(k, dict) and "cell" in k for k in kids)
     total = sum(aspect(k, aspects) for k in kids if isinstance(k, str) or "cell" not in k)
-    kid_scale = 1 / total if 0 < total < 1 else 1.0
+    kid_scale = 1 / total if has_cell and 0 < total < 1 else 1.0
     children = "".join(layout_html(k, aspects, render, esc, legend, kid_scale) for k in kids)
     extra = f";margin-right:{node['margin_right']}px" if node.get("margin_right") else ""
     if node.get("gap") is not None:

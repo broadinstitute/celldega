@@ -419,9 +419,11 @@ it's still answering:
   gave it; click to highlight it in the Landscape, shift-click to add more.
 - **Gene lists** in Clerk's work log ("Looked up 16 genes"): hover to list them, click
   to show them in the Landscape (up to 20).
-- **Cited views** ("[Fig 1A]"): for a point that needs a particular view (a zoom, genes
-  together, a marker level, a dendrogram group), Clerk defines the view and links it
-  like a figure. Hover for its caption and what it shows; click to apply it to the
+- **Cited views** ("[Clerk-Fig 1A]"): for a point that needs a particular view (a zoom,
+  genes together, a marker level, a dendrogram group), Clerk defines the view and links
+  it like a figure, labeled "Clerk-Fig" so it isn't taken for one of your own figures
+  (conversations saved before 0.30.0, which said "Fig 1A", show the new label). Hover
+  for its caption and what it shows; click to apply it to the
   Landscape and Clustergram. Nothing changes until you click. Genes and clusters named
   inside a cited view's link are still links of their own.
 - **Dendrogram groups**: when Clerk discusses a group ("group 39"), it can cite a view
@@ -433,7 +435,7 @@ Before the first link, Clerk saves the supported Landscape and Clustergram setti
 and Landscape layers, channels and sliders. See the remaining
 [replay limitations](../../javascript/viz-api.md#replaying-supported-settings). In an exported
 report, each cited view becomes a numbered figure under the answer with the
-`apply_state` code that applies its settings, and the "[Fig 1A]" link jumps to it.
+`apply_state` code that applies its settings, and the "[Clerk-Fig 1A]" link jumps to it.
 Cited views do not yet get their own rendered images on export.
 
 Back now validates the saved view's data fingerprint and waits for browser completion.
@@ -744,7 +746,7 @@ clerk.load_conversation(saved)          # or the panel's Open button
 ```
 
 Reading a saved conversation needs no Claude, so it shows what a session looked like:
-click through the genes, clusters and cited views (`[Fig 1A]`) and they change the linked
+click through the genes, clusters and cited views (`[Clerk-Fig 1A]`) and they change the linked
 widgets, as they did when Clerk answered. The links need the same data loaded in those
 widgets. A new question continues the conversation, with the loaded one as its history.
 

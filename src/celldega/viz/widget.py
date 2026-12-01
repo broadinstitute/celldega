@@ -2491,7 +2491,7 @@ class Clerk(CelldegaWidget):
         """Drop brackets Clerk put around gene or cluster names ("[MYH11]").
 
         The panel links those names by itself; in brackets they would show as
-        "[MYH11]". Figure links ("[Fig 1A](view:1A)") and other brackets are kept.
+        "[MYH11]". Figure links ("[Clerk-Fig 1A](view:1A)") and other brackets are kept.
         """
         known = {str(g).upper() for g in genes} | {str(c).upper() for c in self.cluster_names}
         if not known or "[" not in (text or ""):
@@ -4904,7 +4904,7 @@ class Clerk(CelldegaWidget):
             self.error = f"Couldn't show clusters: {exc}"
 
     def _apply_view(self, view) -> None:
-        """Show a view Clerk cited (``[Fig 1A](view:1A)``) in the linked widgets."""
+        """Show a view Clerk cited (``[Clerk-Fig 1A](view:1A)``) in the linked widgets."""
         from ..clerk.llm import RESOLVED_VIEW_KEYS, VIEW_KEYS
 
         if not isinstance(view, dict):

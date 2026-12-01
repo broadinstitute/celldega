@@ -203,7 +203,7 @@ const MARKDOWN_CSS = `
 .${PANEL_CLASS} .clerk-gene.shown { background: #e3eef7; border-radius: 2px; }
 .${PANEL_CLASS} .clerk-cluster, .${PANEL_CLASS} .clerk-genelist, .${PANEL_CLASS} a.clerk-view {
   color: #2c7fb8; cursor: pointer; border-bottom: 1px dotted currentColor; text-decoration: none; }
-.${PANEL_CLASS} a.clerk-view { font-weight: bold; }
+.${PANEL_CLASS} a.clerk-view { font-weight: bold; white-space: nowrap; }
 .${PANEL_CLASS} .clerk-cluster:hover, .${PANEL_CLASS} .clerk-genelist:hover,
 .${PANEL_CLASS} a.clerk-view:hover { border-bottom-style: solid; }
 .${PANEL_CLASS} .clerk-cluster.shown, .${PANEL_CLASS} a.clerk-view.shown { background: #e3eef7; border-radius: 2px; }
@@ -613,7 +613,7 @@ export const render_clerk = async ({ model, el }) => {
   // ---- evidence links ------------------------------------------------------
   // Everything Clerk cites can be clicked to replay it in the linked widgets right
   // away: genes (Landscape colors + Clustergram row), clusters (Landscape
-  // highlight), gene lists in its work log, and views it defined ([Fig 1A]). The
+  // highlight), gene lists in its work log, and views it defined ([Clerk-Fig 1A]). The
   // scientist's own view is saved on the first click; RETURN restores
   // it. These requests aren't blocked while Clerk is answering.
   const send_now = (fields) => {
@@ -813,7 +813,7 @@ export const render_clerk = async ({ model, el }) => {
     `<b>${esc(view.caption || `View ${id}`)}</b><br>${esc(describe_view(view))}` +
     `<br><span style="${HINT_STYLE}">Click to show in the widgets</span>`;
 
-  /** Link cited views ([Fig 1A](view:1A)) in rendered Markdown. */
+  /** Link cited views ([Clerk-Fig 1A](view:1A)) in rendered Markdown. */
   const link_views = (root, views, scope) => {
     root.querySelectorAll('a.clerk-view').forEach((link) => {
       const id = link.dataset.view;
@@ -1059,7 +1059,8 @@ export const render_clerk = async ({ model, el }) => {
   // Answers are Markdown; render_markdown escapes all text before adding its own
   // markup, so model output can't inject HTML.
   // "[MYH11]" without a link target: the brackets would show. Gene and cluster
-  // names are linked anyway, so drop them (figure links, "[Fig 1A](view:1A)", stay).
+  // names are linked anyway, so drop them (figure links, "[Clerk-Fig 1A](view:1A)",
+  // stay).
   const unbracket = (text, genes = []) => {
     const known = new Set(
       [...genes, ...(model.get('cluster_names') || [])].map((name) =>

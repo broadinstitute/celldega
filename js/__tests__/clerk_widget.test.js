@@ -667,11 +667,12 @@ describe('Clerk panel', () => {
         { views }
       ),
     });
+    // Saved with the old label, shown with the current one.
     const link = el.querySelector('a.clerk-view');
-    expect(link.textContent).toBe('Fig 1A');
+    expect(link.textContent).toBe('Clerk-Fig 1A');
     // An undefined view is left as plain text.
     expect(el.querySelectorAll('a.clerk-view')).toHaveLength(1);
-    expect(el.textContent).toContain('but not Fig 9.');
+    expect(el.textContent).toContain('but not Clerk-Fig 9.');
     link.dispatchEvent(new MouseEvent('mouseenter'));
     expect(tooltip.show_html.mock.calls.at(-1)[0]).toContain(
       'Cluster A at low zoom'

@@ -26,6 +26,8 @@ import re
 import time
 from typing import Any
 
+from .prompts import VIEW_LABEL, relabel_views
+
 
 REPORT_VERSION = 1
 
@@ -93,7 +95,8 @@ def _figure_anchor(number: int, view_id: str) -> str:
 
 
 def _anchor_view_links(text: str, number: int, views: dict) -> str:
-    """Point ``[Fig 1A](view:1A)`` links at the figure below the answer."""
+    """Point ``[Clerk-Fig 1A](view:1A)`` links at the figure below the answer (older
+    ``[Fig 1A]`` links get the current label)."""
 
     def replace(match):
         label, view_id = match.group(1), match.group(2)
@@ -101,7 +104,7 @@ def _anchor_view_links(text: str, number: int, views: dict) -> str:
             return label
         return f"[{label}](#{_figure_anchor(number, view_id)})"
 
-    return re.sub(r"\[([^\]]+)\]\(view:([A-Za-z0-9_.-]{1,32})\)", replace, str(text))
+    return re.sub(r"\[([^\]]+)\]\(view:([A-Za-z0-9_.-]{1,32})\)", replace, relabel_views(text))
 
 
 def _capture_cell(nbformat, step: dict, names: dict | None) -> Any:
@@ -316,7 +319,7 @@ def build_notebook(
                 cells.append(
                     nbformat.v4.new_markdown_cell(
                         f'<a id="{_figure_anchor(number, view_id)}"></a>'
-                        f"**Fig {view_id}.** {caption}"
+                        f"**{VIEW_LABEL} {view_id}.** {caption}"
                     )
                 )
                 cells.append(nbformat.v4.new_code_cell(reproduction_code(view, names)))

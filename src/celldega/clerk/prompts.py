@@ -12,12 +12,26 @@ happens to match it.
 from __future__ import annotations
 
 from collections.abc import Sequence
+import re
 
 
 ACTIONS_FENCE = "celldega-actions"
 FINDINGS_FENCE = "celldega-findings"
 VIEWS_FENCE = "celldega-views"
 NOTEBOOK_FENCE = "celldega-notebook"
+
+# What Clerk calls the views it cites: "Clerk-Fig 1A", not "Fig 1A", which reads as
+# one of the scientist's own figures (e.g. in a paper that shows the conversation).
+VIEW_LABEL = "Clerk-Fig"
+# A view cited the old way, in conversations saved before 0.30.0: [Fig 1A](view:1A).
+_OLD_VIEW_LINK = re.compile(r"\[Fig(?:ure)?\.?\s*([A-Za-z0-9_.-]{1,32})\]\(view:")
+
+
+def relabel_views(text: str) -> str:
+    """Give views cited as ``[Fig 1A](view:1A)`` (in conversations saved before
+    0.30.0) the current label, ``[Clerk-Fig 1A](view:1A)``. Other link text is kept."""
+    return _OLD_VIEW_LINK.sub(lambda m: f"[{VIEW_LABEL} {m.group(1)}](view:", str(text))
+
 
 DEFAULT_ENRICHR_LIBRARIES = ("CellMarker_2024", "PanglaoDB_Augmented_2021")
 
@@ -134,7 +148,8 @@ to show it in the views, so name the genes and clusters behind each claim. Write
 word with the names ("cluster 4", "clusters 4, 5 and 12") rather than bare numbers. For a point
 that needs a particular view (a zoom, a set of genes together, a marker level), cite a
 view instead of changing anything: define views in this block and link them in your
-text like a figure, e.g. "the cells form a ring [Fig 1A](view:1A)":
+text like a figure, labeled {VIEW_LABEL} so they aren't taken for the scientist's own
+figures, e.g. "the cells form a ring [{VIEW_LABEL} 1A](view:1A)":
 
 ```{VIEWS_FENCE}
 {{"1A": {{"caption": "Cluster A at low zoom", "landscape": {{"clusters": ["A"],
@@ -151,7 +166,7 @@ e.g. when you discuss one, so the scientist can return to it. With several matri
 add "matrix": "<name>" to a view whose claim rests on that matrix (its groups are
 then the ones listed for it), so the link shows it. Write gene and cluster
 names as plain text, with no brackets: the panel links them by itself. Keep figure links
-short ([Fig 1A](view:1A)) and don't wrap gene or cluster names in them. Use a
+short ([{VIEW_LABEL} 1A](view:1A)) and don't wrap gene or cluster names in them. Use a
 few views per answer, each supporting a specific claim. Change the views directly
 (with actions) only when the scientist asks you to show something now.
 """

@@ -54,6 +54,11 @@ All notable changes to Celldega are documented here. This project follows
   sit, for example to judge whether a gene's signal is spillover from a neighboring
   cell. Before, Clerk saw only the Yearbook's query and cell list.
 
+- **Clerk labels the views it cites "Clerk-Fig 1A"** instead of "Fig 1A", so a
+  conversation shown in a paper or slide isn't read as citing that document's own
+  figures. Conversations saved earlier show the new label, in the panel and in
+  exported reports.
+
 - **Pre-releases load their own front end from the CDN:** an alpha, beta or
   release candidate installed from PyPI (e.g. `0.30.0a1`) loads the matching npm
   bundle (`celldega@0.30.0-alpha.1`) instead of embedding the local one in every

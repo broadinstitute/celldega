@@ -350,15 +350,33 @@
       // The whole conversation, without the panel's scrolling (for a tall shot),
       // and without the question box (a saved case can't be asked).
       // One torn divider where several end up back to back (cuts in different
-      // containers, with nothing shown between them).
+      // containers, with no text or picture shown between them).
+      const shown_between = (top, bottom) => {
+        const inside = (r) => r.height > 0 && r.bottom > top + 1 && r.top < bottom - 1;
+        const root = document.querySelector('#panel [data-part=clerk]');
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          // Shown text only (a folded section's text still has boxes), and not a
+          // divider's own ellipsis (its glyph overhangs the divider's box).
+          const el = n.parentElement;
+          if (!n.textContent.trim() || el.closest('.figure-cut') || !el.checkVisibility()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          if ([...range.getClientRects()].some(inside)) return true;
+        }
+        return [...root.querySelectorAll('img')].some(
+          (img) => img.checkVisibility() && inside(img.getBoundingClientRect())
+        );
+      };
       const merge_cuts = () => {
-        for (let pass = 0; pass < 20; pass += 1) {
+        for (;;) {
+          // Shown dividers only (not those inside folded or hidden parts).
           const cuts = [...document.querySelectorAll('#panel .figure-cut')]
-            .filter((c) => c.style.display !== 'none')
+            .filter((c) => c.checkVisibility())
             .map((c) => [c, c.getBoundingClientRect()])
             .sort((a, b) => a[1].top - b[1].top);
           const pair = cuts.findIndex(
-            ([, r], i) => i > 0 && r.top - cuts[i - 1][1].bottom < 30
+            ([, r], i) => i > 0 && !shown_between(cuts[i - 1][1].bottom, r.top)
           );
           if (pair < 0) return;
           cuts[pair][0].style.display = 'none';
@@ -431,7 +449,7 @@
           const cut = document.createElement(el.tagName === 'LI' ? 'li' : 'div');
           cut.className = 'figure-cut';
           cut.style.cssText =
-            `list-style:none;height:18px;margin:6px 0;text-align:center;line-height:18px;` +
+            `list-style:none;height:14px;margin:2px 0;text-align:center;line-height:14px;` +
             `background:${CUT_SVG} repeat-x center;`;
           cut.innerHTML =
             "<span style='background:#fff;padding:0 10px;color:#888;font:600 15px sans-serif'>…</span>";

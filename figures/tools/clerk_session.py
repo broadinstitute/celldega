@@ -188,13 +188,14 @@ async def run(notebook: Path, case: Path, questions: list[str], code: list[str])
             for number, question in enumerate(questions, start=1):
                 log(f"{number}: {question}")
                 await ask(page, number, question)
-            # Clerk's Save tool, once (each save adds a note to the conversation).
-            await page.locator("button", has_text=re.compile(r"^Save$")).first.click()
-            await page.wait_for_timeout(5000)
-            saved = sorted(
-                (case / "conversations").glob("conversation*.json"), key=os.path.getmtime
-            )
-            log("saved:", saved[-1].name if saved else "nothing")
+            if questions:
+                # Clerk's Save tool, once (each save adds a note to the conversation).
+                await page.locator("button", has_text=re.compile(r"^Save$")).first.click()
+                await page.wait_for_timeout(5000)
+                saved = sorted(
+                    (case / "conversations").glob("conversation*.json"), key=os.path.getmtime
+                )
+                log("saved:", saved[-1].name if saved else "nothing")
             await browser.close()
     finally:
         server.terminate()
@@ -205,7 +206,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("notebook", type=Path)
     parser.add_argument("--case", type=Path, required=True, help="the case folder Clerk saves to")
-    parser.add_argument("--ask", action="append", required=True, help="a question (repeatable)")
+    parser.add_argument(
+        "--ask", action="append", default=[], help="a question (repeatable; none: just open it)"
+    )
     parser.add_argument(
         "--code", action="append", default=[], help="code to run in the kernel first (repeatable)"
     )

@@ -99,12 +99,11 @@ rows:
     layout:
       row:
         - col:
-            - blab
-            - b2a
+            - {col: [blab, b2a], gap: 18}
             - row: [b2b, b2c, b2d]
-          gap: 76
+          gap: 48
           margin_right: 100
-        - {cell: bclerk, width: 620}
+        - {cell: bclerk, width: 620, rise: 64}
     links:
       - {from: {panel: blab, side: right, at: 0.4}, to: {panel: bclerk, mark: q2views, side: left}, route: into, lane: 0}
       - {from: {panel: bclerk, mark: showboth2, side: left}, to: {panel: blab, side: right, at: 0.62}, route: gutter, lane: 1, color: link}
@@ -133,6 +132,11 @@ rows:
           - {fold: "^(Work|Enrichr)"}
           - {hide_text: "^Sent with"}
           - {hide_text: "^(A conversation named|Saved this conversation|Reopen it with|Reopened conversation)"}
+          # Tighter than the widget: less room between turns, above each answer
+          # and under the conversation.
+          - clerk_css: &tight >-
+              .celldega-clerk .clerk-turn { margin-bottom: 6px !important; padding-bottom: 4px !important; }
+              .celldega-clerk .clerk-answer { margin-top: 4px !important; padding-top: 4px !important; }
           # Room above each evidence bullet, for the arrows leaving its link.
           - {clerk_css: ".celldega-clerk li { margin-top: 10px !important; }"}
           # Parts not needed for the figure, cut with a torn divider.
@@ -140,17 +144,17 @@ rows:
           - {cut: "^Look at single cells", turn: 0, scope: "p"}
           - {cut: "^Proximal tubule", turn: 1, scope: "li"}
           - {cut: "^Zoom to the T and B", turn: 1, scope: "p"}
-          - {mark_text: "Fig 2A", turn: 1, within: "a.clerk-view", mark: fig2a, space_above: 22}
-          - {mark_text: "Fig 2B", turn: 1, within: "a.clerk-view", mark: fig2b, space_above: 22}
-          - {mark_text: "Fig 2C", turn: 1, within: "a.clerk-view", mark: fig2c, space_above: 22}
-          - {mark_text: "Fig 2D", turn: 1, within: "a.clerk-view", mark: fig2d, space_above: 22}
+          - {mark_text: "Clerk-Fig 2A", turn: 1, within: "a.clerk-view", mark: fig2a, space_above: 22}
+          - {mark_text: "Clerk-Fig 2B", turn: 1, within: "a.clerk-view", mark: fig2b, space_above: 22}
+          - {mark_text: "Clerk-Fig 2C", turn: 1, within: "a.clerk-view", mark: fig2c, space_above: 22}
+          - {mark_text: "Clerk-Fig 2D", turn: 1, within: "a.clerk-view", mark: fig2d, space_above: 22}
           - {unroll_clerk: true, wait: 1500}
           - {mark_css: "img", turn: 1, mark: q2views}
           - {mark_text: "Show both views", turn: 1, within: "a", mark: showboth2}
-          - {mark_text: "Fig 2A", turn: 1, within: "a.clerk-view", mark: fig2a}
-          - {mark_text: "Fig 2B", turn: 1, within: "a.clerk-view", mark: fig2b}
-          - {mark_text: "Fig 2C", turn: 1, within: "a.clerk-view", mark: fig2c}
-          - {mark_text: "Fig 2D", turn: 1, within: "a.clerk-view", mark: fig2d}
+          - {mark_text: "Clerk-Fig 2A", turn: 1, within: "a.clerk-view", mark: fig2a}
+          - {mark_text: "Clerk-Fig 2B", turn: 1, within: "a.clerk-view", mark: fig2b}
+          - {mark_text: "Clerk-Fig 2C", turn: 1, within: "a.clerk-view", mark: fig2c}
+          - {mark_text: "Clerk-Fig 2D", turn: 1, within: "a.clerk-view", mark: fig2d}
         highlight: [showboth2, fig2a, fig2b, fig2c, fig2d]
         bubbles:
           - {text: "Click to return to the views sent with the question", mark: showboth2, side: right}
@@ -166,10 +170,10 @@ rows:
         shot: views
         settle_ms: 9000
         action: "Ask Clerk about cluster expression signatures"
-        bubble: {x: 2, y: 18, tail: false}
+        bubble: {x: 2, y: 18}
         logo_bubble: assets/scanpy.png
       - id: b2a
-        title: "Fig 2A, glomerulus: both views return"
+        title: "Clerk-Fig 2A, glomerulus: both views return"
         widget: clerk_row
         conversation: conversation.json
         matrices: *matrices
@@ -181,12 +185,13 @@ rows:
         settle_ms: 9000
         actions:
           - {open_section: "Evidence", turn: 1}
-          - {click_text: "Fig 2A", turn: 1, within: "a.clerk-view", wait: 9000}
+          - {click_text: "Clerk-Fig 2A", turn: 1, within: "a.clerk-view", wait: 9000}
         action: "Ask Clerk about neighborhood enrichment"
-        bubble: {x: 2, y: 18, tail: false}
+        bubble: {x: 2, y: 18}
         logo_bubble: assets/squidpy.png
       - id: b2b
-        title: "Fig 2B: collecting duct"
+        title: "Clerk-Fig 2B: collecting duct"
+        title_size: 19
         widget: clerk_row
         conversation: conversation.json
         matrices: *matrices
@@ -197,9 +202,10 @@ rows:
         settle_ms: 9000
         actions:
           - {open_section: "Evidence", turn: 1}
-          - {click_text: "Fig 2B", turn: 1, within: "a.clerk-view", wait: 9000}
+          - {click_text: "Clerk-Fig 2B", turn: 1, within: "a.clerk-view", wait: 9000}
       - id: b2c
-        title: "Fig 2C: artery walls"
+        title: "Clerk-Fig 2C: artery walls"
+        title_size: 19
         widget: clerk_row
         conversation: conversation.json
         matrices: *matrices
@@ -210,9 +216,10 @@ rows:
         settle_ms: 9000
         actions:
           - {open_section: "Evidence", turn: 1}
-          - {click_text: "Fig 2C", turn: 1, within: "a.clerk-view", wait: 9000}
+          - {click_text: "Clerk-Fig 2C", turn: 1, within: "a.clerk-view", wait: 9000}
       - id: b2d
-        title: "Fig 2D: lymphoid aggregates"
+        title: "Clerk-Fig 2D: lymphoid aggregates"
+        title_size: 19
         widget: clerk_row
         conversation: conversation.json
         matrices: *matrices
@@ -223,20 +230,19 @@ rows:
         settle_ms: 9000
         actions:
           - {open_section: "Evidence", turn: 1}
-          - {click_text: "Fig 2D", turn: 1, within: "a.clerk-view", wait: 9000}
+          - {click_text: "Clerk-Fig 2D", turn: 1, within: "a.clerk-view", wait: 9000}
 
   - id: c
     title: Why do glomerular endothelial cells carry podocyte genes?
     titles_inside: true
-    channel: 84
     layout:
       row:
         - col:
             - row: [c3b, czoom]
             - cyb
-          gap: 60
+          gap: 38
           margin_right: 100
-        - {cell: cclerk, width: 620}
+        - {cell: cclerk, width: 620, rise: 64}
     boxes:
       - {over: czoom, name: nphs2_tiles, rows: [NPHS2], cols: ["16", "20"], color: link}
     links:
@@ -264,9 +270,10 @@ rows:
           - {hide_text: "^Sent with"}
           - {hide_text: "^Show (this|both) views?"}
           - {hide_text: "^(A conversation named|Saved this conversation|Reopen it with|Reopened conversation)"}
-          # Fewer pictures in the text: the views are shown beside it.
-          - {clerk_css: ".celldega-clerk .clerk-turn img { display: none; } .celldega-clerk li { margin-top: 10px !important; }"}
-          - {cut: "^Clerk showed", turn: 2, scope: "div"}
+          # Fewer pictures in the text: the views are shown beside it, including
+          # the view Clerk showed (the Clerk-Fig 3B panel).
+          - {clerk_css: ".celldega-clerk .clerk-turn img, .celldega-clerk .clerk-shown { display: none; } .celldega-clerk li { margin-top: 4px !important; }"}
+          - clerk_css: *tight
           - {cut: "^Tests whether", turn: 2, scope: "div"}
           - {cut: "^(The pattern fits contact|Cluster 20 keeps its own identity)", turn: 2, scope: "li"}
           - {cut: "^\\S?\\s*Changed the Landscape", turn: 2, scope: "div"}
@@ -278,13 +285,13 @@ rows:
           - {hide_text: "^(Tests whether|the number of neighboring podocytes|scale with|Peritubular endothelium \\(cluster 13\\) serves)"}
           - {unroll_clerk: true, wait: 1500}
           - {mark_text: "Why does endothelial cluster 20", turn: 2, mark: q3}
-          - {mark_text: "Fig 3B", turn: 2, within: "a.clerk-view", mark: fig3b}
+          - {mark_text: "Clerk-Fig 3B", turn: 2, within: "a.clerk-view", mark: fig3b}
           # The gene link on the line above Fig 3B's (the arrow leaves between them).
           - {mark_text: "EHD3", turn: 2, within: "li .clerk-gene:visible", nth: 0, mark: ehd3_above}
           - {mark_text: "The Yearbook now shows", turn: 3, mark: q4}
         highlight: [q3, fig3b]
       - id: c3b
-        title: "Fig 3B's glomerulus: the two cell types"
+        title: "Clerk-Fig 3B's glomerulus: the two cell types"
         widget: clerk_row
         conversation: conversation.json
         matrices: *matrices
@@ -296,7 +303,7 @@ rows:
         max_tiles_to_view: 60
         actions:
           - {open_section: "Evidence", turn: 2}
-          - {click_text: "Fig 3B", turn: 2, within: "a.clerk-view", wait: 12000}
+          - {click_text: "Clerk-Fig 3B", turn: 2, within: "a.clerk-view", wait: 12000}
           - {apply_part: landscape, changes: {clusters: ["16", "20"], sliders: {cell: 100}, layers: {transcripts: false}}, wait: 4000}
           # Center the glomerulus (Fig 3B's view has it low and to the right).
           - {apply_part: landscape, changes: {view: {target: [29397, 17400], zoom: -1.4}}, wait: 6000}
@@ -336,7 +343,7 @@ rows:
           - {text: "8", x: 78.2, y: 63.0}
         shot: widget
         action: "Query cluster 20, ranked by NPHS2"
-        bubble: {x: 57, y: 2, tail: false}
+        bubble: {x: 57, y: 2}
 
 caption: |
   **Figure 2 (draft). Clerk makes sense of a human kidney section.** Atera WTA kidney

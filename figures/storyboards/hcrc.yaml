@@ -113,9 +113,9 @@ rows:
             cell type: *cell_types
         shot: widget
         action: "Zoom, pan, reorder, identify clusters, annotate"
-        bubble: {x: 65, y: 4.6, tail: false}
+        bubble: {x: 65, y: 4.6}
         bubbles:
-          - {text: "Slice the dendrogram", x: 14, y: 82, tail: false, id: slice}
+          - {text: "Slice the dendrogram", x: 14, y: 82, id: slice}
       - id: a2e
         widget: clustergram
         matrix: matrix.zarr

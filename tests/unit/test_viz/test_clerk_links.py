@@ -101,6 +101,26 @@ def test_extract_views_validates_and_drops_bad_views() -> None:
     assert clerk_llm.extract_views("no views") == ("no views", None, None)
 
 
+def test_cited_views_are_labeled_clerk_fig() -> None:
+    from celldega.clerk.prompts import SYSTEM_PROMPT, relabel_views
+
+    # Clerk is asked for "Clerk-Fig 1A", not "Fig 1A" (a paper's own figure).
+    assert "[Clerk-Fig 1A](view:1A)" in SYSTEM_PROMPT
+    assert "[Fig 1A]" not in SYSTEM_PROMPT
+    # Conversations saved with the old label show the current one ...
+    assert relabel_views("a ring [Fig 1A](view:1A).") == "a ring [Clerk-Fig 1A](view:1A)."
+    assert relabel_views("[Figure 2](view:2)") == "[Clerk-Fig 2](view:2)"
+    # ... and other link text stays as written.
+    for text in ("[the ring](view:1A)", "[Clerk-Fig 1A](view:1A)", "[Fig 1](https://x.org)"):
+        assert relabel_views(text) == text
+    # Earlier answers go back to Claude with the current label.
+    history = [
+        {"role": "user", "content": "Why a ring?"},
+        {"role": "assistant", "content": "Cluster 4 forms a ring [Fig 1A](view:1A)."},
+    ]
+    assert "[Clerk-Fig 1A](view:1A)" in clerk_llm.llm._format_history(history)
+
+
 def test_answers_carry_their_genes_and_views(monkeypatch) -> None:
     w, _ls, _cgm, _sent = _linked(monkeypatch)
     w.capture_clustergram = False

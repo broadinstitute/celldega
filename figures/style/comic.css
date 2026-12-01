@@ -302,18 +302,6 @@ svg.arrows .line {
   padding: 7px 11px;
   box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
 }
-.bubble::after {
-  content: '';
-  position: absolute;
-  left: 22px;
-  bottom: -13px;
-  border-width: 13px 9px 0 4px;
-  border-style: solid;
-  border-color: var(--ink) transparent transparent transparent;
-}
-.bubble.no-tail::after {
-  display: none;
-}
 /* A tool's logo inside a bubble */
 .frame .bubble img.bubble-logo {
   display: inline-block;
@@ -322,35 +310,10 @@ svg.arrows .line {
   vertical-align: middle;
   margin: -3px 8px 0 0;
 }
-/* Tail on the left, pointing left at what the bubble is about */
-.bubble.tail-left::after {
-  left: -13px;
-  top: 50%;
-  bottom: auto;
-  transform: translateY(-50%);
-  border-width: 7px 13px 7px 0;
-  border-color: transparent var(--ink) transparent transparent;
-}
-/* A long, thin tail pointing down at what the bubble is about (--tail px) */
-.bubble.long-tail::after {
-  bottom: calc(-1 * var(--tail));
-  border-width: var(--tail) 6px 0 3px;
-}
-/* Tail on top, pointing up at what the bubble is about (e.g. a clicked term) */
-.bubble.tail-up::after {
-  top: -13px;
-  bottom: auto;
-  border-width: 0 9px 13px 4px;
-  border-color: transparent transparent var(--ink) transparent;
-}
 
 .bubble.top-right {
   left: auto;
   right: 10px;
-}
-.bubble.top-right::after {
-  left: auto;
-  right: 22px;
 }
 .bubble.bottom-left,
 .bubble.bottom-right {
@@ -360,10 +323,6 @@ svg.arrows .line {
 .bubble.bottom-right {
   left: auto;
   right: 10px;
-}
-.bubble.bottom-right::after {
-  left: auto;
-  right: 22px;
 }
 
 /* Insight box: what the panel shows */

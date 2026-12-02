@@ -291,18 +291,25 @@ No AI is involved, and the links work in saved notebooks and web pages too.
 ### Stacks
 
 To keep a notebook readable, put views that take turns in one place with
-`dega.viz.stack`: for example the tissue and its cells, or Clerk and Enrichr. A small
-switch shows one at a time; the others stay rendered. A view comes forward when one of
-Clerk's links (or a pin or Snapshot) opens something in it, or when Clerk changes it,
-and Clerk notes that a hidden view isn't in its evidence:
+`dega.viz.stack`: for example the Landscape and the Yearbook, or Clerk and Enrich. A
+small switch, labeled with the widgets' names, shows one at a time; the others stay
+rendered. A view comes forward when one of Clerk's links (or a pin or Snapshot) opens
+something in it, or when Clerk changes it: a gene link shows the Landscape even while
+the Yearbook is in its place, and **Return** shows the Yearbook again. Clerk notes that a
+hidden view isn't in its evidence:
 
 ```python
-spatial = dega.viz.stack({"Tissue": landscape, "Cells": yearbook})
-information = dega.viz.stack({"Clerk": clerk, "Enrichr": enrich})
+spatial = dega.viz.stack([landscape, yearbook])  # LANDSCAPE | YEARBOOK
+information = dega.viz.stack([clerk, enrich])  # CLERK | ENRICH
 widgets.HBox([spatial, cgm, information])
 ```
 
-Link the views first (`spatial_clustergram`, `link_clerk`), then make the stacks.
+Link the views first (`spatial_clustergram`, `link_clerk`), then make the stacks. Give
+the widgets that share a stack one width (for example `width="600px"` for the
+Landscape and `widgets.Layout(width="600px")` for the Yearbook), so the row doesn't
+shift when the switch does; `spatial_clustergram` already makes Enrich as wide as a
+sidecar Clerk. To label the switch yourself, pass a dict: `stack({"Tissue": landscape,
+"Cells": yearbook})`.
 
 ### Sidecar or wide
 

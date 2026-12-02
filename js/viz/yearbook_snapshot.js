@@ -61,14 +61,27 @@ export const create_yearbook_snapshot_api = ({
       )
         throw new Error(`Unknown Yearbook ${key}`);
     }
-    const pages = Math.max(
-      1,
-      Math.ceil(saved.cells.length / (yb.num_rows * yb.num_cols))
-    );
+    const per_page = yb.num_rows * yb.num_cols;
+    const pages = Math.max(1, Math.ceil(saved.cells.length / per_page));
+    // The grid the view was saved in (see layout_identity): one saved in another
+    // grid (e.g. before this Yearbook had more rows) opens on the page holding the
+    // first portrait it showed.
+    const { grid } = saved;
     if (
-      !Number.isInteger(saved.page) ||
-      saved.page < 0 ||
-      saved.page >= pages ||
+      grid !== undefined &&
+      !['rows', 'cols'].every(
+        (key) => Number.isInteger(grid?.[key]) && grid[key] > 0
+      )
+    )
+      throw new Error('Invalid Yearbook grid');
+    const page =
+      grid && Number.isInteger(saved.page)
+        ? Math.floor((saved.page * grid.rows * grid.cols) / per_page)
+        : saved.page;
+    if (
+      !Number.isInteger(page) ||
+      page < 0 ||
+      page >= pages ||
       !Number.isFinite(saved.zoom)
     )
       throw new Error('Invalid Yearbook page or zoom');
@@ -103,12 +116,12 @@ export const create_yearbook_snapshot_api = ({
         saved.display
       );
       yb.cells = [...saved.cells];
-      yb.current_page = saved.page;
+      yb.current_page = page;
       yb.zoom_level = saved.zoom;
       yb.query = { ...saved.query };
       // Replay the captured cells, never rerun a potentially random query.
       state.model?.set?.('cells', [...saved.cells]);
-      state.model?.set?.('current_page', saved.page);
+      state.model?.set?.('current_page', page);
       state.model?.set?.('zoom_level', saved.zoom);
       state.model?.set?.('front_end_query', { ...saved.query });
       selection.set_selected_cells(saved.selected_cells);
@@ -147,6 +160,8 @@ export const create_yearbook_snapshot_api = ({
         gap: yb.portrait_gap,
       },
     }),
+    // The same cells restore into another grid (allow_resize), paged for it.
+    layout_identity: ['grid'],
     source: () => ({ ...landscape_source(state), widget: 'Yearbook' }),
     viewport: () => ({
       width: deck.getCanvas().clientWidth,

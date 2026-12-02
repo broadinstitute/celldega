@@ -2138,6 +2138,9 @@ class Clerk(CelldegaWidget):
         self._case_annotations: dict | None = None
         self._annotated_clustergram = None
         self._saved_view: dict | None = None
+        # What the stacks showed before the first evidence link Back undoes (links
+        # bring forward the widgets they change); Back shows it again.
+        self._saved_stacks: list | None = None
         # Screenshots Clerk saved (paths), newest last.
         self.screenshots: list[str] = []
         # Analysis notebooks Clerk drafted (see run_analysis), newest last.
@@ -4717,10 +4720,24 @@ class Clerk(CelldegaWidget):
     def _follow_evidence(
         self, show, *args, changes: Sequence[str] = (), **kwargs
     ) -> concurrent.futures.Future:
-        """Save the views ``changes`` names (for Back), then run ``show``."""
+        """Show the widgets ``changes`` names, save their views (for Back), then run
+        ``show``. A stack may be showing another widget in a changed one's place
+        (e.g. the Yearbook where a gene link changes the Landscape): the link
+        brings the changed one forward, and Back shows what the stacks showed."""
 
         def task():
+            from .stack import bring_forward, remember_shown, show_again
+
+            shown = remember_shown(self._linked_widgets.values())
+            if self._saved_view is None:
+                self._saved_stacks = shown  # before the first link Back undoes
+            # In restore order: where a Landscape and a Yearbook share a stack and a
+            # link changes both, the Landscape (restored last) stays in front.
+            for name in self._EVIDENCE_WIDGETS:
+                if name in changes:
+                    bring_forward(self._linked_widgets.get(name))
             if not self._save_view(changes):
+                show_again(shown)  # the link isn't followed
                 self._append({"role": "error", "content": self.error})
                 return
             show(*args, **kwargs)
@@ -4731,12 +4748,14 @@ class Clerk(CelldegaWidget):
         """Remember the views an evidence link will change, so Back can restore them.
 
         Only those views are saved: a linked widget the link leaves alone (e.g. a
-        Yearbook that isn't displayed) never blocks it. A view is saved once, before
-        the first link that changes it, until Back. Returns False (with ``error``
-        set) when a view the link would change can't be saved; the link then
-        isn't followed, so nothing is lost.
+        Yearbook that isn't displayed) never blocks it, nor does one a stack hides
+        (e.g. a Landscape behind the Yearbook the link shows), which has no canvas
+        to save. A view is saved once, before the first link that changes it, until
+        Back. Returns False (with ``error`` set) when a view the link would change
+        can't be saved; the link then isn't followed, so nothing is lost.
         """
         from .snapshots import restore_spec
+        from .stack import is_hidden
 
         names = set(changes)
         # Each of a linked Landscape and Clustergram can change the other.
@@ -4749,6 +4768,7 @@ class Clerk(CelldegaWidget):
             if name in names
             and name not in saved["snapshots"]
             and hasattr(self._linked_widgets.get(name), "request_snapshot")
+            and not is_hidden(self._linked_widgets[name])
         ]
         if not todo:
             return True
@@ -4793,11 +4813,19 @@ class Clerk(CelldegaWidget):
         return True
 
     def _restore_captured_widget(self, name: str, snapshot: dict) -> None:
-        """Restore one identified capture and wait for its exact browser reply."""
+        """Restore one identified capture and wait for its exact browser reply.
+
+        The widget comes forward first (a widget a stack hides has no canvas). A
+        Yearbook's view also restores into a different canvas or portrait grid:
+        the same cells, in this Yearbook's grid (e.g. a Yearbook given more rows).
+        """
+        from .stack import bring_forward
+
         widget = self._linked_widgets.get(name)
         if not hasattr(widget, "restore_snapshot"):
             raise ValueError(f"no {name.title()} is linked")
-        rid = widget.restore_snapshot(snapshot)
+        bring_forward(widget)
+        rid = widget.restore_snapshot(snapshot, allow_resize=name == "yearbook")
         answered = self._request_and_wait([(widget, "apply_capture_id", lambda: rid)])[0]
         reply = widget._apply_replies.get(rid, {})
         if not answered or reply.get("event") == "apply_error":
@@ -4845,6 +4873,10 @@ class Clerk(CelldegaWidget):
                 self.error = f"Couldn't fully restore your view: {name}: {exc}"
                 self._append({"role": "error", "content": self.error})
                 return  # keep the saved view available to retry
+        from .stack import show_again
+
+        show_again(self._saved_stacks or [])
+        self._saved_stacks = None
         self._saved_view = None
         self.can_restore = False
         self.error = ""

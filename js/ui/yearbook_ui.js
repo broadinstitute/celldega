@@ -27,7 +27,7 @@ import {
 } from './bar_plot';
 import { set_gene_search } from './gene_search';
 import { make_image_source_control } from './image_source';
-import { make_logo_button } from './logo';
+import { embed_logo_in_search } from './logo';
 import {
   make_img_layer_slider_callback,
   toggle_slider,
@@ -293,10 +293,8 @@ export const make_ui_container = () => {
   ui_container.style.margin = '0 auto';
 
   // The control panel's columns have fixed pixel widths and don't wrap. When
-  // the host page is narrower than their combined width (e.g. embedded in a
-  // docs article column), scroll horizontally instead of squeezing/
-  // overlapping the logo button pinned at the right (see make_logo_button's
-  // flex-shrink:0).
+  // the Yearbook is narrower than their combined width (e.g. 600 px, in a stack
+  // with a Landscape), scroll horizontally instead of squeezing them.
   ui_container.style.overflowX = 'auto';
 
   return ui_container;
@@ -307,10 +305,8 @@ export const make_ctrl_container = () => {
   ctrl_container.style.display = 'flex';
   ctrl_container.style.flexDirection = 'row';
   ctrl_container.className = 'ctrl_container';
-  // flex (not a hard width:100%) so it shares ui_container's width with the
-  // non-shrinking logo button instead of competing with it for space.
-  // min-width:0 lets it shrink below its content size so the *row* (not the
-  // logo) is what scrolls when content is wider than the available space.
+  // min-width:0 lets it shrink below its content's width: the control panel
+  // (ui_container) then scrolls what doesn't fit.
   ctrl_container.style.flex = '1 1 auto';
   ctrl_container.style.minWidth = '0';
   return ctrl_container;
@@ -1043,10 +1039,18 @@ export const make_yearbook_ui_container = (
   ctrl_container.appendChild(cell_container);
   ctrl_container.appendChild(gene_container);
 
-  viz_state.genes.gene_search.style.width = '160px';
+  // The width of the gene box under the search input.
+  viz_state.genes.gene_search.style.width = '141px';
   viz_state.genes.gene_search.style.marginLeft = '5px';
 
   ctrl_container.appendChild(viz_state.genes.gene_search);
+  // The logo shares the search row, as in the Landscape: at the panel's right
+  // edge, a row of controls wider than the Yearbook ran under it.
+  embed_logo_in_search(
+    viz_state.genes.gene_search_input,
+    'yearbook',
+    viz_state.genes.gene_search.style.width
+  );
 
   // Add query box for searching cells by cluster/gene
   const query_container = make_query_container(viz_state, handle_query_change);
@@ -1058,9 +1062,6 @@ export const make_yearbook_ui_container = (
     handle_page_change
   );
   ctrl_container.appendChild(pagination_container);
-
-  // Logo
-  ui_container.appendChild(make_logo_button('yearbook'));
 
   return ui_container;
 };

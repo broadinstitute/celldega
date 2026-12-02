@@ -92,6 +92,8 @@ test('Yearbook captures ordered portraits, grid identity, page, zoom and selecti
     display: { genes: ['G1'], layers: { image: true } },
   });
   expect(api.identity().grid).toEqual({ rows: 1, cols: 2, size: 50, gap: 4 });
+  // The same cells restore into another grid (allow_resize).
+  expect(api.layout_identity).toEqual(['grid']);
   expect(api.source().widget).toBe('Yearbook');
 });
 
@@ -120,11 +122,24 @@ test('restores captured order without rerunning a query and waits for refresh', 
   expect(state.yearbook.restoring).toBe(false);
 });
 
+test('a view saved in another grid opens on the page with its first portrait', async () => {
+  const { api, state } = setup();
+  // Saved one portrait per page, on page 2 (the third cell); here two per page.
+  await api.apply_state({
+    ...api.get_replay_state(),
+    page: 2,
+    grid: { rows: 1, cols: 1, size: 50, gap: 4 },
+  });
+  expect(state.yearbook.current_page).toBe(1);
+  expect(state.model.set).toHaveBeenCalledWith('current_page', 1);
+});
+
 test.each([
   { cells: ['missing'] },
   { page: 99 },
   { zoom: NaN },
   { display: { view: {} } },
+  { grid: { rows: 0, cols: 2 } },
 ])('invalid replay fails before mutations: %j', async (invalid) => {
   const { api, state, refresh, apply } = setup();
   await expect(

@@ -326,7 +326,9 @@ export const render_clerk = async ({ model, el }) => {
   // ---- layout ------------------------------------------------------------
   const container = document.createElement('div');
   container.className = PANEL_CLASS;
-  container.style.width = fullWidth ? '100%' : `${width}px`;
+  // Less its left margin, so a narrow column (a sidecar, a stack) shows its right
+  // edge (the toolbar's last button).
+  container.style.width = fullWidth ? 'calc(100% - 5px)' : `${width}px`;
   if (fullWidth) container.style.maxWidth = `${MAX_PANEL_WIDTH}px`;
   const style = document.createElement('style');
   style.textContent = MARKDOWN_CSS;

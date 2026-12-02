@@ -31,6 +31,9 @@ def test_stack_shows_one_widget_and_links_the_rest_in_the_browser():
     assert sum(type(link) is DirectionalLink for link in links) == 2
     assert spatial.switch.has_trait("request_0") and spatial.switch.has_trait("request_1")
 
+    # Never narrower than the widget shown: a row too wide for the notebook scrolls.
+    assert spatial.layout.flex == "0 0 auto"
+
     spatial.show("Tissue")
     assert spatial.switch.selected == 0
     assert (spatial.switch.display_0, spatial.switch.display_1) == ("", "none")
@@ -84,3 +87,18 @@ def test_clerk_skips_hidden_widgets_and_brings_changed_ones_forward(monkeypatch)
 
     bring_forward(cells)
     assert spatial.shown == "Cells"
+
+
+def test_remember_shown_and_show_again():
+    from celldega.viz import stack
+    from celldega.viz.stack import bring_forward, remember_shown, show_again
+
+    tissue, cells, other = _view(), _view(), _view()
+    spatial = stack([tissue, cells])
+    unrelated = stack([_view(), other], selected=1)
+    remembered = remember_shown([cells, None])
+    assert remembered == [(spatial, 0)]  # only stacks holding the widgets named
+    bring_forward(cells)
+    bring_forward(unrelated.views["Text"])
+    show_again(remembered)
+    assert spatial.shown == "Text" and unrelated.shown == "Text"

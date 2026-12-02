@@ -450,3 +450,64 @@ def test_a_later_link_saves_views_the_first_one_left_alone(monkeypatch) -> None:
     w._last_evidence.result(timeout=5)
     assert sum(m["event"] == "capture_snapshot" for m in sent["landscape"]) == captures
     assert w._saved_view == saved
+
+
+def test_a_link_brings_forward_the_widget_it_changes_and_back_returns(monkeypatch) -> None:
+    """A gene link shows the Landscape where a stack shows another widget in its place
+    (e.g. the Yearbook); its view is saved once shown, and Back shows the other again."""
+    import ipywidgets
+
+    from celldega.viz import stack
+
+    w, ls, _cgm, sent = _linked(monkeypatch)
+    other = ipywidgets.Text()  # e.g. a Yearbook in the Landscape's place
+    spatial = stack({"Landscape": ls, "Other": other}, selected="Other")
+    w.request = {"id": "g1", "show_genes": ["MUC2"], "focus": "MUC2"}
+    w._last_evidence.result(timeout=5)
+    assert spatial.shown == "Landscape" and w.error == ""
+    assert _applied(sent, "landscape")[-1] == {"genes": ["MUC2"]}
+    assert set(w._saved_view["snapshots"]) == {"landscape", "clustergram"}
+
+    w.request = {"id": "back", "restore_view": True}
+    w._last_evidence.result(timeout=5)
+    assert spatial.shown == "Other" and not w.can_restore and w.error == ""
+
+
+def test_a_yearbook_view_link_shows_the_yearbook_in_its_own_grid(monkeypatch) -> None:
+    """A question's Yearbook view opens in the Yearbook (brought forward), in its grid
+    even if that changed (allow_resize); the Landscape it hides isn't captured."""
+    from celldega.viz import Yearbook, stack
+
+    w, ls, _cgm, sent = _linked(monkeypatch)
+    yearbook = Yearbook(base_url="https://example.org/data", cells=["c1"], rows=1, cols=1)
+    w._linked_widgets["yearbook"] = yearbook
+    spatial = stack([ls, yearbook])
+    saved_view = {
+        "schema": "celldega.view",
+        "version": 2,
+        "kind": "yearbook",
+        "state": {"cells": ["c1"], "page": 0},
+        "identity": {"grid": {"rows": 2, "cols": 4}},
+    }
+    asked = []
+
+    def yearbook_send(content):
+        asked.append((content["event"], content.get("options")))
+        if content["event"] == "capture_snapshot":
+            reply = {"event": "snapshot", "id": content["id"], "snapshot": saved_view}
+            yearbook._on_snapshot_msg(yearbook, reply, [])
+        elif content["event"] == "restore_snapshot":
+            yearbook._on_apply_msg(yearbook, {"event": "applied", "id": content["id"]}, [])
+
+    monkeypatch.setattr(yearbook, "send", yearbook_send)
+    captured = sum(m["event"] == "capture_snapshot" for m in sent["landscape"])
+    w.request = {"id": "yb", "show_snapshot": {"yearbook": saved_view}}
+    w._last_evidence.result(timeout=5)
+    assert w.error == "" and spatial.shown == "Yearbook"
+    assert asked[-1] == ("restore_snapshot", {"allow_resize": True})
+    assert sum(m["event"] == "capture_snapshot" for m in sent["landscape"]) == captured
+    assert set(w._saved_view["snapshots"]) == {"yearbook"}
+
+    w.request = {"id": "back", "restore_view": True}
+    w._last_evidence.result(timeout=5)
+    assert spatial.shown == "Landscape" and w.error == ""

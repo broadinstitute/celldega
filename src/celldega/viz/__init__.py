@@ -151,7 +151,8 @@ def spatial_clustergram(
             dendrogram add about 200px, so ``Clustergram(height=<height - 200>)``
             lines the two up (e.g. the 700px default with ``height=500``). The
             row stretches every widget to the tallest one.
-        enrich (bool | Enrich): If True, create an `Enrich` widget; if an
+        enrich (bool | Enrich): If True, create an `Enrich` widget (250 px wide,
+            or a sidecar Clerk's width, so the two can share a stack); if an
             `Enrich` instance is provided, use it directly. If False, no
             enrichment widget is shown. Ignored for a `Yearbook` `spatial`.
         row_enrich (bool): If True (default), run enrichment analysis when
@@ -169,9 +170,9 @@ def spatial_clustergram(
             widget, the Clustergram and any `Enrich` here. If False, no Clerk.
         clerk_layout (str): ``"sidecar"`` (default) adds Clerk to the end of the
             row as a narrow column the row's height, like `Enrich`: it takes the
-            room the row leaves (240-300 px), and the views keep their widths. A row
-            wider than the notebook scrolls sideways. ``"wide"`` puts Clerk full
-            width under the row.
+            room the row leaves (240-320 px; 320 px in a stack), and the views keep
+            their widths. A row wider than the notebook scrolls sideways. ``"wide"``
+            puts Clerk full width under the row.
         clerk_kwargs (dict | None): Optional kwargs passed to `Clerk` when
             `clerk=True`, e.g. ``{"context_info": "..."}``.
 
@@ -225,7 +226,7 @@ def spatial_clustergram(
     elif enrich:
         config = dict(enrich_kwargs or {})
         config.setdefault("gene_list", [])
-        config.setdefault("width", 250)
+        config.setdefault("width", _sidecar_width(clerk_widget, clerk_layout) or 250)
         config.setdefault("height", _pixel_height(height))
         enrich_widget = Enrich(**config)
 
@@ -251,9 +252,10 @@ def spatial_clustergram(
     return _with_clerk(children, clerk_widget, clerk_layout)
 
 
-#: A sidecar Clerk fills the room the row leaves, between these widths (px).
+#: A sidecar Clerk fills the room the row leaves, between these widths (px); in a
+#: stack (where the row's room doesn't reach it), the larger.
 CLERK_SIDECAR_MIN_WIDTH = 240
-CLERK_SIDECAR_MAX_WIDTH = 300
+CLERK_SIDECAR_MAX_WIDTH = 320
 #: Room under a sidecar row for its horizontal scrollbar, when it's wider than the notebook.
 ROW_SCROLLBAR_PADDING = "0 0 14px 0"
 
@@ -274,15 +276,25 @@ def _clerk_for_layout(
             # A width the caller set is kept as is.
             widget.layout = Layout(flex="0 0 auto")
         else:
-            # Fill the room the row leaves, within a narrow column's bounds.
+            # Fill the room the row leaves, within a narrow column's bounds. In a
+            # stack (a column, where flex sets the height) the width applies.
             widget.layout = Layout(
                 flex=f"1 1 {CLERK_SIDECAR_MAX_WIDTH}px",
+                width=f"{CLERK_SIDECAR_MAX_WIDTH}px",
                 min_width=f"{CLERK_SIDECAR_MIN_WIDTH}px",
                 max_width=f"{CLERK_SIDECAR_MAX_WIDTH}px",
             )
     else:
         widget.width = 0  # the full width of the notebook
     return widget
+
+
+def _sidecar_width(clerk: "Clerk | None", layout: str) -> int | None:
+    """A sidecar Clerk's width (px), which an `Enrich` beside it takes, so the two
+    can share a stack (:func:`stack`) without the row shifting when it switches."""
+    if clerk is None or layout != "sidecar":
+        return None
+    return int(clerk.width or 0) or CLERK_SIDECAR_MAX_WIDTH
 
 
 def _fit_row_beside_clerk(widgets: list) -> None:

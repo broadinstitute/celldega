@@ -1,11 +1,11 @@
 """Stacks: several visualizations in one place, one shown at a time.
 
-``stack({"Tissue": landscape, "Cells": yearbook})`` puts a small switch above the
-widgets and shows one of them; the others stay rendered (hidden), so switching
+``stack([landscape, yearbook])`` puts a small switch (LANDSCAPE | YEARBOOK) above
+the widgets and shows one of them; the others stay rendered (hidden), so switching
 back is instant and keeps their view. A widget comes forward on its own when a
 saved view is opened in it (a Snapshot card, a pin, or a Clerk link), and Clerk
-brings forward the widget it changes. Everything runs in the browser, so it works
-without a kernel too.
+brings forward the widget it changes. The switching runs in the browser, so it
+works without a kernel too.
 
 Typical stacks, by slot: spatial (Landscape | Yearbook), data (a Clustergram with
 several matrices does this itself), and information (Clerk | Enrich).
@@ -13,11 +13,11 @@ several matrices does this itself), and information (Clerk | Enrich).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 import weakref
 
-from ipywidgets import VBox, jsdlink, jslink
+from ipywidgets import Layout, VBox, jsdlink, jslink
 import traitlets
 
 from ._widget_lifecycle import CelldegaWidget
@@ -64,10 +64,21 @@ class ViewStack(VBox):
     """Widgets in one place, one shown at a time (see :func:`stack`)."""
 
     def __init__(self, views: dict[str, Any], switch: StackSwitch, links: list):
-        super().__init__([switch, *views.values()])
+        # Never narrower than the widget it shows: in a row wider than the notebook
+        # the row scrolls sideways (see spatial_clustergram) instead of cutting
+        # the widget off.
+        super().__init__([switch, *views.values()], layout=Layout(flex="0 0 auto"))
         self.views = views
         self.switch = switch
         self._links = links
+        # The browser's links show and hide the widgets, but report back only later:
+        # set the layouts here too, so what is hidden is known at once (is_hidden,
+        # e.g. for Clerk saving a view just after bringing its widget forward).
+        switch.observe(self._show_layouts, names="selected")
+
+    def _show_layouts(self, change) -> None:
+        for index, widget in enumerate(self.views.values()):
+            widget.layout.display = "" if index == change["new"] else "none"
 
     @property
     def shown(self) -> str:
@@ -110,8 +121,8 @@ def stack(
 
     Example::
 
-        spatial = dega.viz.stack({"Tissue": landscape, "Cells": yearbook})
-        info = dega.viz.stack({"Clerk": clerk, "Enrichr": enrich})
+        spatial = dega.viz.stack([landscape, yearbook])  # LANDSCAPE | YEARBOOK
+        info = dega.viz.stack([clerk, enrich])  # CLERK | ENRICH
         widgets.HBox([spatial, cgm, info])
     """
     if isinstance(views, Mapping):
@@ -156,6 +167,23 @@ def bring_forward(widget: Any) -> None:
     for each in list(_STACKS):
         if any(view is widget for view in each.views.values()):
             each.show(widget)
+
+
+def remember_shown(widgets: Iterable[Any]) -> list[tuple[ViewStack, int]]:
+    """What each stack holding one of ``widgets`` shows now, to show it again with
+    :func:`show_again` (e.g. after following Clerk's links, which switch stacks)."""
+    wanted = [w for w in widgets if w is not None]
+    return [
+        (each, each.switch.selected)
+        for each in list(_STACKS)
+        if any(view is w for view in each.views.values() for w in wanted)
+    ]
+
+
+def show_again(remembered: Iterable[tuple[ViewStack, int]]) -> None:
+    """Show what :func:`remember_shown` recorded."""
+    for each, index in remembered:
+        each.switch.selected = index
 
 
 def is_hidden(widget: Any) -> bool:

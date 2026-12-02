@@ -30,12 +30,17 @@ All notable changes to Celldega are documented here. This project follows
   category, from a neighbor graph in `adata.obsp` such as Squidpy's. Clerk is told
   when its AnnData has one and can select, for example, a cluster's cells touching
   another cluster for the Yearbook; the graph's values stay in the kernel.
-- **Stacks:** `dega.viz.stack({"Tissue": landscape, "Cells": yearbook})` puts
-  several widgets in one place with a small switch, one shown at a time. Hidden
-  widgets stay rendered, a widget comes forward when a link, pin or Snapshot opens
-  a view in it or when Clerk changes it, and it all works without a kernel (the
-  web page API has `stack(el, labels)`). Clerk notes a hidden view instead of
-  capturing it.
+- **Stacks:** `dega.viz.stack([landscape, yearbook])` puts several widgets in
+  one place with a small switch (LANDSCAPE | YEARBOOK), one shown at a time.
+  Hidden widgets stay rendered, a widget comes forward when a link, pin or
+  Snapshot opens a view in it or when Clerk changes it, and it all works without
+  a kernel (the web page API has `stack(el, labels)`). A Clerk link brings
+  forward the widget it changes (a gene link shows the Landscape in place of a
+  Yearbook), and **Return** shows what was shown before. A stack keeps the width
+  of the widget it shows, so a row too wide for the notebook scrolls instead of
+  cutting it off. Clerk notes a hidden view instead of capturing it. Beside a
+  sidecar Clerk, `spatial_clustergram(enrich=True)` makes Enrich as wide as
+  Clerk (320 px), so `stack([clerk, enrich])` keeps one width.
 - **Captions:** `dega.viz.caption(text, views, landscape=..., clustergram=...)`
   is a paragraph under a figure whose gene, cluster and view links change the
   figure: a Clerk panel in caption mode (`Clerk(mode="caption")`), with no AI and
@@ -78,6 +83,15 @@ All notable changes to Celldega are documented here. This project follows
 - **Clerk:** the panel keeps its hidden parts hidden when the page around it
   styles forms or buttons, so a docs notebook no longer shows the report-name
   form.
+
+- **Yearbook:** the Celldega logo sits in the gene search row, as in the
+  Landscape, instead of at the control panel's right edge, where a panel narrower
+  than its controls (e.g. 600 px) slid them under it. A saved Yearbook view (a
+  Clerk link, a pin, a Snapshot) opens in a Yearbook with another grid or canvas
+  size, for example one given more rows: the same cells, paged for this grid.
+
+- **Clerk:** a sidecar panel no longer runs 5 px past its column, which cut off
+  the end of its toolbar.
 
 ### Documentation
 

@@ -126,3 +126,5 @@ uv.lock
 .conda/
 
 *.chat
+
+notebooks/analysis/

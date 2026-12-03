@@ -13,6 +13,7 @@ import {
   areBarDataEqual,
   createEmptyCellCompact,
   createEmptyTrxCompact,
+  forEachTrxCoordinate,
   makeVisibleTileKey,
 } from '../../utils/compact_data';
 import { refresh_layer } from '../../utils/refresh_layer';
@@ -124,57 +125,24 @@ const computeViewportGeneBars = (viz_state, viewportCache) => {
   const { activeGeneIds } = viewportCache;
   activeGeneIds.length = 0;
 
-  const stride = trxCompact.size || 2;
-
-  if (!viz_state.rotation?.hasRotation) {
-    for (let i = 0; i < trxCompact.geneIds.length; i++) {
-      const { positions } = trxCompact;
-      const x = positions[i * stride];
-      const y = positions[i * stride + 1];
-      if (
-        x < viz_state.bounds.min_x ||
-        x > viz_state.bounds.max_x ||
-        y < viz_state.bounds.min_y ||
-        y > viz_state.bounds.max_y
-      ) {
-        continue;
-      }
-
-      const geneId = trxCompact.geneIds[i];
-      if (geneId < 0) {
-        continue;
-      }
-
-      if (geneCounts[geneId] === 0) {
-        activeGeneIds.push(geneId);
-      }
-      geneCounts[geneId] += 1;
+  forEachTrxCoordinate(trxCompact, (x, y, i) => {
+    const [viewX, viewY] = viz_state.rotation?.hasRotation
+      ? rotate_point(x, y, viz_state.rotation)
+      : [x, y];
+    if (
+      viewX < viz_state.bounds.min_x ||
+      viewX > viz_state.bounds.max_x ||
+      viewY < viz_state.bounds.min_y ||
+      viewY > viz_state.bounds.max_y
+    ) {
+      return;
     }
-  } else {
-    for (let i = 0; i < trxCompact.geneIds.length; i++) {
-      const x = trxCompact.positions[i * stride];
-      const y = trxCompact.positions[i * stride + 1];
-      const [rotX, rotY] = rotate_point(x, y, viz_state.rotation);
-      if (
-        rotX < viz_state.bounds.min_x ||
-        rotX > viz_state.bounds.max_x ||
-        rotY < viz_state.bounds.min_y ||
-        rotY > viz_state.bounds.max_y
-      ) {
-        continue;
-      }
 
-      const geneId = trxCompact.geneIds[i];
-      if (geneId < 0) {
-        continue;
-      }
-
-      if (geneCounts[geneId] === 0) {
-        activeGeneIds.push(geneId);
-      }
-      geneCounts[geneId] += 1;
-    }
-  }
+    const geneId = trxCompact.geneIds[i];
+    if (geneId < 0) return;
+    if (geneCounts[geneId] === 0) activeGeneIds.push(geneId);
+    geneCounts[geneId] += 1;
+  });
 
   activeGeneIds.sort((a, b) => geneCounts[b] - geneCounts[a]);
 
@@ -257,6 +225,23 @@ const computeViewportCellBars = (viz_state, viewportCache) => {
   return nextCellBars;
 };
 
+/**
+ * Tile size of the view grid. DegaFiles keep it at the top level of
+ * landscape_parameters; a SpatialData store nests it under tile_grid.
+ */
+const landscape_tile_size = (viz_state) => {
+  const params = viz_state.img.landscape_parameters;
+  const tile_size = params.tile_size ?? params.tile_grid?.tile_size;
+  if (!Number.isFinite(tile_size) || tile_size <= 0) {
+    throw new Error(
+      `[calc_viewport] Missing or invalid tile size: ` +
+        `tile_size=${params.tile_size}, ` +
+        `tile_grid.tile_size=${params.tile_grid?.tile_size}`
+    );
+  }
+  return tile_size;
+};
+
 /** Tiles overlapping `bounds` (a view's extent, before rotation). */
 const tiles_in_bounds = (bounds, viz_state) => {
   let tile_bounds = bounds;
@@ -282,7 +267,7 @@ const tiles_in_bounds = (bounds, viz_state) => {
     tile_bounds.max_x,
     tile_bounds.min_y,
     tile_bounds.max_y,
-    viz_state.img.landscape_parameters.tile_size
+    landscape_tile_size(viz_state)
   );
 };
 

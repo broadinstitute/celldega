@@ -8,6 +8,7 @@ import contextlib
 from copy import deepcopy
 import importlib.metadata
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -27,6 +28,7 @@ import traitlets
 
 from celldega.nbhd.utils import _nbhd_geometry
 
+from ._spatial_index import spatial_index_transform, split_store_options
 from ._widget_lifecycle import CelldegaWidget
 from .screenshots import Screenshots
 
@@ -93,6 +95,17 @@ def _resolve_widget_esm() -> "Path | str":
         version = _npm_version(candidate)
     if not version:
         return _LOCAL_ESM
+
+    # Say so. An editable install of a released version still serves the published
+    # bundle, so edits under js/ have no effect however often you rebuild or restart --
+    # with nothing in the console to explain why. Cheap to log, expensive to discover.
+    if _LOCAL_ESM.resolve().exists():
+        logging.getLogger(__name__).info(
+            "celldega front-end loading from CDN (celldega@%s), not the local bundle at %s. "
+            "Set CELLDEGA_LOCAL_ESM=1 before importing celldega to use local js/ changes.",
+            version,
+            _LOCAL_ESM.resolve(),
+        )
     return f"export {{ default }} from '{_ESM_CDN.format(version=version)}';"
 
 
@@ -1380,18 +1393,29 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 ]
             kwargs["base_urls"] = base_urls_list
 
-        base_path = (kwargs.get("base_url") or "") + "/"
-        path_transformation_matrix = base_path + "micron_to_image_transform.csv"
+        # A SpatialData store carries options for the browser in its URL fragment.
+        store_url, _ = split_store_options(kwargs.get("base_url") or "")
+        path_transformation_matrix = store_url + "/micron_to_image_transform.csv"
+        store_transform = (
+            spatial_index_transform(kwargs.get("base_url") or "") if transform is None else None
+        )
 
         if transform is not None:
             transformation_matrix = _coerce_transform_matrix(transform)
+        elif store_transform is not None:
+            transformation_matrix = store_transform
         else:
             try:
                 transformation_matrix = pd.read_csv(
                     path_transformation_matrix, header=None, sep=r"\s+"
                 ).values
                 transformation_matrix = _coerce_transform_matrix(transformation_matrix)
-            except (FileNotFoundError, urllib.error.HTTPError, urllib.error.URLError):
+            except (
+                FileNotFoundError,
+                urllib.error.HTTPError,
+                urllib.error.URLError,
+                pd.errors.ParserError,
+            ):
                 transformation_matrix = np.eye(3)  # Fallback for testing
                 warnings.warn(
                     f"Transformation matrix not found at {path_transformation_matrix}. "

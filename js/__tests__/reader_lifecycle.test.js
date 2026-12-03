@@ -54,7 +54,9 @@ describe('Parquet reader disposal', () => {
       'getPq',
       'arrow',
       'concatenate_arrow_tables',
+      'probeColumnProjection',
       `
+      ${readSource('normalize_base_url.js')}
       ${readSource('reader_lifecycle.js')}
       ${readSource('image_row_group_reader.js')}
       ${readSource('row_group_tile_reader.js')}
@@ -64,7 +66,8 @@ describe('Parquet reader disposal', () => {
     )(
       async () => pq,
       arrow,
-      (tables) => tables
+      (tables) => tables,
+      async () => null
     );
     URL.createObjectURL = jest.fn(() => 'blob:tile');
     URL.revokeObjectURL = jest.fn();

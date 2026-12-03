@@ -1,7 +1,16 @@
+/**
+ * Convert a hex color to an [r, g, b] array (0-255).
+ *
+ * Accepts #rgb, #rgba, #rrggbb and #rrggbbaa; the alpha is ignored. Scanpy palettes can
+ * carry it (Matplotlib's to_hex with keep_alpha), as in uns["<column>_colors"] of some
+ * AnnData tables. Anything else is black.
+ * @param {string} hex
+ * @returns {number[]}
+ */
 export const hexToRgb = (hex) => {
   hex = hex.replace(/^#/, '');
-  if (hex.length === 3) hex = hex.replace(/./g, '$&$&');
-  return hex.length === 6
+  if (hex.length === 3 || hex.length === 4) hex = hex.replace(/./g, '$&$&');
+  return hex.length === 6 || hex.length === 8
     ? [0, 2, 4].map((i) => parseInt(hex.substr(i, 2), 16))
     : [0, 0, 0];
 };

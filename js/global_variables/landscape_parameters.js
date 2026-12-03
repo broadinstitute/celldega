@@ -1,15 +1,38 @@
+import { landscapeParametersFromSpatialIndex } from '../spatialdata/rfc/landscape';
+
 import { options } from './fetch_options';
+
+/**
+ * Root Zarr attribute holding the profile when a store carries no manifest file.
+ *
+ * A SpatialData store can record everything a viewer needs in its own root attributes,
+ * which means no `visualization/` directory has to exist.
+ */
+const ROOT_MANIFEST_KEY = 'spatial_tiling';
+
+const celldegaParametersFromSpatialTiling = (manifest) => ({
+  // Viewer policy belongs in this adapter rather than the generic storage profile.
+  technology: manifest?.source?.technology ?? 'Xenium',
+  use_row_groups: true,
+  use_int_index: true,
+  segmentation_approach: ['default'],
+  image_info: [],
+  image_format: '.webp',
+  ...manifest,
+  // Canonical spatial tiling stores grid geometry inside tile_grid.
+  // Celldega's existing viewport code expects the legacy top-level field.
+  tile_size: manifest?.tile_size ?? manifest?.tile_grid?.tile_size,
+});
 
 export const set_landscape_parameters = async (
   img,
   base_url,
   aws,
-  manifest_name = 'landscape_parameters.json'
+  manifest_name = 'landscape_parameters.json',
+  store_options = {}
 ) => {
-  const fetch_manifest = (name) => {
-    const url = `${base_url}/${name}`;
-    return aws ? aws.fetch(url) : fetch(url, options.fetch);
-  };
+  const fetch_url = (url) => (aws ? aws.fetch(url) : fetch(url, options.fetch));
+  const fetch_manifest = (name) => fetch_url(`${base_url}/${name}`);
 
   let response = await fetch_manifest(manifest_name);
 
@@ -19,11 +42,48 @@ export const set_landscape_parameters = async (
     response = await fetch_manifest('landscape_parameters.json');
   }
 
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch ${manifest_name}: ${response.status} ${response.statusText}`
-    );
+  if (response.ok) {
+    img.landscape_parameters = await response.json();
+    return;
   }
 
-  img.landscape_parameters = await response.json();
+  // No manifest file: `base_url` may point straight at a .zarr store that keeps its
+  // profile in the root group's attributes. Tried only after the file, so a DegaFiles
+  // bundle never pays for this request.
+  const fromRoot = await readRootManifest(fetch_url, base_url, store_options);
+  if (fromRoot) {
+    img.landscape_parameters = fromRoot;
+    return;
+  }
+
+  throw new Error(
+    `Failed to fetch ${manifest_name}: ${response.status} ${response.statusText}. ` +
+      `No ${ROOT_MANIFEST_KEY} block or element with a spatial index in ` +
+      `${base_url}/zarr.json either, so this is neither a DegaFiles bundle nor a ` +
+      `spatially tiled SpatialData store.`
+  );
 };
+
+/**
+ * Read the profile out of a Zarr group's attributes, or derive one from the elements that
+ * carry a spatial index (SpatialData RFC 3 and RFC 4), which needs nothing written for
+ * Celldega.
+ *
+ * @returns the manifest, or null when this is not such a store
+ */
+async function readRootManifest(fetch_url, base_url, store_options = {}) {
+  let root;
+  try {
+    const response = await fetch_url(`${base_url}/zarr.json`);
+    if (!response.ok) return null;
+    root = await response.json();
+  } catch {
+    // A store that is not reachable is reported by the caller's error, not here.
+    return null;
+  }
+  const manifest = root?.attributes?.[ROOT_MANIFEST_KEY];
+  if (manifest) return celldegaParametersFromSpatialTiling(manifest);
+  // Errors here (a malformed index, an element named in the URL that does not exist)
+  // are the user's to see, so they propagate.
+  return landscapeParametersFromSpatialIndex(root, store_options);
+}

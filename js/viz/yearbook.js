@@ -67,6 +67,7 @@ import {
   areBarDataEqual,
   createEmptyCellCompact,
   createEmptyTrxCompact,
+  forEachTrxCoordinate,
 } from '../utils/compact_data';
 import { refresh_layer } from '../utils/refresh_layer';
 import { create_scale_bar, PIXEL_SIZE_MICRONS } from '../utils/scale_bar';
@@ -655,11 +656,9 @@ export const yearbook = async (
 
     const { geneCountScratch: geneCounts, activeGeneIds } = viz_state.yearbook;
     activeGeneIds.length = 0;
-    const { geneIds, positions: trxPositions, size: trxSize } = trxCompact;
+    const { geneIds } = trxCompact;
 
-    for (let i = 0; i < geneIds.length; i++) {
-      const x = trxPositions[i * trxSize];
-      const y = trxPositions[i * trxSize + 1];
+    forEachTrxCoordinate(trxCompact, (x, y, i) => {
       const inPortrait = centers.some((center) => {
         return (
           x >= center.x - half_view_size &&
@@ -669,19 +668,19 @@ export const yearbook = async (
         );
       });
       if (!inPortrait) {
-        continue;
+        return;
       }
 
       const geneId = geneIds[i];
       if (geneId < 0) {
-        continue;
+        return;
       }
 
       if (geneCounts[geneId] === 0) {
         activeGeneIds.push(geneId);
       }
       geneCounts[geneId] += 1;
-    }
+    });
 
     activeGeneIds.sort((a, b) => geneCounts[b] - geneCounts[a]);
     const new_bar_data = activeGeneIds.slice(0, 100).map((geneId) => ({

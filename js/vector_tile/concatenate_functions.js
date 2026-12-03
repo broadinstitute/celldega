@@ -1,7 +1,12 @@
 export const concatenate_polygon_data = (dataObjects) => {
+  // A SpatialData store hands the vertices over as separate x and y buffers
+  // (getPolygonX/getPolygonY); DegaFiles interleave them (getPolygon).
+  const separated = dataObjects.some(
+    (data) => data?.attributes?.getPolygonX && data?.attributes?.getPolygonY
+  );
   const startIndices = [0];
   const spans = [];
-  let coordinateCount = 0;
+  let vertexCount = 0;
 
   for (const data of dataObjects) {
     if (!data) {
@@ -12,7 +17,15 @@ export const concatenate_polygon_data = (dataObjects) => {
     }
 
     const offsets = data.startIndices || [];
+    const xs = data.attributes?.getPolygonX?.value;
+    const ys = data.attributes?.getPolygonY?.value;
     const coordinates = data.attributes?.getPolygon?.value || [];
+    if (separated && !(xs && ys)) {
+      throw new Error('Cannot concatenate separated and interleaved polygons');
+    }
+    const vertices = separated
+      ? Math.min(xs.length, ys.length)
+      : coordinates.length / 2;
 
     // Arrow buffers may contain unused prefixes, suffixes or alignment padding.
     // Copy only the logical rows. Invalid spans must not reach PathLayer, where
@@ -25,30 +38,48 @@ export const concatenate_polygon_data = (dataObjects) => {
         !Number.isSafeInteger(end) ||
         start < 0 ||
         end < start ||
-        end > coordinates.length / 2
+        end > vertices
       ) {
         throw new Error(`Invalid polygon coordinate offsets at row ${i}`);
       }
-      spans.push({ coordinates, start: start * 2, end: end * 2 });
-      coordinateCount += (end - start) * 2;
-      startIndices.push(coordinateCount / 2);
+      spans.push({ xs, ys, coordinates, start, end });
+      vertexCount += end - start;
+      startIndices.push(vertexCount);
     }
   }
 
-  const value = new Float64Array(coordinateCount);
-  let offset = 0;
-  for (const span of spans) {
-    const coordinates = span.coordinates.subarray
-      ? span.coordinates.subarray(span.start, span.end)
-      : span.coordinates.slice(span.start, span.end);
-    value.set(coordinates, offset);
-    offset += coordinates.length;
+  const slice = (array, start, end) =>
+    array.subarray ? array.subarray(start, end) : array.slice(start, end);
+
+  let attributes;
+  if (separated) {
+    const x = new Float64Array(vertexCount);
+    const y = new Float64Array(vertexCount);
+    let offset = 0;
+    for (const span of spans) {
+      x.set(slice(span.xs, span.start, span.end), offset);
+      y.set(slice(span.ys, span.start, span.end), offset);
+      offset += span.end - span.start;
+    }
+    attributes = {
+      getPolygonX: { value: x, size: 1 },
+      getPolygonY: { value: y, size: 1 },
+    };
+  } else {
+    const value = new Float64Array(vertexCount * 2);
+    let offset = 0;
+    for (const span of spans) {
+      const coordinates = slice(span.coordinates, span.start * 2, span.end * 2);
+      value.set(coordinates, offset);
+      offset += coordinates.length;
+    }
+    attributes = { getPolygon: { value, size: 2 } };
   }
 
   return {
     length: startIndices.length - 1,
     startIndices: new Int32Array(startIndices),
-    attributes: { getPolygon: { value, size: 2 } },
+    attributes,
   };
 };
 

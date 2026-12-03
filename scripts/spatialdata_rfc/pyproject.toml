@@ -1,0 +1,27 @@
+[project]
+name = "celldega-spatialdata-rfc"
+version = "0.1.0"
+description = "Build and check SpatialData stores that carry the RFC 3 (tiled points) and RFC 4 (tiled shapes) spatial index, for Celldega demos and benchmarks."
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    # Writer: Luca Marconato's experimental implementation of RFC 3 and RFC 4 (December revision).
+    "spatialdata @ git+https://github.com/LucaMarconato/spatialdata@fbc498c32c1fa00f92f0a4ba3c9cedfa27f91001",
+    # Reader of the 10x Atera bundle (unreleased branch). Used only to read Atera; spatialdata-io is not modified.
+    "spatialdata-io @ git+https://github.com/scverse/spatialdata-io@ec169cf6a75869707137e12cec8dd4781c9114f9",
+    "anndata",
+    "dask[dataframe]",
+    "geopandas>=1.0",
+    "numpy",
+    "pandas",
+    "pyarrow>=17",
+    "scipy",
+    "shapely>=2",
+    "zarr>=3.1",
+]
+
+[tool.uv]
+package = false
+# spatialdata-io asks for a released spatialdata; the pinned branch above is the one to use.
+override-dependencies = [
+    "spatialdata @ git+https://github.com/LucaMarconato/spatialdata@fbc498c32c1fa00f92f0a4ba3c9cedfa27f91001",
+]

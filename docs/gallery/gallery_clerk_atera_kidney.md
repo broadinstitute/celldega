@@ -12,7 +12,7 @@ Clerk's cell types are tentative: each is its reading of the evidence it was sho
 recorded with a confidence for the scientist to accept, edit or reject.
 
 Read the conversation on the right, one question at a time. Click a gene to color the
-cells by its expression, a cluster to highlight its cells, a cited view (*Fig 1A*) to
+cells by its expression, a cluster to highlight its cells, a cited view (*Clerk-Fig 1A*) to
 show what Clerk pointed to, or **Show this view** under a question to return to the
 view it was asked about. This is a saved conversation: nothing here is sent to Claude.
 

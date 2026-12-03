@@ -89,12 +89,24 @@ describe('render_markdown', () => {
     const link = render_inline('[a](https://x.org" onmouseover="alert(1))');
     expect(link).not.toMatch(/" onmouseover="/);
   });
+  test('views cited the old way ("Fig 1A") get the current label', () => {
+    expect(render_inline('a ring [Fig 1A](view:1A)')).toContain(
+      'data-view="1A">Clerk-Fig 1A</a>'
+    );
+    expect(render_inline('[Figure 2](view:2)')).toContain('>Clerk-Fig 2</a>');
+    // A phrase Clerk wrapped, or a current label, is kept; so is an ordinary link.
+    expect(render_inline('[the ring](view:1A)')).toContain('>the ring</a>');
+    expect(render_inline('[Clerk-Fig 1A](view:1A)')).toContain(
+      '>Clerk-Fig 1A</a>'
+    );
+    expect(render_inline('[Fig 1](https://x.org)')).toContain('>Fig 1</a>');
+  });
   test('view: links become in-app view links, other schemes stay text', () => {
     const html = render_markdown(
-      'See [Fig 1A](view:1A), not [x](javascript:alert(1)).'
+      'See [Clerk-Fig 1A](view:1A), not [x](javascript:alert(1)).'
     );
     expect(html).toContain(
-      '<a class="clerk-view" href="#" data-view="1A">Fig 1A</a>'
+      '<a class="clerk-view" href="#" data-view="1A">Clerk-Fig 1A</a>'
     );
     // Other schemes are left as plain text, never a link.
     expect(html).not.toContain('href="javascript');

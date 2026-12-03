@@ -15,8 +15,9 @@ const {
   identity_differences,
   landscape_identity,
   consume_initial_snapshot,
+  wait_for_size,
 } = new Function(
-  `const CELLDEGA_VERSION = "test"; ${source}; return { create_snapshot_api, handle_snapshot_message, wait_for_operation, hash_names, names_signature, identity_differences, landscape_identity, consume_initial_snapshot };`
+  `const CELLDEGA_VERSION = "test"; ${source}; return { create_snapshot_api, handle_snapshot_message, wait_for_operation, hash_names, names_signature, identity_differences, landscape_identity, consume_initial_snapshot, wait_for_size };`
 )();
 
 test('initial notebook replay is cleared before awaiting and acknowledged exactly once', async () => {
@@ -281,6 +282,63 @@ test('schema, widget kind, identity and canvas compatibility fail before mutatio
   expect(f.apply).not.toHaveBeenCalled();
   await f.api.restore_snapshot(saved, { allow_resize: true });
   expect(f.apply).toHaveBeenCalledTimes(1);
+});
+
+test('a widget a stack just brought forward is captured once it has a size', async () => {
+  const f = fixture();
+  f.dimensions.width = 0; // hidden: another widget shown in its place
+  const pending = f.api.snapshot();
+  setTimeout(() => {
+    f.dimensions.width = 500;
+  }, 30);
+  expect((await pending).viewport).toEqual({ width: 500, height: 400 });
+  const hidden = { width: 0, height: 0 };
+  await expect(wait_for_size(() => hidden, 30)).resolves.toBe(false);
+});
+
+test('a hidden widget is not restored to a view that needs its canvas size', async () => {
+  const f = fixture();
+  const saved = await f.api.snapshot();
+  f.dimensions.width = 0;
+  jest.useFakeTimers();
+  try {
+    const failed = expect(f.api.restore_snapshot(saved)).rejects.toThrow(
+      'The Clustergram is hidden'
+    );
+    await jest.advanceTimersByTimeAsync(3100);
+    await failed;
+    expect(f.apply).not.toHaveBeenCalled();
+    // One that may take another canvas size is applied (it shows with the widget).
+    const applied = f.api.restore_snapshot(saved, { allow_resize: true });
+    await jest.advanceTimersByTimeAsync(3100);
+    await applied;
+    expect(f.apply).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('layout parts of the identity may differ with allow_resize, and reach apply_state', async () => {
+  let grid = { rows: 2, cols: 4 };
+  const f = fixture({
+    identity: () => ({ cells: { count: 3, hash: 'abc' }, grid }),
+    layout_identity: ['grid'],
+  });
+  const saved = await f.api.snapshot();
+  grid = { rows: 4, cols: 4 };
+  await expect(f.api.restore_snapshot(saved)).rejects.toThrow('grid differ');
+  await f.api.restore_snapshot(saved, { allow_resize: true });
+  expect(f.apply).toHaveBeenCalledWith({
+    ...saved.state,
+    grid: { rows: 2, cols: 4 },
+  });
+  // The data itself still has to match.
+  await expect(
+    f.api.restore_snapshot(
+      { ...saved, identity: { ...saved.identity, cells: { count: 9 } } },
+      { allow_resize: true }
+    )
+  ).rejects.toThrow('cells differ');
 });
 
 test('notebook protocol returns one coordinated result and propagates restore rejection', async () => {

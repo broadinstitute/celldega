@@ -1,0 +1,418 @@
+/* Style for storyboard figures (figures/tools/compose.py): comic-book structure
+   (narration boxes, action bubbles, insight boxes) in formal type.
+   Every color, font and spacing of a composed figure lives here. */
+
+:root {
+  --ink: #111111;
+  --paper: #ffffff;
+  --narration: #fbf6e3;
+  --insight: #eef4fb;
+  --takeaway: #1b1b1b;
+  --takeaway-ink: #ffffff;
+  --takeaway-label: #f2c94c;
+  --locator: #1a1a1a;
+  --page-width: 1944px;
+  --gutter: 20px;
+  --border: 3px;
+  --font: 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+}
+
+.figure {
+  position: relative;
+  width: var(--page-width);
+  padding: 12px;
+}
+.row:last-child {
+  margin-bottom: 0;
+}
+
+/* A row: letter + title, narration, panels, color key, takeaways */
+.row {
+  margin-bottom: 22px;
+  border: var(--border) solid var(--ink);
+  padding: 12px 18px 16px;
+  background: var(--paper);
+}
+.row-head {
+  display: flex;
+  align-items: baseline;
+  gap: 22px;
+  margin: 4px 0 14px;
+}
+.row-letter {
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1;
+}
+.row-title {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.narration {
+  font-size: 27px;
+  line-height: 1.38;
+  background: var(--narration);
+  border: 2px solid var(--ink);
+  padding: 8px 14px;
+  margin: 0 0 12px;
+}
+
+/* Nested layout: lrow = side by side (one height), lcol = stacked (one width) */
+.layout {
+  display: flex;
+}
+.lrow {
+  display: flex;
+  gap: var(--gutter);
+  align-items: flex-start;
+  min-width: 0;
+}
+.layout > .lrow,
+.layout > .lcol {
+  width: 100%;
+}
+.lcol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.cell {
+  min-width: 0;
+}
+
+.panel {
+  margin: 0;
+}
+.panel-title {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: 0.2px;
+  padding: 3px 9px;
+  margin-bottom: 4px;
+}
+/* A title on the frame itself, in a corner */
+.panel-title.inside {
+  position: absolute;
+  z-index: 4;
+  margin: 0;
+  line-height: 1.25;
+  top: 0;
+  left: 0;
+}
+.panel-title.inside.top-right {
+  left: auto;
+  right: 0;
+}
+.panel-title.inside.bottom-left,
+.panel-title.inside.bottom-right {
+  top: auto;
+  bottom: 0;
+}
+.panel-title.inside.bottom-right {
+  left: auto;
+  right: 0;
+}
+
+.frame {
+  position: relative;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  line-height: 0;
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* A panel of tool logos (e.g. Jupyter and Scanpy) with a caption */
+.frame.tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 10px;
+  line-height: 1.2;
+}
+.frame.tools img {
+  width: 72%;
+  height: auto;
+}
+.tools-caption {
+  font-size: 19px;
+  font-weight: 600;
+  text-align: center;
+}
+.frame.tools.row {
+  flex-direction: row;
+  gap: 18px;
+  padding: 10px 18px;
+}
+.frame.tools.row img {
+  width: auto;
+  height: 70%;
+  max-height: 96px;
+}
+.frame.tools.row .tools-caption {
+  text-align: left;
+  font-size: 30px;
+  font-weight: 700;
+}
+.tools-line {
+  font-size: 19px;
+  line-height: 1.3;
+  color: #333333;
+  margin-top: 4px;
+}
+
+/* A tool's logo in a panel's corner */
+.frame img.panel-logo {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  height: 34px;
+  width: auto;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 4px;
+  padding: 2px 4px;
+  z-index: 3;
+}
+
+/* Locator box: where a zoomed panel looks */
+.locator {
+  position: absolute;
+  border: 3px solid var(--locator);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+/* Pop-out over a panel: a widget's form, as it opens in the widget */
+.inset {
+  position: absolute;
+  z-index: 3;
+  line-height: 1.2;
+}
+.inset .frame {
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.25);
+}
+.inset-caption {
+  display: inline-block;
+  font-size: 19px;
+  font-weight: 600;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 4px 9px;
+  margin-bottom: 5px;
+}
+
+.locator.link {
+  border-color: #1f5bd8;
+}
+/* A blue frame: a zoom into a blue box elsewhere */
+.frame.link {
+  border: 3px solid #1f5bd8;
+}
+/* Small labels set by hand on a panel (e.g. on a zoom) */
+.note-label {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  line-height: 1.2;
+  font-size: 19px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #1f5bd8;
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+/* Arrows between panels (drawn by compose.py's script) */
+svg.arrows {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+svg.arrows .halo {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* A thin arrow, without the white halo, for threading between lines of text */
+svg.arrows .line.thin {
+  stroke-width: 2;
+}
+svg.arrows .line.link {
+  stroke: #1f5bd8;
+}
+/* A box around a link in a captured panel (e.g. a figure link in Clerk's text) */
+.mark-box {
+  position: absolute;
+  z-index: 3;
+  border: 2.5px solid #1f5bd8;
+  border-radius: 5px;
+  pointer-events: none;
+}
+svg.arrows .line {
+  fill: none;
+  stroke: #1a1a1a;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+/* Action bubble: what the scientist does */
+.bubble {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 10px;
+  max-width: 80%;
+  line-height: 1.22;
+  font-size: 21px;
+  font-weight: 600;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  padding: 7px 11px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+}
+/* A tool's logo inside a bubble */
+.frame .bubble img.bubble-logo {
+  display: inline-block;
+  width: auto;
+  height: 26px;
+  vertical-align: middle;
+  margin: -3px 8px 0 0;
+}
+
+.bubble.top-right {
+  left: auto;
+  right: 10px;
+}
+.bubble.bottom-left,
+.bubble.bottom-right {
+  top: auto;
+  bottom: 22px;
+}
+.bubble.bottom-right {
+  left: auto;
+  right: 10px;
+}
+
+/* Insight box: what the panel shows */
+.insight {
+  position: relative;
+  z-index: 3;
+  margin-top: 5px;
+  font-size: 22px;
+  line-height: 1.3;
+  background: var(--insight);
+  border: 1.5px solid var(--ink);
+  padding: 6px 9px;
+}
+
+.insight.above {
+  margin: 0 0 5px;
+}
+
+/* Color keys */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+.legend .key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink);
+}
+.legend i.ramp {
+  width: 64px;
+  background: linear-gradient(90deg, rgba(255, 0, 0, 0.12), rgb(255, 0, 0));
+}
+.row-legend {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1.5px solid #bbbbbb;
+}
+.row-legend .legend {
+  margin-top: 0;
+  font-size: 21px;
+}
+.group-legend {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.group-legend .legend {
+  margin-top: 0;
+}
+.legend-title {
+  font-weight: 700;
+  font-size: 21px;
+  white-space: nowrap;
+}
+
+/* Takeaways */
+.takeaways {
+  display: flex;
+  gap: 18px;
+  margin-top: var(--gutter);
+  background: var(--takeaway);
+  color: var(--takeaway-ink);
+  padding: 10px 18px;
+}
+.takeaways .label {
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--takeaway-label);
+  padding-top: 2px;
+  white-space: nowrap;
+}
+.takeaways ul {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.35;
+}

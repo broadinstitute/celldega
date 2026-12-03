@@ -325,9 +325,9 @@ def test_report_turns_cited_views_into_figures(tmp_path) -> None:
     nb = report.build_notebook(record, findings)
     sources = [c.source for c in nb.cells]
     answer = next(s for s in sources if s.startswith("**Clerk:**"))
-    assert "[Fig 1A](#q1-fig-1A)" in answer
+    assert "[Clerk-Fig 1A](#q1-fig-1A)" in answer  # the old label, relabeled
     assert "view:9" not in answer and "not x." in answer  # an undefined view is text
-    i = next(k for k, s in enumerate(sources) if "**Fig 1A.** Cluster 4 at low zoom" in s)
+    i = next(k for k, s in enumerate(sources) if "**Clerk-Fig 1A.** Cluster 4 at low zoom" in s)
     assert 'id="q1-fig-1A"' in sources[i]
     assert sources[i + 1] == "landscape.apply_state({'clusters': ['4']})"
 

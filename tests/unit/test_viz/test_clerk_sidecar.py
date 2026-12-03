@@ -45,7 +45,9 @@ def test_sidecar_clerk_ends_the_row_linked_to_every_view():
     # A narrow column the row's height, like Enrich.
     # Clerk fills the room the row leaves, within a narrow column's bounds...
     assert clerk.width == 0 and clerk.height == 640
-    assert (clerk.layout.min_width, clerk.layout.max_width) == ("240px", "300px")
+    assert (clerk.layout.min_width, clerk.layout.max_width) == ("240px", "320px")
+    # In a stack (a column), where the row's room doesn't reach it, it takes the most.
+    assert clerk.layout.width == "320px"
     # ...the views keep their widths, and a row too wide for the notebook scrolls.
     assert landscape.layout.width == "600px"
     assert landscape.layout.flex == cgm.layout.flex == enrich.layout.flex == "0 0 auto"
@@ -81,6 +83,20 @@ def test_a_sidecar_keeps_a_width_the_caller_set():
     clerk = Clerk(width=300)
     viz.spatial_clustergram(landscape, cgm, clerk=clerk)
     assert clerk.width == 300 and clerk.layout.flex == "0 0 auto"
+
+
+def test_enrich_beside_a_sidecar_clerk_takes_its_width():
+    """So `stack([clerk, enrich])` keeps one width whichever is shown."""
+
+    def enrich_of(**kwargs):
+        landscape, cgm = _views()
+        row = viz.spatial_clustergram(landscape, cgm, enrich=True, **kwargs)
+        return next(w for w in row.children if isinstance(w, Enrich))
+
+    assert enrich_of(clerk=True).width == viz.CLERK_SIDECAR_MAX_WIDTH
+    assert enrich_of(clerk=Clerk(width=300)).width == 300
+    assert enrich_of().width == 250  # no Clerk: as before
+    assert enrich_of(clerk=True, enrich_kwargs={"width": 280}).width == 280
 
 
 def _enrichr_question(monkeypatch, results):

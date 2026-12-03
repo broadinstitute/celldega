@@ -36,6 +36,9 @@ describe('compute_crop_filter', () => {
     );
 
     const shims = `
+      const label_text_width = (text, font_px) =>
+        String(text).length * font_px * 0.55;
+      const row_label_room_px = (viz_state) => viz_state.viz.row_room ?? 1000;
       const calc_dendro_polygons = () => {};
       const calc_dendro_triangles = () => {};
       const refresh_row_label_visibility = () => {};
@@ -358,6 +361,88 @@ describe('compute_crop_filter', () => {
     expect(get_zoomed_axis_label_font_size(dense_gene_matrix, 'col', 6)).toBe(
       8
     );
+  });
+
+  test('column label fonts shrink so long labels fit the label area', () => {
+    const viz_state = makeVizState({ row: [1, 2], col: [1, 2, 3] });
+    viz_state.viz.col_label = 75;
+    const wide = get_axis_label_font_size(viz_state, 'col');
+
+    // Short names (cluster ids) keep the size the column width gives them.
+    viz_state.labels = {
+      col_label_data: ['0', '1', '2', '3', '4'].map((name) => ({ name })),
+    };
+    expect(get_axis_label_font_size(viz_state, 'col')).toBeCloseTo(wide);
+
+    // Long names shrink until the longest fits the 45-degree diagonal.
+    viz_state.labels = {
+      col_label_data: [
+        { name: '4', display_name: '4 (Normal)' },
+        { name: '3', display_name: '3 (QC)' },
+      ],
+    };
+    const fitted = get_axis_label_font_size(viz_state, 'col');
+    const room = 75 * Math.SQRT2 * 0.9;
+    expect(fitted).toBeLessThan(wide);
+    expect('4 (Normal)'.length * fitted * 2 * 0.55).toBeCloseTo(room);
+    // Zooming in does not grow them past the fit.
+    expect(get_zoomed_axis_label_font_size(viz_state, 'col', 4)).toBeCloseTo(
+      fitted
+    );
+
+    // A very long name stops at a legible floor (and is clipped, as before).
+    viz_state.labels = {
+      col_label_data: [{ name: 'x'.repeat(200) }],
+    };
+    expect(get_axis_label_font_size(viz_state, 'col')).toBe(5);
+    // Rows are unaffected.
+    expect(get_axis_label_font_size(viz_state, 'row')).toBe(24);
+  });
+
+  test("row label fonts shrink so a crop's labels fit the label area", () => {
+    // A crop to two rows grows their labels (24 here), more than "PECAM1" fits.
+    const viz_state = makeVizState({ row: [1, 2], col: [1, 2, 3] });
+    viz_state.viz.row_room = 76;
+    viz_state.labels = {
+      row_label_data: [0, 1, 2, 3, 4].map((index) => ({
+        index,
+        name: ['A', 'NPHS2', 'PECAM1', 'B', 'C'][index],
+      })),
+    };
+    const fitted = get_axis_label_font_size(viz_state, 'row');
+    expect(fitted).toBeLessThan(24);
+    // The longest cropped label (PECAM1) fits the 76 px room at the fitted size,
+    // with a margin for fit_label's rounding.
+    expect('PECAM1'.length * fitted * 2 * 0.55).toBeCloseTo(76 * 0.94);
+
+    // Zooming in doesn't grow a crop's row labels past the fit.
+    expect(get_zoomed_axis_label_font_size(viz_state, 'row', 3)).toBeCloseTo(
+      fitted
+    );
+
+    // Uncropped, the labels are already small: nothing changes.
+    const dense = makeVizState();
+    dense.viz.row_room = 76;
+    dense.labels = {
+      row_label_data: [0, 1, 2, 3, 4].map((index) => ({
+        index,
+        name: 'NPHS2',
+      })),
+    };
+    expect(get_axis_label_font_size(dense, 'row')).toBeCloseTo(12.5);
+
+    // Uncropped with one long name: it doesn't keep the others small when
+    // zooming in (they grow to the usual cap; fit_label shortens the long one).
+    const long = makeVizState();
+    long.viz.row_room = 76;
+    long.labels = {
+      row_label_data: [0, 1, 2, 3, 4].map((index) => ({
+        index,
+        name: index === 0 ? 'x'.repeat(40) : 'NPHS2',
+      })),
+    };
+    expect(get_axis_label_font_size(long, 'row')).toBe(5);
+    expect(get_zoomed_axis_label_font_size(long, 'row', 6)).toBe(10);
   });
 
   test('crop fade helpers hide marks outside the pending filter', () => {

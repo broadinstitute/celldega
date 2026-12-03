@@ -16,6 +16,7 @@ import {
 } from '../../matrix/dendro';
 
 import {
+  clear_selected_tile,
   get_layer_update_triggers,
   get_mat_layers_list,
 } from './matrix_layers';
@@ -768,6 +769,7 @@ const apply_single_click_selection = (
   const current_selection =
     viz_state.obs_store?.dendro_selection?.get?.() || selected[axis] || null;
 
+  clear_selected_tile(viz_state);
   viz_state.click.type = `${axis}_dendro`;
   viz_state.click.value = build_click_value(
     viz_state,

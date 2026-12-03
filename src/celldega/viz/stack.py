@@ -63,11 +63,17 @@ class StackSwitch(CelldegaWidget):
 class ViewStack(VBox):
     """Widgets in one place, one shown at a time (see :func:`stack`)."""
 
-    def __init__(self, views: dict[str, Any], switch: StackSwitch, links: list):
-        # Never narrower than the widget it shows: in a row wider than the notebook
-        # the row scrolls sideways (see spatial_clustergram) instead of cutting
-        # the widget off.
-        super().__init__([switch, *views.values()], layout=Layout(flex="0 0 auto"))
+    def __init__(
+        self,
+        views: dict[str, Any],
+        switch: StackSwitch,
+        links: list,
+        layout: Layout | None = None,
+    ):
+        # By default never narrower than the widget it shows: in a row wider than the
+        # notebook the row scrolls sideways (see spatial_clustergram) instead of
+        # cutting the widget off.
+        super().__init__([switch, *views.values()], layout=layout or Layout(flex="0 0 auto"))
         self.views = views
         self.switch = switch
         self._links = links
@@ -110,6 +116,10 @@ def stack(
     view. A widget comes forward when a saved view is opened in it (a Snapshot
     card, a pin, a Clerk link), and when Clerk changes it.
 
+    In a row, a stack is as wide as the widget it shows; a stack of widgets that
+    fill the room the row leaves (a sidecar Clerk and the Enrich beside it, see
+    :func:`spatial_clustergram`) fills it, and they fill the stack.
+
     Args:
         views: ``{label: widget}``, in switch order; or a list of widgets, labeled
             by their type (e.g. "Landscape").
@@ -149,6 +159,7 @@ def stack(
         raise IndexError("selected is out of range")
 
     widgets = list(items.values())
+    layout = _row_layout(widgets)
     requests = [hasattr(w, "has_trait") and w.has_trait("view_request") for w in widgets]
     switch = StackSwitch(labels, index, requests)
     links = []
@@ -157,9 +168,38 @@ def stack(
         links.append(jslink((switch, f"display_{i}"), (widget.layout, "display")))
         if requests[i]:
             links.append(jsdlink((widget, "view_request"), (switch, f"request_{i}")))
-    result = ViewStack(items, switch, links)
+    result = ViewStack(items, switch, links, layout)
     _STACKS.add(result)
     return result
+
+
+def fills_row(widget: Any) -> bool:
+    """Whether a widget fills the room a row leaves (its layout grows), like a
+    sidecar Clerk; such a widget doesn't keep a fixed width."""
+    flex = str(getattr(getattr(widget, "layout", None), "flex", None) or "").split()
+    try:
+        return bool(flex) and float(flex[0]) > 0
+    except ValueError:
+        return False
+
+
+def _row_layout(widgets: Sequence[Any]) -> Layout | None:
+    """How a stack sits in a row: as wide as the widget it shows (None: the default),
+    or, when one of its widgets fills the room the row leaves (a sidecar Clerk, an
+    Enrich beside it), filling that room within the same bounds, its widgets as
+    wide as it."""
+    filling = next((w for w in widgets if fills_row(w)), None)
+    if filling is None:
+        return None
+    room = filling.layout
+    layout = Layout(flex=room.flex, min_width=room.min_width, max_width=room.max_width)
+    for widget in widgets:
+        if fills_row(widget):
+            # Its share of the row is the stack's now; it fills the stack's width.
+            widget.layout.min_width = None
+            widget.layout.max_width = None
+            widget.layout.width = None
+    return layout
 
 
 def bring_forward(widget: Any) -> None:

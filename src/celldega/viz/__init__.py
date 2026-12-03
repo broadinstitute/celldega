@@ -48,7 +48,7 @@ from .screenshots import (
 )
 from .snapshot_widget import Snapshot, Snapshots
 from .snapshots import fingerprint_dataset
-from .stack import StackSwitch, ViewStack, stack
+from .stack import StackSwitch, ViewStack, fills_row, stack
 from .widget import _MANUAL_FILL_VALUE, Clerk, Clustergram, Composition, Enrich, Landscape, Yearbook
 
 
@@ -136,7 +136,9 @@ def spatial_clustergram(
     a front-end ``jslink`` (no round-trip through Python); `Yearbook` has no
     such trait and is instead linked by observing the Clustergram's
     ``click_info`` in Python and translating it into a
-    ``front_end_query`` (same mechanism as `landscape_yearbook_clustergram`).
+    ``front_end_query`` (same mechanism as `landscape_yearbook_clustergram`):
+    a column (cluster) shows a random sample of its cells, a row (gene) the
+    cells expressing it most, and a tile the cluster's cells ranked by the gene.
 
     Args:
         spatial (Landscape | CellCloud | NeighborhoodCloud | Yearbook): The
@@ -151,10 +153,11 @@ def spatial_clustergram(
             dendrogram add about 200px, so ``Clustergram(height=<height - 200>)``
             lines the two up (e.g. the 700px default with ``height=500``). The
             row stretches every widget to the tallest one.
-        enrich (bool | Enrich): If True, create an `Enrich` widget (250 px wide,
-            or a sidecar Clerk's width, so the two can share a stack); if an
-            `Enrich` instance is provided, use it directly. If False, no
-            enrichment widget is shown. Ignored for a `Yearbook` `spatial`.
+        enrich (bool | Enrich): If True, create an `Enrich` widget (250 px wide;
+            beside a sidecar Clerk, as wide as it, sharing the room the row leaves,
+            so the two can share a stack); if an `Enrich` instance is provided, use
+            it directly. If False, no enrichment widget is shown. Ignored for a
+            `Yearbook` `spatial`.
         row_enrich (bool): If True (default), run enrichment analysis when
             row dendrogram clusters are selected.
         col_enrich (bool): If True, run enrichment analysis when column
@@ -170,9 +173,10 @@ def spatial_clustergram(
             widget, the Clustergram and any `Enrich` here. If False, no Clerk.
         clerk_layout (str): ``"sidecar"`` (default) adds Clerk to the end of the
             row as a narrow column the row's height, like `Enrich`: it takes the
-            room the row leaves (240-320 px; 320 px in a stack), and the views keep
-            their widths. A row wider than the notebook scrolls sideways. ``"wide"``
-            puts Clerk full width under the row.
+            room the row leaves (240-480 px; a stack of Clerk and Enrich takes it
+            together), and the views keep their widths. A row wider than the
+            notebook scrolls sideways. ``"wide"`` puts Clerk full width under the
+            row.
         clerk_kwargs (dict | None): Optional kwargs passed to `Clerk` when
             `clerk=True`, e.g. ``{"context_info": "..."}``.
 
@@ -226,9 +230,13 @@ def spatial_clustergram(
     elif enrich:
         config = dict(enrich_kwargs or {})
         config.setdefault("gene_list", [])
-        config.setdefault("width", _sidecar_width(clerk_widget, clerk_layout) or 250)
+        sidecar = _sidecar_width(clerk_widget, clerk_layout)
+        config.setdefault("width", 250 if sidecar is None else sidecar)
         config.setdefault("height", _pixel_height(height))
         enrich_widget = Enrich(**config)
+        if sidecar == 0 and not enrich_widget.width:
+            # Beside a Clerk filling the room the row leaves: so does Enrich.
+            enrich_widget.layout = _sidecar_layout()
 
     if enrich_widget is not None:
         _link_clustergram_to_enrich(
@@ -252,10 +260,10 @@ def spatial_clustergram(
     return _with_clerk(children, clerk_widget, clerk_layout)
 
 
-#: A sidecar Clerk fills the room the row leaves, between these widths (px); in a
-#: stack (where the row's room doesn't reach it), the larger.
+#: A sidecar Clerk (and an Enrich beside it) fills the room the row leaves, between
+#: these widths (px); a stack of the two (:func:`stack`) does the same.
 CLERK_SIDECAR_MIN_WIDTH = 240
-CLERK_SIDECAR_MAX_WIDTH = 320
+CLERK_SIDECAR_MAX_WIDTH = 480
 #: Room under a sidecar row for its horizontal scrollbar, when it's wider than the notebook.
 ROW_SCROLLBAR_PADDING = "0 0 14px 0"
 
@@ -276,35 +284,41 @@ def _clerk_for_layout(
             # A width the caller set is kept as is.
             widget.layout = Layout(flex="0 0 auto")
         else:
-            # Fill the room the row leaves, within a narrow column's bounds. In a
-            # stack (a column, where flex sets the height) the width applies.
-            widget.layout = Layout(
-                flex=f"1 1 {CLERK_SIDECAR_MAX_WIDTH}px",
-                width=f"{CLERK_SIDECAR_MAX_WIDTH}px",
-                min_width=f"{CLERK_SIDECAR_MIN_WIDTH}px",
-                max_width=f"{CLERK_SIDECAR_MAX_WIDTH}px",
-            )
+            widget.layout = _sidecar_layout()
     else:
         widget.width = 0  # the full width of the notebook
     return widget
 
 
+def _sidecar_layout() -> Layout:
+    """A narrow column that fills the room a row leaves, within bounds: a sidecar
+    Clerk, an Enrich beside it, or a stack of the two (:func:`stack`)."""
+    return Layout(
+        flex=f"1 1 {CLERK_SIDECAR_MIN_WIDTH}px",
+        min_width=f"{CLERK_SIDECAR_MIN_WIDTH}px",
+        max_width=f"{CLERK_SIDECAR_MAX_WIDTH}px",
+    )
+
+
 def _sidecar_width(clerk: "Clerk | None", layout: str) -> int | None:
-    """A sidecar Clerk's width (px), which an `Enrich` beside it takes, so the two
-    can share a stack (:func:`stack`) without the row shifting when it switches."""
+    """The width (px) for an `Enrich` beside a sidecar Clerk, so the two can share a
+    stack (:func:`stack`) without the row shifting when it switches: the Clerk's own
+    width, or 0 (filling the room with it) when Clerk fills the room the row leaves.
+    None without a sidecar Clerk."""
     if clerk is None or layout != "sidecar":
         return None
-    return int(clerk.width or 0) or CLERK_SIDECAR_MAX_WIDTH
+    return int(clerk.width or 0)
 
 
 def _fit_row_beside_clerk(widgets: list) -> None:
-    """Beside a sidecar Clerk, the views keep their full widths; only Clerk flexes.
+    """Beside a sidecar Clerk, the views keep their full widths; only Clerk (and an
+    Enrich sharing its room) flexes.
 
     A row wider than the notebook scrolls sideways (see :func:`_with_clerk`) rather
     than squeezing the views.
     """
     for widget in widgets:
-        if widget is not None:
+        if widget is not None and not fills_row(widget):
             layout = widget.layout
             widget.layout = Layout(width=layout.width, height=layout.height, flex="0 0 auto")
 
@@ -527,43 +541,73 @@ def _link_clustergram_labels(cgm: Clustergram, widget) -> None:
     sync()
 
 
+def _clicked_kind(value: dict, default: str) -> str | None:
+    """Whether a clicked Clustergram label, dendrogram group or tile side names a
+    ``"gene"`` or a ``"cluster"`` of cells (None for anything else, e.g. single cells
+    or neighborhoods). A click that doesn't say (an older payload) is ``default``."""
+    entity = value.get("entity")
+    if entity is None:
+        return default
+    if entity == "gene":
+        return "gene"
+    if entity in ("cell", "cell_cluster") and value.get("attr") != "name":
+        return "cluster"
+    return None
+
+
 def _link_clustergram_to_yearbook(cgm: Clustergram, yearbook: Yearbook, attr: str) -> None:
-    """Observe a Clustergram's ``click_info`` and translate it into a Yearbook
-    ``front_end_query`` (cluster selection or gene ranking). Shared by
-    `spatial_clustergram` (Yearbook branch) and `landscape_yearbook_clustergram`.
+    """Show what is clicked in a Clustergram in a Yearbook, through its
+    ``front_end_query``: a cluster (a column) shows a random sample of its cells, a
+    gene (a row) the cells expressing it most, and a tile both (the cluster's cells,
+    ranked by the gene). Each click replaces the query's cluster and gene, so the
+    two never mix by accident; its other settings (e.g. ``max_cells``) stay.
+
+    Shared by `spatial_clustergram` (Yearbook branch) and
+    `landscape_yearbook_clustergram`.
     """
+
+    def show(cluster=None, gene=None):
+        query = {
+            key: value
+            for key, value in (yearbook.front_end_query or {}).items()
+            if key not in ("cluster", "gene")
+        }
+        if cluster is not None:
+            query["cluster"] = {"attr": attr, "value": str(cluster)}
+        if gene is not None:
+            query["gene"] = str(gene)
+        yearbook.front_end_query = query
+
+    def named(name) -> bool:
+        return name is not None and str(name) != ""
 
     def _on_click_info(change):
         info = change["new"] or {}
         click_type = (info.get("type") or "").lower()
         value = info.get("value") or {}
+        on_cols = click_type.startswith("col")
 
-        current_query = dict(yearbook.front_end_query or {})
-
-        if click_type == "col_label":
-            # Cluster selected
-            cluster_name = value.get("name", "")
-            if cluster_name:
-                current_query["cluster"] = {"attr": attr, "value": str(cluster_name)}
-                yearbook.front_end_query = current_query
-        elif click_type == "row_label":
-            # Gene selected
-            gene_name = value.get("name", "")
-            if gene_name:
-                current_query["gene"] = gene_name
-                yearbook.front_end_query = current_query
-        elif click_type.startswith("col_dendro"):
-            # Multiple clusters selected via dendrogram
-            selected_names = value.get("selected_names", [])
-            if selected_names and len(selected_names) == 1:
-                current_query["cluster"] = {"attr": attr, "value": str(selected_names[0])}
-                yearbook.front_end_query = current_query
-        elif click_type.startswith("row_dendro"):
-            # Multiple genes selected - use first one
-            selected_names = value.get("selected_names", [])
-            if selected_names:
-                current_query["gene"] = selected_names[0]
-                yearbook.front_end_query = current_query
+        if click_type in ("col_label", "row_label"):
+            kind = _clicked_kind(value, "cluster" if on_cols else "gene")
+            if kind and named(value.get("name")):
+                show(**{kind: value["name"]})
+        elif click_type == "mat_value":
+            # A gene by a cluster (either way round): the cluster's cells by the gene.
+            parts = {}
+            for side, default in (("row", "gene"), ("col", "cluster")):
+                clicked = value.get(side) or {}
+                kind = _clicked_kind(clicked, default)
+                if kind and named(clicked.get("name")):
+                    parts.setdefault(kind, clicked["name"])
+            if set(parts) == {"cluster", "gene"}:
+                show(**parts)
+        elif click_type.startswith(("col_dendro", "row_dendro")):
+            names = [name for name in value.get("selected_names") or [] if named(name)]
+            kind = _clicked_kind(value, "cluster" if on_cols else "gene")
+            if kind == "cluster" and len(names) == 1:
+                show(cluster=names[0])
+            elif kind == "gene" and names:
+                show(gene=names[0])  # a group of genes: ranked by the first
 
     cgm.observe(_on_click_info, names="click_info")
 

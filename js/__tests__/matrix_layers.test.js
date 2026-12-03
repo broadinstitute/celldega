@@ -3,6 +3,9 @@
 describe('get_mat_layers_list', () => {
   let get_mat_layers_list;
   let layer_filter;
+  let track_selected_tile;
+  let select_tile;
+  let clear_selected_tile;
 
   beforeAll(() => {
     const fs = require('fs');
@@ -19,11 +22,26 @@ describe('get_mat_layers_list', () => {
     const shims = `
       const crop_fade_signature = () => '';
       const crop_filter_signature = () => '';
+      // A tile's edges, by axis and index (null: cropped away).
+      const get_axis_edge_positions = (viz_state, axis, index) =>
+        viz_state.edges?.[axis]?.[index] ?? null;
+      class PathLayer {
+        constructor(props) {
+          this.id = props.id;
+          this.props = props;
+        }
+      }
     `;
-    const code = `${shims}\n${source}\nmodule.exports = { get_mat_layers_list, layer_filter };`;
+    const code = `${shims}\n${source}\nmodule.exports = { get_mat_layers_list, layer_filter, track_selected_tile, select_tile, clear_selected_tile };`;
     const module = { exports: {} };
     new Function('module', 'exports', code)(module, module.exports);
-    ({ get_mat_layers_list, layer_filter } = module.exports);
+    ({
+      get_mat_layers_list,
+      layer_filter,
+      track_selected_tile,
+      select_tile,
+      clear_selected_tile,
+    } = module.exports);
   });
 
   const make_layer = (id) => ({
@@ -125,5 +143,71 @@ describe('get_mat_layers_list', () => {
         layer: layers_mat.dendro_tree_caption_layer,
       })
     ).toBe(true);
+  });
+
+  describe('the clicked tile', () => {
+    const setup = () => {
+      const layers_mat = { mat_layer: make_layer('mat-layer') };
+      const viz_state = {
+        mat: {},
+        layers_mat,
+        deck_mat: { setProps: jest.fn() },
+        edges: { row: { 3: [40, 50] }, col: { 7: [70, 80] } },
+      };
+      track_selected_tile(layers_mat, viz_state);
+      const outline = () =>
+        get_mat_layers_list(layers_mat).find(
+          (layer) => layer?.id === 'selected-tile-layer'
+        );
+      return { layers_mat, viz_state, outline };
+    };
+
+    test('is outlined where it is, in the matrix view only', () => {
+      const { viz_state, outline } = setup();
+      expect(outline()).toBeUndefined();
+
+      select_tile(viz_state, 3, 7);
+      const layer = outline();
+      expect(layer.props.data).toEqual([
+        [
+          [70, 40],
+          [80, 40],
+          [80, 50],
+          [70, 50],
+          [70, 40],
+        ],
+      ]);
+      expect(layer.props.getColor).toEqual([47, 116, 255, 255]);
+      expect(viz_state.deck_mat.setProps).toHaveBeenCalled();
+      expect(layer_filter({ viewport: { id: 'matrix' }, layer })).toBe(true);
+      expect(layer_filter({ viewport: { id: 'rows' }, layer })).toBe(false);
+    });
+
+    test('is redrawn only when a reorder or crop moves it, and gone when hidden', () => {
+      const { viz_state, outline } = setup();
+      select_tile(viz_state, 3, 7);
+      const first = outline();
+      expect(outline()).toBe(first); // e.g. every frame of a pan
+
+      viz_state.edges.col[7] = [10, 20]; // reordered
+      expect(outline()).not.toBe(first);
+      expect(outline().props.data[0][0]).toEqual([10, 40]);
+
+      viz_state.edges.row[3] = null; // cropped away
+      expect(outline()).toBeUndefined();
+    });
+
+    test('is cleared by another click', () => {
+      const { viz_state, outline } = setup();
+      select_tile(viz_state, 3, 7);
+      viz_state.deck_mat.setProps.mockClear();
+
+      clear_selected_tile(viz_state);
+      expect(outline()).toBeUndefined();
+      expect(viz_state.deck_mat.setProps).toHaveBeenCalledTimes(1);
+
+      clear_selected_tile(viz_state); // nothing to clear: no redraw
+      expect(viz_state.deck_mat.setProps).toHaveBeenCalledTimes(1);
+    });
   });
 });

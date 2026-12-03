@@ -305,10 +305,14 @@ widgets.HBox([spatial, cgm, information])
 ```
 
 Link the views first (`spatial_clustergram`, `link_clerk`), then make the stacks. Give
-the widgets that share a stack one width (for example `width="600px"` for the
-Landscape and `widgets.Layout(width="600px")` for the Yearbook), so the row doesn't
-shift when the switch does; `spatial_clustergram` already makes Enrich as wide as a
-sidecar Clerk. To label the switch yourself, pass a dict: `stack({"Tissue": landscape,
+the widgets that share a stack one width, so the row doesn't shift when the switch
+does: for example `width="518px"` for the Landscape (where its controls end) and
+`widgets.Layout(width="518px")` for the Yearbook, whose query box and pages then lead
+its controls. Beside a sidecar Clerk, `spatial_clustergram` makes Enrich take the same
+room, so a stack of the two fills what the row leaves (240 to 480 px). To line the row
+up, make the Clustergram's `height` (its canvas; its controls and dendrogram add about
+200 px) about 200 px less than the stacks, which are their widgets' height plus 15 px
+for the switch. To label the switch yourself, pass a dict: `stack({"Tissue": landscape,
 "Cells": yearbook})`.
 
 ### Sidecar or wide
@@ -325,8 +329,9 @@ dega.viz.spatial_clustergram(landscape, cgm, clerk=clerk, clerk_layout="wide")
 ```
 
 `clerk=True` creates a Clerk (pass its options as `clerk_kwargs`), or pass one you made.
-A sidecar sizes itself: it takes the room the row leaves, between 240 and 300 px, and
-the Landscape, Clustergram and Enrich keep their full widths. A row wider than the
+A sidecar sizes itself: it takes the room the row leaves, between 240 and 480 px
+(shared with an Enrich that `spatial_clustergram` made beside it), and the Landscape
+and Clustergram keep their full widths. A row wider than the
 notebook scrolls sideways, with room under it for the scrollbar. A Clerk with its own
 `width` keeps it. When the panel is narrow, the question box takes its own line, with
 the model and effort pickers below.

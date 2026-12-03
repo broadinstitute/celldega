@@ -1165,6 +1165,14 @@ export const yearbook = async (
     handle_page_change,
     handle_query_change
   );
+  // The query the Yearbook opened with, in its query box.
+  const opening_query = viz_state.yearbook.query || {};
+  if (viz_state.yearbook.query_ui && Object.keys(opening_query).length) {
+    const { query_ui } = viz_state.yearbook;
+    query_ui.cluster_input.value = opening_query.cluster?.value || '';
+    query_ui.gene_input.value = opening_query.gene || '';
+    query_ui.update_status(`Found ${viz_state.yearbook.cells.length} cells`);
+  }
 
   // The ▾ beside CELL: show cells by their clusters, another per-cell attribute
   // or a label set, as in the Landscape (ui/cell_attribute_controls.js).

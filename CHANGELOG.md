@@ -39,8 +39,9 @@ All notable changes to Celldega are documented here. This project follows
   Yearbook), and **Return** shows what was shown before. A stack keeps the width
   of the widget it shows, so a row too wide for the notebook scrolls instead of
   cutting it off. Clerk notes a hidden view instead of capturing it. Beside a
-  sidecar Clerk, `spatial_clustergram(enrich=True)` makes Enrich as wide as
-  Clerk (320 px), so `stack([clerk, enrich])` keeps one width.
+  sidecar Clerk, `spatial_clustergram(enrich=True)` makes Enrich take the same
+  room as Clerk, the room the row leaves (240 to 480 px), and
+  `stack([clerk, enrich])` takes it together; `Enrich(width=0)` fills its column.
 - **Captions:** `dega.viz.caption(text, views, landscape=..., clustergram=...)`
   is a paragraph under a figure whose gene, cluster and view links change the
   figure: a Clerk panel in caption mode (`Clerk(mode="caption")`), with no AI and
@@ -52,6 +53,21 @@ All notable changes to Celldega are documented here. This project follows
   order would otherwise silently mislabel.
 
 ### Changed
+
+- **Clustergram clicks replace a linked Yearbook's query** instead of adding to
+  it: a cluster's column shows a random sample of its cells, a gene's row the
+  cells expressing it most, and a tile (now outlined in blue until the next
+  click) the cluster's cells ranked by the gene. The query's other settings, such
+  as `max_cells`, stay. A row of clusters (as in a clusters-by-clusters matrix)
+  names a cluster, not a gene.
+
+- **The Yearbook's query box and page controls lead its control panel**, and show
+  the query it opened with, so a narrow Yearbook (e.g. one sharing a stack with a
+  Landscape) keeps them in view; its gene search scrolls instead.
+
+- **Clerk's links open a saved view in a resized widget** (e.g. a narrower
+  Landscape or shorter Clustergram since the case was saved), showing the same
+  place, as its links in saved notebooks and web pages already did.
 
 - **Clerk** now shows Claude the Yearbook's portraits: when a Yearbook is shown, its
   image goes with the Landscape's screenshot (alone when the Yearbook stands in the

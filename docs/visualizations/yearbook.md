@@ -102,7 +102,10 @@ yb.selected_cells = []
 A Yearbook linked to a Clustergram with
 [`dega.viz.spatial_clustergram`](../python/viz/api.md), or to a Landscape with
 `dega.viz.landscape_yearbook`, updates its query through Python, so these links
-need a running kernel.
+need a running kernel. Each Clustergram click replaces the query: a cluster's column
+shows a random sample of its cells, a gene's row the cells expressing it most, and a
+tile (outlined in blue) the cluster's cells ranked by the gene; the query's other
+settings, such as `max_cells`, stay.
 
 ## Choosing which cells to show
 

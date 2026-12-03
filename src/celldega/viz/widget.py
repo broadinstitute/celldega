@@ -4815,9 +4815,10 @@ class Clerk(CelldegaWidget):
     def _restore_captured_widget(self, name: str, snapshot: dict) -> None:
         """Restore one identified capture and wait for its exact browser reply.
 
-        The widget comes forward first (a widget a stack hides has no canvas). A
-        Yearbook's view also restores into a different canvas or portrait grid:
-        the same cells, in this Yearbook's grid (e.g. a Yearbook given more rows).
+        The widget comes forward first (a widget a stack hides has no canvas). The
+        view restores into the widget as it is now, as the kernel-free links do: a
+        canvas of another size (e.g. a narrower Landscape) shows the same place,
+        and a Yearbook of another portrait grid the same cells, paged for its grid.
         """
         from .stack import bring_forward
 
@@ -4825,7 +4826,7 @@ class Clerk(CelldegaWidget):
         if not hasattr(widget, "restore_snapshot"):
             raise ValueError(f"no {name.title()} is linked")
         bring_forward(widget)
-        rid = widget.restore_snapshot(snapshot, allow_resize=name == "yearbook")
+        rid = widget.restore_snapshot(snapshot, allow_resize=True)
         answered = self._request_and_wait([(widget, "apply_capture_id", lambda: rid)])[0]
         reply = widget._apply_replies.get(rid, {})
         if not answered or reply.get("event") == "apply_error":

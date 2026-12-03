@@ -1035,6 +1035,16 @@ export const make_yearbook_ui_container = (
 
   ui_container.appendChild(ctrl_container);
 
+  // The query box and page controls come first, at the panel's left: in a
+  // Yearbook narrower than its controls, the gene search at the right scrolls.
+  const query_container = make_query_container(viz_state, handle_query_change);
+  ctrl_container.appendChild(query_container);
+  const pagination_container = make_pagination_container(
+    viz_state,
+    handle_page_change
+  );
+  ctrl_container.appendChild(pagination_container);
+
   ctrl_container.appendChild(viz_state.containers.image);
   ctrl_container.appendChild(cell_container);
   ctrl_container.appendChild(gene_container);
@@ -1051,17 +1061,6 @@ export const make_yearbook_ui_container = (
     'yearbook',
     viz_state.genes.gene_search.style.width
   );
-
-  // Add query box for searching cells by cluster/gene
-  const query_container = make_query_container(viz_state, handle_query_change);
-  ctrl_container.appendChild(query_container);
-
-  // Add pagination controls
-  const pagination_container = make_pagination_container(
-    viz_state,
-    handle_page_change
-  );
-  ctrl_container.appendChild(pagination_container);
 
   return ui_container;
 };

@@ -40,6 +40,7 @@ import {
 } from './dendro_layers';
 import { LABEL_CHARACTER_SET, fit_label } from './label_fit';
 import {
+  clear_selected_tile,
   col_label_color_triggers,
   get_layer_update_triggers,
   get_mat_layers_list,
@@ -574,6 +575,7 @@ const custom_label_reorder = (
 };
 
 const apply_row_label_single_click = (label, viz_state) => {
+  clear_selected_tile(viz_state);
   viz_state.click.type = 'row_label';
   const { name, index: rowMatrixIndex } = label;
   // Include full entity info (entity type + attribute)
@@ -605,6 +607,7 @@ const apply_row_label_single_click = (label, viz_state) => {
 };
 
 const apply_col_label_single_click = (label, viz_state) => {
+  clear_selected_tile(viz_state);
   viz_state.click.type = 'col_label';
   const { name, index: colMatrixIndex } = label;
   viz_state.click.value = {
@@ -671,6 +674,7 @@ const apply_label_shift_click = (
   labels.multi_selection = { [axis]: names };
   labels.shift_highlight = { ...labels.shift_highlight, [axis]: true };
 
+  clear_selected_tile(viz_state);
   viz_state.click.type = `${axis}_dendro`;
   viz_state.click.value = {
     name: null,

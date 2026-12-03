@@ -188,22 +188,25 @@ export const render_enrich = async ({ model, el }) => {
   // those panels has anything to scroll.
   contain_scroll(container);
 
-  // get width/height from traitlets
-  const width = (model.get('width') || 350) - 5;
+  // get width/height from traitlets. A width of 0 fills the column Enrich sits
+  // in (e.g. a stack it shares with a sidecar Clerk), which may change.
+  const fill = !model.get('width');
+  const width = fill ? null : model.get('width') - 5;
+  const px = (value) => (fill ? '100%' : `${value}px`);
   const height = model.get('height') || 500;
 
-  container.style.width = `${width}px`;
+  container.style.width = fill ? 'calc(100% - 5px)' : `${width}px`;
   container.style.height = `${height}px`;
   container.style.display = 'flex';
   container.style.flexDirection = 'column';
-  container.style.overflowX = 'scroll';
+  container.style.overflowX = fill ? 'auto' : 'scroll';
   container.style.marginLeft = '5px';
 
   select.style.marginTop = '5px';
   select.style.minWidth = '0';
   select.style.flex = '1 1 auto';
 
-  layout.style.width = `${width}px`;
+  layout.style.width = px(width);
   // Reserve room at the bottom of the widget for the Enrichr link. Previously
   // this area consumed the full widget height, which pushed the link below the
   // visible Enrich pane.
@@ -213,7 +216,7 @@ export const render_enrich = async ({ model, el }) => {
   layout.style.flexDirection = 'column';
   layout.style.gap = '5px';
 
-  barHolder.style.width = `${width}px`;
+  barHolder.style.width = px(width);
   barHolder.style.height = 'auto';
   barHolder.style.flex = '0 0 45%';
   barHolder.style.minHeight = '0';
@@ -223,7 +226,7 @@ export const render_enrich = async ({ model, el }) => {
   barHolder.style.webkitUserSelect = 'none';
   barHolder.style.cursor = 'pointer';
 
-  infoHolder.style.width = `${width}px`;
+  infoHolder.style.width = px(width);
   infoHolder.style.height = 'auto';
   infoHolder.style.flex = '1 1 0';
   infoHolder.style.minHeight = '0';
@@ -234,7 +237,7 @@ export const render_enrich = async ({ model, el }) => {
   paragraphHolder.style.height = 'auto';
   paragraphHolder.style.flex = '3 1 0';
   paragraphHolder.style.minHeight = '0';
-  paragraphHolder.style.width = `${width}px`;
+  paragraphHolder.style.width = px(width);
   paragraphHolder.style.marginTop = '0';
   paragraphHolder.style.overflowY = 'auto';
   paragraphHolder.style.border = '1px solid #d3d3d3';
@@ -242,7 +245,7 @@ export const render_enrich = async ({ model, el }) => {
   geneInfoHolder.style.height = 'auto';
   geneInfoHolder.style.flex = '2 1 0';
   geneInfoHolder.style.minHeight = '0';
-  geneInfoHolder.style.width = `${width}px`;
+  geneInfoHolder.style.width = px(width);
   geneInfoHolder.style.marginTop = '0';
   geneInfoHolder.style.overflowY = 'auto';
   geneInfoHolder.style.border = '1px solid #d3d3d3';
@@ -251,10 +254,24 @@ export const render_enrich = async ({ model, el }) => {
   sourceRow.style.alignItems = 'center';
   sourceRow.style.justifyContent = 'space-between';
   sourceRow.style.gap = '8px';
-  sourceRow.style.width = `${width}px`;
+  sourceRow.style.width = px(width);
   sourceRow.style.marginTop = '4px';
   sourceRow.style.fontSize = '11px';
   sourceRow.style.color = '#47515b';
+
+  if (fill) {
+    // Their borders inside the column's width.
+    [
+      layout,
+      barHolder,
+      infoHolder,
+      paragraphHolder,
+      geneInfoHolder,
+      sourceRow,
+    ].forEach((part) => {
+      part.style.boxSizing = 'border-box';
+    });
+  }
 
   sourceText.style.overflow = 'hidden';
   sourceText.style.textOverflow = 'ellipsis';
@@ -447,10 +464,11 @@ export const render_enrich = async ({ model, el }) => {
 
       const bar_data_values = bar_data.map((x) => x.score);
 
+      // In percent of the chart's width when Enrich fills its column.
       const x_new = d3
         .scaleLinear()
         .domain([0, bar_data_values.length > 0 ? d3.max(bar_data_values) : 0])
-        .range([0, width]);
+        .range([0, fill ? 100 : width]);
 
       const y_new = d3
         .scaleBand()
@@ -459,7 +477,7 @@ export const render_enrich = async ({ model, el }) => {
 
       const svg = d3
         .create('svg')
-        .attr('width', width)
+        .attr('width', fill ? '100%' : width)
         .attr('height', y_new.range()[1])
         .style(
           'font-family',
@@ -528,7 +546,7 @@ export const render_enrich = async ({ model, el }) => {
         .append('rect')
         .attr('fill', 'steelblue')
         .attr('opacity', 0.25)
-        .attr('width', (d) => x_new(d.score))
+        .attr('width', (d) => (fill ? `${x_new(d.score)}%` : x_new(d.score)))
         .attr('height', y_new.bandwidth() - 1);
 
       bar

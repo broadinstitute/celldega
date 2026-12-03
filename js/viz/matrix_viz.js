@@ -66,9 +66,11 @@ import {
   set_mat_layer_onhover,
 } from '../deck-gl/matrix/mat_layer';
 import {
+  clear_selected_tile,
   get_mat_layers_list,
   layer_filter,
   mat_reorder_triggers,
+  track_selected_tile,
 } from '../deck-gl/matrix/matrix_layers';
 import { get_tooltip } from '../deck-gl/matrix/matrix_tooltip';
 import { on_view_state_change } from '../deck-gl/matrix/on_view_state_change';
@@ -295,6 +297,7 @@ export const matrix_viz = async (
   // Store references on viz_state for use by UI components (e.g., bar graph hover)
   viz_state.deck_mat = deck_mat;
   viz_state.layers_mat = layers_mat;
+  track_selected_tile(layers_mat, viz_state);
   viz_state.focus_row = (row_index) =>
     focus_matrix_row(deck_mat, layers_mat, viz_state, row_index);
 
@@ -1044,6 +1047,8 @@ export const matrix_viz = async (
       capture_raster: matrix.capture_raster,
       // Restoring a view never discards annotations made since it was saved.
       apply_state: (state) => {
+        // A saved view shows what was saved, not the tile clicked since.
+        clear_selected_tile(viz_state);
         const { annotations, kept } = annotations_to_restore(
           viz_state,
           state.annotations

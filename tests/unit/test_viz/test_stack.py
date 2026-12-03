@@ -54,6 +54,42 @@ def test_stack_needs_two_widgets_and_labels_lists_by_type():
     assert not listed.switch.has_trait("request_0")
 
 
+def test_a_stack_of_sidecars_fills_the_room_the_row_leaves():
+    """A sidecar Clerk and the Enrich beside it fill the room a row leaves; stacked,
+    the stack does, and they fill the stack."""
+    import numpy as np
+    import pandas as pd
+
+    from celldega import viz
+    from celldega.clust import Matrix
+    from celldega.viz import Clustergram, Enrich, Landscape, stack
+    from celldega.viz.stack import fills_row
+
+    with pytest.warns(UserWarning):
+        landscape = Landscape(base_url="https://example.org/sample")
+    mat = Matrix(pd.DataFrame(np.eye(2), index=["G1", "G2"], columns=["A", "B"]))
+    mat.cluster()
+    cgm = Clustergram(matrix=mat)
+    row = viz.spatial_clustergram(landscape, cgm, enrich=True, clerk=True)
+    *_, enrich, clerk = row.children
+    assert isinstance(enrich, Enrich) and fills_row(enrich) and fills_row(clerk)
+    assert not fills_row(landscape) and not fills_row(cgm)
+
+    information = stack([clerk, enrich])
+    assert information.layout.flex == "1 1 240px"
+    assert (information.layout.min_width, information.layout.max_width) == ("240px", "480px")
+    for widget in (clerk, enrich):
+        assert (widget.layout.min_width, widget.layout.max_width, widget.layout.width) == (
+            None,
+            None,
+            None,
+        )
+
+    # Widgets of fixed widths keep the stack as wide as the one shown.
+    spatial = stack([landscape, ipywidgets.Text()])
+    assert spatial.layout.flex == "0 0 auto"
+
+
 def test_bring_forward_and_is_hidden():
     from celldega.viz import stack
     from celldega.viz.stack import bring_forward, is_hidden

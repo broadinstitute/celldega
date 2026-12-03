@@ -76,6 +76,7 @@ const layer_shims = `
     viz_state.order?.current?.row,
   ];
   const mat_reorder_triggers = () => ({});
+  const clear_selected_tile = () => {};
   const deselect_reorder_buttons = () => {};
   const refresh_row_label_visibility = () => {};
   const refresh_composition_dendro = () => {};

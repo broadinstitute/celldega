@@ -1,5 +1,6 @@
 import { ini_background_layer } from '../deck-gl/layers/background_layer';
 import {
+  get_meta_cell_attrs,
   refresh_cell_layer_data,
   set_point_cloud_cell_position_buffers,
   set_point_cloud_umap_positions_from_names,
@@ -312,11 +313,24 @@ export const switch_dataset = async (
       const inst_index = viz_state.cats.meta_cell_attr.indexOf(
         viz_state.cats.inst_cell_attr
       );
+      const cell_name_prefix = viz_state.cell_name_prefix || false;
+      // Rebuild the AnnData subset for the new dataset; gene expression and
+      // boundary layers filter on it, so a stale set hides every new cell.
+      const meta_cell_id_set = new Set();
       viz_state.cats.cell_cats = viz_state.cats.cell_names_array.map((name) => {
-        const attrs = viz_state.cats.meta_cell[name];
+        const attrs = get_meta_cell_attrs(
+          name,
+          viz_state.cats.meta_cell,
+          cell_name_prefix
+        );
+        if (attrs !== undefined) {
+          meta_cell_id_set.add(String(name));
+        }
         return attrs?.[inst_index] ?? 'N.A.';
       });
+      viz_state.cats.meta_cell_id_set = meta_cell_id_set;
     } else {
+      viz_state.cats.meta_cell_id_set = null;
       const cluster_arrow_table = await get_arrow_table(
         `${new_base_url}/cell_clusters${viz_state.seg.version && viz_state.seg.version !== 'default' ? `_${viz_state.seg.version}` : ''}/cluster.parquet`,
         options.fetch,

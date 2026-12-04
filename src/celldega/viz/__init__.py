@@ -1,7 +1,33 @@
-"""
-Module for visualization
+"""Interactive, linkable widgets for Jupyter, and helpers to link and save them.
+
+Widgets:
+
+- ``Landscape``: the tissue (image, cells, transcripts, neighborhoods) from
+  DegaFiles or an AnnData Zarr store, or a UMAP of the same cells.
+- ``Clustergram``: an interactive clustered heatmap of a ``celldega.clust.Matrix``.
+- ``Yearbook``: a paged grid of cell portraits, often fed by ``celldega.select``.
+- ``Composition``: category counts or proportions compared across groups.
+- ``CellCloud`` / ``NeighborhoodCloud``: 3D orbit views of cells and of
+  neighborhood alpha shapes, for example aligned serial sections.
+- ``Enrich``: Enrichr gene-set enrichment of a gene list, such as a Clustergram's rows.
+- ``Clerk``: an AI tool that reads the linked widgets and answers questions with Claude.
+- ``Landmark``: marks corresponding points across serial sections.
+
+Linking: ``spatial_clustergram`` (a spatial widget beside a Clustergram, with
+optional ``enrich`` and ``clerk``), ``landscape_yearbook``,
+``landscape_yearbook_clustergram``, ``clustergram_enrich``, ``link_clerk`` and
+``landscape_clerk``. Linked widgets share selections: clicking a gene or cluster
+in a Clustergram colors the Landscape, and cells drawn on a Landscape come back
+to Python.
+
+Saving views: ``snapshot`` saves a PNG with a memo and the state to recreate it;
+``from_png`` rebuilds the view from that PNG; ``load_snapshots`` reads a folder of
+them. Widgets report their current view as ``latest_state``; ``Landscape``,
+``Clustergram``, ``Composition`` and the 3D views also take ``apply_state`` to
+set it from code.
 """
 
+import contextlib
 import json
 
 from ipywidgets import HBox, Layout, VBox, jsdlink, jslink
@@ -10,9 +36,18 @@ from .cloud import CellCloud, NeighborhoodCloud
 from .landmark_widget import Landmark
 from .local_server import get_local_server, get_proxy_server
 from .reopen import from_png
-from .screenshots import Screenshot, load_screenshot, load_screenshots, screenshot
+from .screenshots import (
+    Screenshot,
+    load_screenshot,
+    load_screenshots,
+    load_snapshot,
+    load_snapshots,
+    screenshot,
+    snapshot,
+)
+from .snapshot_widget import Snapshot, Snapshots
 from .snapshots import fingerprint_dataset
-from .widget import Clustergram, Composition, Enrich, Landscape, Yearbook
+from .widget import _MANUAL_FILL_VALUE, Clerk, Clustergram, Composition, Enrich, Landscape, Yearbook
 
 
 def _clustergram_col_attr(cgm: "Clustergram", default: str = "leiden") -> str:
@@ -42,15 +77,30 @@ def _pixel_height(value: str | int, fallback: int = 700) -> int:
     return pixels if pixels > 0 else fallback
 
 
-# Width that fits the compact Clustergram control panel: order/dendrogram grid
-# (~170px), ROW/COL category bars (~210px) and gene search (~160px). Narrower
-# clips the gene search.
-_CLUSTERGRAM_MIN_PANEL_WIDTH = 550
+# Narrowest panel that fits the Clustergram control panel: the order/dendrogram
+# grid (~170px), then the ROW/COL category bars and the search column, which
+# narrow from ~210px and ~150px to ~120px and ~100px. Narrower scrolls the
+# controls (the canvas itself sets the panel width above this).
+_CLUSTERGRAM_MIN_PANEL_WIDTH = 400
 
 
 # The front end draws the deck canvas at ``width + 100`` (room for labels; see
 # js/deck-gl/matrix/deck_mat.js), plus a 1px border on each side.
 _CLUSTERGRAM_CANVAS_PADDING = 102
+
+
+def _columns_are_clusters(mat: Clustergram) -> bool:
+    """Whether a Clustergram's columns are clusters of cells (not genes, single cells
+    or neighborhoods), so the Landscape's highlighted clusters name its columns."""
+    entity = getattr(mat, "col_entity", None) or {"entity": "cell", "attr": "leiden"}
+    if isinstance(entity, str):
+        try:
+            entity = json.loads(entity)
+        except ValueError:
+            entity = {"entity": entity}
+    if not isinstance(entity, dict):
+        return False
+    return entity.get("entity", "cell") == "cell" and entity.get("attr") != "name"
 
 
 def _clustergram_panel_width(mat: Clustergram) -> str:
@@ -70,7 +120,10 @@ def spatial_clustergram(
     col_enrich: bool = False,
     enrich_kwargs: dict | None = None,
     cluster_attr: str | None = None,
-) -> HBox:
+    clerk: "bool | Clerk" = False,
+    clerk_layout: str = "sidecar",
+    clerk_kwargs: dict | None = None,
+) -> "HBox | VBox":
     """
     Display a spatial widget and a `Clustergram` widget side by side, linked
     so that clicking a Clustergram row/column updates the spatial widget.
@@ -109,21 +162,56 @@ def spatial_clustergram(
             a clicked cluster refers to. Only used when `spatial` is a
             `Yearbook`; defaults to the Clustergram's own ``col_entity``
             attribute (see `_clustergram_col_attr`).
+        clerk (bool | Clerk): If True, create a `Clerk`; if a `Clerk` is given,
+            use it. Either way it is linked (:func:`link_clerk`) to the spatial
+            widget, the Clustergram and any `Enrich` here. If False, no Clerk.
+        clerk_layout (str): ``"sidecar"`` (default) adds Clerk to the end of the
+            row as a narrow column the row's height, like `Enrich`: it takes the
+            room the row leaves (240-300 px), and the views keep their widths. A row
+            wider than the notebook scrolls sideways. ``"wide"`` puts Clerk full
+            width under the row.
+        clerk_kwargs (dict | None): Optional kwargs passed to `Clerk` when
+            `clerk=True`, e.g. ``{"context_info": "..."}``.
 
     Returns:
-        HBox: Visualization display containing the widgets.
+        HBox: The widgets side by side; with ``clerk_layout="wide"``, a VBox with
+        that row above the Clerk.
+
+    Example::
+
+        landscape = dega.viz.Landscape(base_url=degafiles_url, adata=adata)
+        mat = dega.clust.Matrix(adata, groupby="leiden")
+        mat.cluster()
+        cgm = dega.viz.Clustergram(matrix=mat)
+        dega.viz.spatial_clustergram(landscape, cgm, enrich=True)
     """
+    if clerk_layout not in ("sidecar", "wide"):
+        raise ValueError("clerk_layout must be 'sidecar' or 'wide'")
+    clerk_widget = _clerk_for_layout(clerk, clerk_layout, height, clerk_kwargs)
+
     if isinstance(spatial, Yearbook):
         attr = cluster_attr or _clustergram_col_attr(mat)
         _link_clustergram_to_yearbook(mat, spatial, attr)
+        if _columns_are_clusters(mat):
+            _link_clustergram_labels(mat, spatial)  # its cell types (CELL ▾)
 
         mat.layout = Layout(width=width)
         spatial.layout = Layout(width="100%", height=height)
 
-        return HBox([spatial, mat])
+        if clerk_widget is not None:
+            # A Yearbook has no raster for Clerk; it still reads the Clustergram.
+            _link_clerk_once(clerk_widget, clustergram=mat)
+        return _with_clerk([spatial, mat], clerk_widget, clerk_layout)
 
     # Link clustergram click_info to the spatial widget's update_trigger
     jslink((mat, "click_info"), (spatial, "update_trigger"))
+    # Clusters highlighted in the Landscape (by its bars, a Clustergram click or a
+    # Clerk link) show as blue column labels when the columns are those clusters.
+    if spatial.has_trait("selected_clusters") and _columns_are_clusters(mat):
+        jsdlink((spatial, "selected_clusters"), (mat, "highlighted_cols"))
+    # Its column categories (cell types) name the Landscape's clusters too.
+    if hasattr(spatial, "set_labels") and _columns_are_clusters(mat):
+        _link_clustergram_labels(mat, spatial)
 
     # Layouts
     mat.layout = Layout(width=_clustergram_panel_width(mat))
@@ -154,7 +242,79 @@ def spatial_clustergram(
     if enrich_widget is not None:
         children.append(enrich_widget)
 
-    return HBox(children)
+    if clerk_widget is not None:
+        _link_clerk_once(clerk_widget, landscape=spatial, clustergram=mat, enrich=enrich_widget)
+        if clerk_layout == "sidecar":
+            _fit_row_beside_clerk([spatial, mat, enrich_widget])
+    return _with_clerk(children, clerk_widget, clerk_layout)
+
+
+#: A sidecar Clerk fills the room the row leaves, between these widths (px).
+CLERK_SIDECAR_MIN_WIDTH = 240
+CLERK_SIDECAR_MAX_WIDTH = 300
+#: Room under a sidecar row for its horizontal scrollbar, when it's wider than the notebook.
+ROW_SCROLLBAR_PADDING = "0 0 14px 0"
+
+
+def _clerk_for_layout(
+    clerk: "bool | Clerk", layout: str, height: str, kwargs: dict | None
+) -> "Clerk | None":
+    """The Clerk to show (created if asked for), sized for its layout."""
+    if isinstance(clerk, Clerk):
+        widget = clerk
+    elif clerk:
+        widget = Clerk(**dict(kwargs or {}))
+    else:
+        return None
+    if layout == "sidecar":
+        widget.height = _pixel_height(height)  # the row's height
+        if widget.width:
+            # A width the caller set is kept as is.
+            widget.layout = Layout(flex="0 0 auto")
+        else:
+            # Fill the room the row leaves, within a narrow column's bounds.
+            widget.layout = Layout(
+                flex=f"1 1 {CLERK_SIDECAR_MAX_WIDTH}px",
+                min_width=f"{CLERK_SIDECAR_MIN_WIDTH}px",
+                max_width=f"{CLERK_SIDECAR_MAX_WIDTH}px",
+            )
+    else:
+        widget.width = 0  # the full width of the notebook
+    return widget
+
+
+def _fit_row_beside_clerk(widgets: list) -> None:
+    """Beside a sidecar Clerk, the views keep their full widths; only Clerk flexes.
+
+    A row wider than the notebook scrolls sideways (see :func:`_with_clerk`) rather
+    than squeezing the views.
+    """
+    for widget in widgets:
+        if widget is not None:
+            layout = widget.layout
+            widget.layout = Layout(width=layout.width, height=layout.height, flex="0 0 auto")
+
+
+def _link_clerk_once(clerk: "Clerk", **widgets) -> None:
+    """Link only what this Clerk isn't linked to yet (it may come pre-linked)."""
+    linked = getattr(clerk, "_linked_widgets", None) or {}
+    fresh = {k: w for k, w in widgets.items() if w is not None and linked.get(k) is not w}
+    if fresh:
+        link_clerk(clerk, **fresh)
+
+
+def _with_clerk(children: list, clerk: "Clerk | None", layout: str) -> "HBox | VBox":
+    if clerk is None:
+        return HBox(children)
+    if layout == "sidecar":
+        # Wider than the notebook, the row scrolls sideways, with room for the
+        # scrollbar under it, rather than squeezing the views.
+        return HBox(
+            [*children, clerk],
+            # Exactly the output's width, so this row (not the output) scrolls.
+            layout=Layout(width="100%", overflow="auto hidden", padding=ROW_SCROLLBAR_PADDING),
+        )
+    return VBox([HBox(children), clerk])
 
 
 def landscape_clustergram(
@@ -226,6 +386,11 @@ def clustergram_enrich(
 
     Returns:
         HBox: Visualization display containing both widgets.
+
+    Example::
+
+        cgm = dega.viz.Clustergram(matrix=mat)
+        dega.viz.clustergram_enrich(cgm)  # enrich the genes of a selected row dendrogram group
     """
     cgm.layout = Layout(width="600px")
 
@@ -310,6 +475,42 @@ def landscape_yearbook(
     yearbook.layout = Layout(width=width, height=height)
 
     return VBox([landscape, yearbook])
+
+
+def _link_clustergram_labels(cgm: Clustergram, widget) -> None:
+    """Offer a Clustergram's column categories (e.g. cell types named in its
+    category editor, or Clerk's) to a Landscape or Yearbook as label sets, so the
+    ▾ beside its CELL can show cells by them. Kept up to date as they're edited;
+    linking the same pair again does nothing.
+    """
+    linked = getattr(widget, "_label_clustergrams", None)
+    if linked is None:
+        linked = widget._label_clustergrams = []
+    if any(other is cgm for other in linked):
+        return
+    linked.append(cgm)
+    owned: set[str] = set()
+
+    def sync(_change=None):
+        payload = cgm.manual_cat_dict.get("col") or {}
+        names = set()
+        for attribute, spec in payload.items():
+            spec = spec or {}
+            values = {
+                cluster: label
+                for cluster, label in (spec.get("values") or {}).items()
+                if label not in (None, "", _MANUAL_FILL_VALUE)
+            }
+            if values:
+                widget.set_labels(str(attribute), values, spec.get("colors"))
+                names.add(str(attribute))
+        for gone in owned - names:
+            widget.set_labels(gone, None)
+        owned.clear()
+        owned.update(names)
+
+    cgm.observe(sync, names="manual_cat")
+    sync()
 
 
 def _link_clustergram_to_yearbook(cgm: Clustergram, yearbook: Yearbook, attr: str) -> None:
@@ -404,8 +605,195 @@ def landscape_yearbook_clustergram(
     return VBox([top_row, yearbook])
 
 
+def _feed_landscape_raster_to_clerk(
+    landscape: Landscape, clerk: Clerk, *, capture_on_select: bool = True
+) -> None:
+    """Wire a Landscape's raster capture into a Clerk's image evidence.
+
+    Copies the captured PNG and its exact view state (zoom/pan) into the Clerk, and
+    (optionally) requests a fresh capture whenever the Landscape selection changes so the
+    attached raster reflects what the user is inspecting.
+    """
+
+    def _copy_raster(change):
+        png = change["new"] or ""
+        if png:
+            # Preview first: the panel redraws when ``has_image`` flips.
+            clerk.image_thumb_b64 = landscape.raster_thumb or ""
+            clerk.image_b64 = png
+
+    def _copy_view_state(change):
+        vs = change["new"] or {}
+        if vs:
+            clerk.image_view_state = dict(vs)
+
+    landscape.observe(_copy_raster, names="raster_png")
+    landscape.observe(_copy_view_state, names="raster_view_state")
+
+    if capture_on_select:
+
+        def _capture(_change):
+            with contextlib.suppress(Exception):
+                landscape.request_raster()
+
+        landscape.observe(_capture, names="update_trigger")
+
+    # Request an initial capture so the first question can include an image.
+    with contextlib.suppress(Exception):
+        landscape.request_raster()
+
+
+def _feed_clustergram_genes_to_clerk(cgm: Clustergram, clerk: Clerk) -> None:
+    """Wire a Clustergram's selected genes into a Clerk's ``gene_list`` evidence."""
+
+    def _on_selected_genes(change):
+        clerk.gene_list = list(change["new"] or [])
+
+    cgm.observe(_on_selected_genes, names="selected_genes")
+
+
+def _feed_clustergram_clusters_to_clerk(cgm: Clustergram, clerk: Clerk) -> None:
+    """Keep the clusters Clerk links in its messages in step with the Clustergram's
+    columns, which the browser fills in once the Clustergram is drawn."""
+
+    def _on_col_names(_change):
+        if clerk._linked_widgets.get("clustergram") is cgm:
+            clerk._refresh_cluster_links()
+
+    cgm.observe(_on_col_names, names="col_names")
+
+
+def link_clerk(
+    clerk: Clerk,
+    *,
+    landscape: Landscape | None = None,
+    clustergram: Clustergram | None = None,
+    enrich: Enrich | None = None,
+    yearbook: Yearbook | None = None,
+    capture_on_select: bool = True,
+) -> Clerk:
+    """Link a standalone `Clerk` to whichever widgets you pass -- the integration point.
+
+    Clerk stands alone and only sees the widgets you pass it. Widgets are modular and
+    swappable: pass any subset. The usual case is ``Landscape`` + ``Clustergram`` +
+    ``Enrich``. Each question from the chat box captures the linked views as they are
+    at that moment:
+
+    - ``landscape`` -> a screenshot of the current view (+ zoom/pan view state) in
+      ``clerk.image_b64`` / ``clerk.image_view_state``.
+    - ``clustergram`` -> a snapshot of what's on screen (``Clustergram.request_state``),
+      plus any genes named in the question; its selected genes also flow into
+      ``clerk.gene_list``.
+    - ``enrich`` -> the enrichment results on screen (``Enrich.request_state``). Clerk
+      then stops fetching its own Enrichr terms.
+
+    - ``yearbook`` -> the portraits on screen (its query, page and cells, and an
+      image), shown with the question. Clerk can also choose which cells it shows: a
+      cluster ranked by a gene (the Yearbook's own query), or, given a single-cell
+      AnnData (``Clerk(adata=...)``: an AnnData, or a link to one), any selection
+      ``celldega.select`` can make.
+
+    This only wires state; lay the widgets out however you like. Returns ``clerk`` for
+    chaining.
+
+    Args:
+        clerk (Clerk): The Clerk widget to link.
+        landscape (Landscape | None): Source of raster / view-state evidence.
+        clustergram (Clustergram | None): Source of matrix and gene-list evidence.
+        enrich (Enrich | None): Source of enrichment-result evidence.
+        yearbook (Yearbook | None): Source of single-cell portrait evidence.
+        capture_on_select (bool): Re-capture the Landscape raster on each selection.
+
+    Example::
+
+        clerk = dega.viz.Clerk()
+        dega.viz.link_clerk(clerk, landscape=landscape, clustergram=cgm)
+        clerk
+    """
+    # Remember linked widgets so later features (set-state, evidence sharing) can find
+    # them without re-plumbing.
+    linked = dict(getattr(clerk, "_linked_widgets", {}) or {})
+    if clustergram is not None:
+        _feed_clustergram_genes_to_clerk(clustergram, clerk)
+        linked["clustergram"] = clustergram
+    if landscape is not None:
+        _feed_landscape_raster_to_clerk(landscape, clerk, capture_on_select=capture_on_select)
+        linked["landscape"] = landscape
+    if enrich is not None:
+        linked["enrich"] = enrich
+        clerk.fetch_enrichr = False  # read the Enrich panel's results instead
+    if yearbook is not None:
+        linked["yearbook"] = yearbook
+    clerk._linked_widgets = linked
+    # Evidence links (genes, clusters, cited views and screenshots) also reach the
+    # Landscape and Clustergram in the browser, for a saved notebook or docs page
+    # without a kernel.
+    view_links = getattr(clerk, "_view_links", None)
+    if view_links is None:
+        view_links = clerk._view_links = {}
+    for name, widget in (("landscape", landscape), ("clustergram", clustergram)):
+        if widget is None or not getattr(type(widget), "_JS_VIEW_LINK", False):
+            continue
+        for old in view_links.pop(name, ()):
+            old.unlink()
+        view_links[name] = (
+            jsdlink((clerk, f"{name}_request"), (widget, "view_request")),
+            # The widget's answer comes back, so the panel can send the next request.
+            jsdlink((widget, "view_result"), (clerk, f"{name}_result")),
+        )
+    if clustergram is not None:
+        _feed_clustergram_clusters_to_clerk(clustergram, clerk)
+        clerk._refresh_cluster_links()  # if it's already drawn
+    # The Clustergram's cell types (Clerk's and yours) on Clerk's other views.
+    cgm = linked.get("clustergram")
+    if cgm is not None and _columns_are_clusters(cgm):
+        for name in ("landscape", "yearbook"):
+            if hasattr(linked.get(name), "set_labels"):
+                _link_clustergram_labels(cgm, linked[name])
+    if hasattr(clerk, "_restore_annotations") and (
+        clustergram is not None or landscape is not None or yearbook is not None
+    ):
+        # A reopened case's cell types and labels, on widgets linked after it opened.
+        clerk._restore_annotations()
+        if landscape is not None or yearbook is not None:
+            clerk._share_cell_types()  # without a Clustergram: as a label set
+    if landscape is not None and getattr(clerk, "_case", None) is not None:
+        clerk._pin_case()  # a reopened case's views, as pins on this Landscape
+    return clerk
+
+
+def landscape_clerk(
+    landscape: Landscape,
+    clerk: Clerk,
+    width: str = "600px",
+    height: str = "650px",
+    *,
+    capture_on_select: bool = True,
+) -> HBox:
+    """Convenience layout: a `Landscape` beside a portrait `Clerk`, wired via
+    :func:`link_clerk`.
+
+    For anything else, call :func:`link_clerk` and arrange the widgets yourself.
+
+    Args:
+        landscape (Landscape): A `Landscape` widget.
+        clerk (Clerk): A `Clerk` widget.
+        width (str): Width of the Landscape widget.
+        height (str): Height of both widgets.
+        capture_on_select (bool): Re-capture the raster on each Landscape selection.
+
+    Returns:
+        HBox: Both widgets side by side.
+    """
+    link_clerk(clerk, landscape=landscape, capture_on_select=capture_on_select)
+    landscape.layout = Layout(width=width, height=height)
+    clerk.layout = Layout(height=height)
+    return HBox([landscape, clerk])
+
+
 __all__ = [
     "CellCloud",
+    "Clerk",
     "Clustergram",
     "Composition",
     "Enrich",
@@ -413,16 +801,23 @@ __all__ = [
     "Landscape",
     "NeighborhoodCloud",
     "Screenshot",
+    "Snapshot",
+    "Snapshots",
     "Yearbook",
     "clustergram_enrich",
     "from_png",
     "get_local_server",
     "get_proxy_server",
+    "landscape_clerk",
     "landscape_clustergram",
     "landscape_yearbook",
     "landscape_yearbook_clustergram",
+    "link_clerk",
     "load_screenshot",
     "load_screenshots",
+    "load_snapshot",
+    "load_snapshots",
     "screenshot",
+    "snapshot",
     "spatial_clustergram",
 ]

@@ -70,6 +70,9 @@ describe('bar plot helpers and shift-click', () => {
       const register_ui_cleanup = () => {};
       const make_gene_hover_tooltip = () => ({});
       const escape_html = (value) => String(value ?? '').replace(/</g, '&lt;');
+      // No label set: a bar is its cluster (cell_attributes.test.js has the rest).
+      const active_labels = () => null;
+      const clusters_of_bar = (viz_state, name) => [name];
     `;
     bar_plot = load('../ui/bar_plot.js', shims, [
       'bar_svg_height',
@@ -162,6 +165,56 @@ describe('bar plot helpers and shift-click', () => {
     click(viz_state, '1');
     click(viz_state, '5', true);
     expect(viz_state.cats.selected_cats).toEqual(['5']);
+  });
+});
+
+describe('pin tooltips', () => {
+  let make_tooltip;
+
+  beforeAll(() => {
+    const shims = `
+      const escape_html = (value) => String(value ?? '').replace(/</g, '&lt;');
+      const gene_info_tooltip_html = () => '';
+      const refresh_gene_tooltip_async = () => {};
+      const get_point_cloud_source_index = () => -1;
+      const has_uniprot_info = () => true;
+    `;
+    // The pin's card comes from the pin layer, shared with the pins list.
+    const { pin_card_html } = load('../deck-gl/layers/pin_layer.js', '', [
+      'pin_card_html',
+    ]);
+    ({ make_tooltip } = load(
+      '../deck-gl/utils/tooltips.js',
+      shims,
+      ['make_tooltip'],
+      { pin_card_html }
+    ));
+  });
+
+  const viz_state = { root: document.createElement('div') };
+  const hover = (pin) =>
+    make_tooltip(viz_state, {
+      index: 0,
+      layer: { id: 'pin-layer' },
+      object: pin,
+    }).html;
+
+  it('shows the name, memo and a preview of the Snapshot', () => {
+    const html = hover({
+      name: 'Glomerulus',
+      description: 'Ring',
+      thumb: 'QUJD',
+    });
+    expect(html).toContain('<b>Glomerulus</b>');
+    expect(html).toContain('Ring');
+    expect(html).toContain('<img src="data:image/jpeg;base64,QUJD"');
+  });
+
+  it('leaves out a missing or unsafe preview', () => {
+    expect(hover({ name: 'A' })).not.toContain('<img');
+    expect(hover({ name: 'A', thumb: 'x" onerror="alert(1)' })).not.toContain(
+      '<img'
+    );
   });
 });
 

@@ -105,12 +105,16 @@ import {
 //   getVersion as getParquetWasmVersion,
 // } from '../read_parquet/row_group_poc';
 import { RowGroupTileReader } from '../read_parquet/row_group_tile_reader';
+import { setup_cell_attribute_controls } from '../ui/cell_attribute_controls';
+import { show_loading } from '../ui/loading';
 import { initialize_nbhd_editor } from '../ui/nbhd_editor';
 import { add_pic_button } from '../ui/pic_button';
+import { add_pins_control } from '../ui/pins';
 import { toggle_slider, set_image_layer_sliders } from '../ui/sliders';
 import { get_img_layer_visible } from '../ui/text_buttons';
 import { sync_trx_button } from '../ui/trx_handle';
 import { make_ist_ui_container } from '../ui/ui_containers';
+import { collapse_view_modes } from '../ui/view_mode_menu';
 import { initialize_expression_scatter } from '../umap/expression_scatter';
 import { umap_world_size } from '../umap/scale_umap_data';
 import { initialize_viewport_summary } from '../umap/viewport_summary';
@@ -138,10 +142,12 @@ import {
 import {
   wait_for_canvas,
   wait_for_operation,
+  wait_until_ready,
   create_snapshot_api,
   landscape_identity,
   landscape_source,
 } from './snapshot';
+import { announce_view, listen_for_view_requests } from './view_requests';
 
 // Row group reading support
 
@@ -1228,20 +1234,73 @@ export const landscape_ist = async (
   el.appendChild(ui_container);
   el.appendChild(root);
 
+  // The clusters highlighted here (while cells are colored by cluster), for
+  // linked widgets: a Clustergram turns their column labels blue.
+  const publish_selected_clusters = () => {
+    const { model } = viz_state;
+    if (typeof model?.set !== 'function') return;
+    // Another per-cell attribute's values aren't clusters.
+    const clusters =
+      viz_state.cats?.cat === 'cluster' &&
+      viz_state.cats.attribute_kind !== 'cell'
+        ? (viz_state.obs_store.selected_cats.get() || []).map(String)
+        : [];
+    const now = model.get('selected_clusters') || [];
+    if (JSON.stringify(now) === JSON.stringify(clusters)) return;
+    model.set('selected_clusters', clusters);
+    model.save_changes();
+  };
+  cleanup_callbacks.push(
+    viz_state.obs_store.selected_cats.subscribe(publish_selected_clusters, {
+      immediate: false,
+    }),
+    viz_state.obs_store.selected_genes.subscribe(publish_selected_clusters, {
+      immediate: false,
+    })
+  );
+
   // PIC: save a screenshot with a description; Python writes the PNG and the
   // state to recreate it (see ui/pic_button.js and Landscape.screenshot).
+  // SNAP sits with the view controls (IMG, the image source), not by the logo.
   const pic = add_pic_button(ui_container, {
     model: viz_state.model,
+    container: viz_state.containers.view_modes || null,
     capture: async () => ({
       snapshot: await landscape.snapshot({ max_size: 2048, thumb_size: 64 }),
     }),
   });
   const on_pic_message = (msg) => pic.on_message(msg);
-  viz_state.model.on('msg:custom', on_pic_message);
+  viz_state.model?.on?.('msg:custom', on_pic_message);
   cleanup_callbacks.push(() => {
     viz_state.model.off?.('msg:custom', on_pic_message);
     pic.dispose();
   });
+
+  // Snapshot cards linked to this Landscape open their view here, in the browser,
+  // and Clerk's evidence links (genes, clusters, cited views) change it.
+  cleanup_callbacks.push(
+    listen_for_view_requests(
+      viz_state.model,
+      (snapshot) => {
+        // A move of ours, not the scientist's (see on_view_state_change).
+        viz_state.programmatic_view_at = Date.now();
+        return landscape.restore_snapshot(snapshot, { allow_resize: true });
+      },
+      { apply: (changes) => landscape.apply_state(changes) }
+    )
+  );
+
+  // PINS: Snapshots pinned on the tissue (landscape.pins); a pin opens its view.
+  if (viz_state.containers.view_modes) {
+    const pins = add_pins_control({
+      viz_state,
+      layers_obj,
+      container: viz_state.containers.view_modes,
+      restore: (snapshot) =>
+        landscape.restore_snapshot(snapshot, { allow_resize: true }),
+    });
+    cleanup_callbacks.push(() => pins.dispose());
+  }
 
   // Reveal the neighborhood layer in the initial view when landscape_state='nbhd'.
   // Done after the UI is built so the viz_nbhd_layer subscription can update the
@@ -1375,6 +1434,10 @@ export const landscape_ist = async (
         deck_ist
       )
     );
+    // SPATIAL / UMAP / XY as one small menu, now that XY's button exists.
+    cleanup_callbacks.push(
+      collapse_view_modes(viz_state, viz_state.containers.view_modes)
+    );
     viz_state.refresh_viewport = () =>
       calc_viewport(
         {
@@ -1389,6 +1452,45 @@ export const landscape_ist = async (
       );
     cleanup_callbacks.push(initialize_viewport_summary(viz_state));
     schedule_timeout(() => viz_state.refresh_viewport(), 0);
+  }
+
+  // The ▾ beside CELL: show cells by their clusters, another per-cell attribute
+  // or a label set (see ui/cell_attribute_controls.js).
+  if (!viz_state.nbhd_cloud?.is_nbhd_cloud && viz_state.buttons.buttons.cell) {
+    setup_cell_attribute_controls(
+      viz_state,
+      {
+        cell_button:
+          viz_state.buttons.buttons.cell.node?.() ??
+          viz_state.buttons.buttons.cell,
+        slider: viz_state.sliders?.cell,
+        compact: !is_orbit_technology(currentTechnology),
+        refresh_colors: () => {
+          refresh_cell_layer();
+          layers_obj.path_layer = layers_obj.path_layer.clone({
+            updateTriggers: {
+              getColor: [
+                viz_state.cats.selected_cats,
+                viz_state.cats.cat,
+                viz_state.selection_token,
+              ],
+            },
+          });
+          refresh_layer(viz_state, layers_obj, 'path_layer');
+          if (viz_state.viewport_cache)
+            viz_state.viewport_cache.lastCellBarData = null;
+        },
+        // The whole dataset's counts, then the view's (in close-up).
+        recount_bars: () => {
+          viz_state.obs_store.new_cell_bar_data.set(
+            viz_state.cats.cluster_counts || []
+          );
+          viz_state.refresh_viewport?.();
+        },
+        redraw_bars: () => viz_state.redraw_cell_bars?.(),
+      },
+      cleanup_callbacks
+    );
   }
 
   // Callback registries for external listeners
@@ -1465,13 +1567,13 @@ export const landscape_ist = async (
       update_selected_cats(viz_state.cats, [inst_col], viz_state.obs_store);
       update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
-      viz_state.obs_store.deck_check.set({
-        ...viz_state.obs_store.deck_check.get(),
-        cell_layer: false,
-        path_layer: false,
-        trx_layer: false,
-      });
+      // Repaint: each refresh toggles its layer's readiness false→true. Leaving a
+      // layer marked not-ready (as a bare reset here once did) blocks every later
+      // repaint, so zooming in would show no transcripts.
       viz_state.layers_obj = layers_obj;
+      refresh_layer(viz_state, layers_obj, 'cell_layer');
+      refresh_layer(viz_state, layers_obj, 'path_layer');
+      refresh_layer(viz_state, layers_obj, 'trx_layer');
 
       // Notify listeners
       callbacks.on_cluster_select.forEach((cb) => cb(inst_col));
@@ -1485,13 +1587,13 @@ export const landscape_ist = async (
 
       update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
-      viz_state.obs_store.deck_check.set({
-        ...viz_state.obs_store.deck_check.get(),
-        cell_layer: false,
-        path_layer: false,
-        trx_layer: false,
-      });
+      // Repaint: each refresh toggles its layer's readiness false→true. Leaving a
+      // layer marked not-ready (as a bare reset here once did) blocks every later
+      // repaint, so zooming in would show no transcripts.
       viz_state.layers_obj = layers_obj;
+      refresh_layer(viz_state, layers_obj, 'cell_layer');
+      refresh_layer(viz_state, layers_obj, 'path_layer');
+      refresh_layer(viz_state, layers_obj, 'trx_layer');
 
       // Notify listeners
       callbacks.on_clusters_select.forEach((cb) => cb(selected_cols));
@@ -1506,18 +1608,19 @@ export const landscape_ist = async (
         viz_state,
         viz_state.obs_store
       );
-      viz_state.obs_store.deck_check.set({
-        ...viz_state.obs_store.deck_check.get(),
-        cell_layer: false,
-        path_layer: false,
-        trx_layer: false,
-      });
 
+      // calc_viewport owns layer readiness. Resetting it after the load leaves
+      // cell_layer pending indefinitely and blocks transcript redraws on later zooms.
       deck_ist.setProps({
         controller: { doubleClickZoom: false },
         initialViewState: new_view_state,
         views: viz_state.views,
       });
+      // The scale bar follows the camera on user gestures (on_view_state_change);
+      // a programmatic move (apply_state, a restored Snapshot, a pin) updates it here.
+      if (viz_state.scale_bar) {
+        viz_state.obs_store.scale_bar_view_state.set(new_view_state);
+      }
 
       viz_state.layers_obj = layers_obj;
     },
@@ -1548,6 +1651,10 @@ export const landscape_ist = async (
     get_replay_state: () => get_landscape_replay_state(viz_state),
     apply_state: (changes = {}, { timeout_ms = 30000 } = {}) => {
       const canvas = deck_ist.getCanvas?.();
+      // The view changes: linked Snapshot cards drop their "shown" mark (a
+      // Snapshot or pin being opened marks its own once it is shown).
+      announce_view(viz_state.model, '');
+      viz_state.programmatic_view_at = Date.now();
       return wait_for_operation(
         () =>
           apply_landscape_state(
@@ -1611,6 +1718,10 @@ export const landscape_ist = async (
         await wait_for_canvas(deck_ist, () => finalized);
         await wait_for_operation(() => wait_for_expression(viz_state));
       },
+      // While a saved view (a Snapshot card, a pin, Clerk's evidence) loads: the
+      // visualization dims under the Celldega mark until its layers are ready.
+      busy: () => show_loading(root, { overlay: true, delay: 150 }),
+      settled: () => wait_until_ready(viz_state.obs_store.deck_ready),
       kind: 'landscape',
       get_state: landscape.get_state,
       capture_raster: landscape.capture_raster,

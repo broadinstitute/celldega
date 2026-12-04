@@ -3,6 +3,15 @@ import * as d3 from 'd3';
 import { get_total_pages } from '../deck-gl/core/yearbook_viewports';
 import { toggle_background_layer_visibility } from '../deck-gl/layers/background_layer';
 import { toggle_visibility_image_layers } from '../deck-gl/layers/image_layers';
+import {
+  group_bar_data,
+  selected_bar_names,
+} from '../global_variables/cell_attributes';
+import {
+  comparison_bar_data,
+  comparison_key,
+  gene_color,
+} from '../global_variables/gene_comparison';
 import { debounce } from '../utils/debounce';
 import { refresh_layer } from '../utils/refresh_layer';
 
@@ -606,6 +615,8 @@ export const make_yearbook_ui_container = (
   );
 
   viz_state.containers.image.appendChild(spatial_toggle_container);
+  // The IMG row also holds SNAP, as in the Landscape (see add_pic_button).
+  viz_state.containers.image_row = spatial_toggle_container;
 
   // Image layer sliders
   const get_slider_by_name = (img, name) => {
@@ -805,11 +816,14 @@ export const make_yearbook_ui_container = (
     };
   };
 
+  const style_cluster_bars = make_bar_cat_subscriber(
+    viz_state.cats.svg_bar_cluster,
+    viz_state.containers.bar_cluster
+  );
+  // Under a label set, a label's bar stands for its clusters.
   viz_state.obs_store.selected_cats.subscribe(
-    make_bar_cat_subscriber(
-      viz_state.cats.svg_bar_cluster,
-      viz_state.containers.bar_cluster
-    ),
+    (selected_cats) =>
+      style_cluster_bars(selected_bar_names(viz_state, selected_cats || [])),
     { immediate: false }
   );
 
@@ -826,12 +840,16 @@ export const make_yearbook_ui_container = (
     ({
       svg,
       color_dict,
+      color_of = null,
       get_selected_array,
+      group = null,
       bar_callback,
       container,
       tooltip,
     }) =>
-    (bar_data) => {
+    (published) => {
+      // e.g. cluster counts grouped by label (see cell_attributes.js).
+      const bar_data = group ? group(published || []) : published;
       const bar_height = BAR_HEIGHT;
       const svg_height = bar_svg_height(bar_data.length);
       svg.attr('height', svg_height);
@@ -846,7 +864,9 @@ export const make_yearbook_ui_container = (
 
       const x_scale = d3
         .scaleLinear()
-        .domain([0, d3.max(bar_data_values)])
+        // `|| 1`: all-zero bars (e.g. compared genes with none in view) draw at
+        // zero width rather than NaN.
+        .domain([0, d3.max(bar_data_values) || 1])
         .range([0, max_bar_width]);
 
       const bars = svg.selectAll('g').data(bar_data, (d) => d.name);
@@ -898,7 +918,9 @@ export const make_yearbook_ui_container = (
         .select('rect')
         .attr('width', (d) => x_scale(d.value))
         .attr('fill', (d) => {
-          const rgb = color_dict[d.name] || [0, 0, 0];
+          const rgb = (color_of ? color_of(d.name) : color_dict[d.name]) || [
+            0, 0, 0,
+          ];
           return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
         });
 
@@ -945,27 +967,58 @@ export const make_yearbook_ui_container = (
       }
     };
 
+  // The cell bars as last drawn (the whole dataset's counts until portraits
+  // load), so a label set can regroup them.
+  let last_cell_bars = viz_state.cats.cluster_counts || [];
+  const draw_cell_bars = subscriber_new_bar_data({
+    svg: viz_state.cats.svg_bar_cluster,
+    color_dict: viz_state.cats.color_dict_cluster,
+    // Read at draw time: the colors and selection change in place.
+    color_of: (name) => viz_state.cats.color_dict_cluster?.[name],
+    get_selected_array: () =>
+      selected_bar_names(viz_state, viz_state.cats.selected_cats || []),
+    group: (bars) => group_bar_data(viz_state, bars),
+    bar_callback: bar_callback_cat,
+    container: viz_state.containers.bar_cluster,
+    tooltip: 'cluster',
+  });
   viz_state.obs_store.new_cell_bar_data.subscribe(
-    subscriber_new_bar_data({
-      svg: viz_state.cats.svg_bar_cluster,
-      color_dict: viz_state.cats.color_dict_cluster,
-      get_selected_array: () => viz_state.cats.selected_cats || [],
-      bar_callback: bar_callback_cat,
-      container: viz_state.containers.bar_cluster,
-      tooltip: 'cluster',
-    }),
+    (bars) => {
+      last_cell_bars = bars || [];
+      draw_cell_bars(last_cell_bars);
+    },
     { immediate: false }
   );
+  viz_state.redraw_cell_bars = () => draw_cell_bars(last_cell_bars);
 
-  viz_state.obs_store.new_gene_bar_data.subscribe(
-    subscriber_new_bar_data({
-      svg: viz_state.genes.svg_bar_gene,
-      color_dict: viz_state.genes.color_dict_gene,
-      get_selected_array: () => viz_state.genes.selected_genes || [],
-      bar_callback: bar_callback_gene,
-      container: viz_state.containers.bar_gene,
-      tooltip: 'gene',
-    }),
+  // Gene bars, which become the key while genes are compared: just those genes,
+  // in their comparison colors (see gene_comparison.js).
+  const draw_gene_bars = subscriber_new_bar_data({
+    svg: viz_state.genes.svg_bar_gene,
+    color_dict: viz_state.genes.color_dict_gene,
+    color_of: (name) => gene_color(viz_state.genes, name),
+    get_selected_array: () => viz_state.genes.selected_genes || [],
+    bar_callback: bar_callback_gene,
+    container: viz_state.containers.bar_gene,
+    tooltip: 'gene',
+  });
+  let drawn_comparison = '';
+  const show_gene_bars = (bar_data) => {
+    drawn_comparison = comparison_key(viz_state.genes);
+    draw_gene_bars(comparison_bar_data(viz_state.genes, bar_data));
+  };
+  viz_state.obs_store.new_gene_bar_data.subscribe(show_gene_bars, {
+    immediate: false,
+  });
+  // A comparison starting, changing or ending redraws the bars it shows.
+  viz_state.obs_store.selected_genes.subscribe(
+    () => {
+      if (comparison_key(viz_state.genes) === drawn_comparison) return;
+      const latest = viz_state.obs_store.new_gene_bar_data.get();
+      show_gene_bars(
+        latest?.length ? latest : viz_state.genes.top_gene_counts || []
+      );
+    },
     { immediate: false }
   );
 

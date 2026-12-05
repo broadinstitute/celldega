@@ -1,14 +1,17 @@
 // Run Celldega's RFC 3/4 readers against a store over HTTP, outside the browser.
 //
 // Every points element with a spatial index answers the same box queries; elements that
-// hold the same points (the Parquet, tile-row-group and Zarr variants of one dataset) must
-// return identical points in identical order, so the variants check each other. Shapes
-// are queried too. Prints the plan, rows, requests and time of each query.
+// hold the same points (the Parquet, tile-row-group and Zarr variants of one dataset, in one
+// store or in the split stores of split_rfc_store.py) must return identical points in
+// identical order, so the variants check each other. Shapes are queried too. Prints the
+// plan, rows, requests and time of each query.
 //
 //   # serve the stores with byte ranges (celldega.viz.local_server does)
 //   npx esbuild scripts/spatialdata_rfc/validate_rfc_reader.mjs --bundle --platform=node \
 //     --format=esm --loader:.wasm=binary --outfile=/tmp/validate_rfc.mjs
 //   STORE=http://127.0.0.1:<port>/skin/skin_rfc.zarr node /tmp/validate_rfc.mjs
+//   # several stores, comma-separated: their points are compared with each other
+//   STORE=http://.../skin_rfc_parquet.zarr,http://.../skin_rfc_zarr.zarr node /tmp/validate_rfc.mjs
 //
 // CUT=count reads the expected number of rows of the finest band instead of cutting it at
 // p < b from the priorities (the default, CUT=p).
@@ -19,42 +22,52 @@ import {
   discoverSpatialIndex,
 } from '../../js/spatialdata/rfc/index.js';
 
-const STORE = process.env.STORE;
-if (!STORE) throw new Error('set STORE to the URL of a .zarr store');
+const STORES = (process.env.STORE ?? '').split(',').filter(Boolean);
+if (STORES.length === 0)
+  throw new Error(
+    'set STORE to the URL of a .zarr store, or several separated by commas'
+  );
 const MAX_POINTS = Number(process.env.MAX_POINTS ?? 500_000);
 const CUT = process.env.CUT === 'count' ? 'count' : 'p';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const ms = (t) => `${t.toFixed(0)} ms`;
 
-const t0 = performance.now();
-const store = new SpatialIndexStore(STORE);
-const found = await discoverSpatialIndex(store);
-console.log(
-  `store opened in ${ms(performance.now() - t0)}: points ` +
-    `[${found.points.map((p) => `${p.name} (${p.index?.storage ?? p.error})`).join(', ')}], ` +
-    `shapes [${found.shapes.map((s) => s.name).join(', ')}], tables ` +
-    `[${found.tables.map((t) => `${t.name} -> ${t.annotation?.region} by ${t.annotation?.instance_key}`).join(', ')}]`
-);
-
+const opened = [];
 const readers = [];
-for (const element of found.points.filter((p) => p.index)) {
-  const t = performance.now();
+for (const url of STORES) {
+  const t0 = performance.now();
+  const store = new SpatialIndexStore(url);
   // eslint-disable-next-line no-await-in-loop
-  const reader = await TiledPointsReader.open(store, element.name);
-  const level0 = reader.index.levels[0];
+  const found = await discoverSpatialIndex(store);
+  const storeName = url.replace(/\/+$/, '').split('/').pop();
   console.log(
-    `  ${element.name}: ${fmt(reader.numRows)} rows, ${reader.index.levels.length} levels, ` +
-      `level-0 grid ${level0.gridShape.join('x')} of ${level0.tileSize[0].toFixed(1)}, ` +
-      `${reader.featureNames.length} features, opened in ${ms(performance.now() - t)}`
+    `${storeName} opened in ${ms(performance.now() - t0)}: points ` +
+      `[${found.points.map((p) => `${p.name} (${p.index?.storage ?? p.error})`).join(', ')}], ` +
+      `shapes [${found.shapes.map((s) => s.name).join(', ')}], tables ` +
+      `[${found.tables.map((t) => `${t.name} -> ${t.annotation?.region} by ${t.annotation?.instance_key}`).join(', ')}]`
   );
-  readers.push(reader);
+  opened.push({ store, found, storeName });
+  for (const element of found.points.filter((p) => p.index)) {
+    const t = performance.now();
+    // eslint-disable-next-line no-await-in-loop
+    const reader = await TiledPointsReader.open(store, element.name);
+    const level0 = reader.index.levels[0];
+    const label =
+      STORES.length > 1 ? `${storeName}/${element.name}` : element.name;
+    console.log(
+      `  ${label}: ${fmt(reader.numRows)} rows, ${reader.index.levels.length} levels, ` +
+        `level-0 grid ${level0.gridShape.join('x')} of ${level0.tileSize[0].toFixed(1)}, ` +
+        `${reader.featureNames.length} features, opened in ${ms(performance.now() - t)}`
+    );
+    readers.push({ reader, store, label });
+  }
 }
 if (readers.length === 0)
   throw new Error('no points element with a spatial index');
 
 // Boxes centred on the data, from the whole extent down to about one level-0 tile.
-const { levels, axes } = readers[0].index;
+const { levels, axes } = readers[0].reader.index;
 const grid0 = levels[0];
 const xi = axes.indexOf('x');
 const yi = axes.indexOf('y');
@@ -104,15 +117,15 @@ for (const pass of ['cold', 'warm']) {
   );
   for (const { label, box } of boxes) {
     const results = [];
-    for (const reader of readers) {
+    for (const { reader, store, label: name } of readers) {
       const before = { ...store.stats };
       // eslint-disable-next-line no-await-in-loop
       const r = await reader.query(box, { maxPoints: MAX_POINTS, cut: CUT });
       const after = store.stats;
       const pq = reader.parts?.stats;
-      results.push({ reader, r, sum: checksum(r, reader.featureNames) });
+      results.push({ name, r, sum: checksum(r, reader.featureNames) });
       console.log(
-        `  ${label.padEnd(12)} ${reader.name.padEnd(22)} level ${r.level} budget ` +
+        `  ${label.padEnd(12)} ${name.padEnd(22)} level ${r.level} budget ` +
           `${r.budget.toFixed(4)} count ${fmt(r.count)} -> ${fmt(r.length)} of ` +
           `${fmt(r.rows)} rows planned, ${r.ranges} ranges + ${r.cuts} cut / ` +
           `${r.tiles} tiles, ${ms(r.ms)}` +
@@ -127,7 +140,7 @@ for (const pass of ['cold', 'warm']) {
       if (other.r.length !== first.r.length || other.sum !== first.sum) {
         failures += 1;
         console.log(
-          `  MISMATCH ${first.reader.name} vs ${other.reader.name}: ` +
+          `  MISMATCH ${first.name} vs ${other.name}: ` +
             `${first.r.length}/${first.sum} vs ${other.r.length}/${other.sum}`
         );
       }
@@ -135,32 +148,34 @@ for (const pass of ['cold', 'warm']) {
   }
 }
 
-for (const element of found.shapes.filter((s) => s.index)) {
-  const table = found.tables.find((t) =>
-    t.annotation?.region?.includes(element.name)
-  );
-  const t = performance.now();
-  // eslint-disable-next-line no-await-in-loop
-  const shapes = await TiledShapesReader.open(store, element.name, {
-    idColumn: table?.annotation?.instance_key ?? undefined,
-  });
-  console.log(
-    `\nshapes ${element.name}: ${fmt(shapes.numRows)} shapes, grid ` +
-      `${shapes.index.level.gridShape.join('x')}, annotated by ${table?.name} ` +
-      `(${shapes.idColumn}), opened in ${ms(performance.now() - t)}`
-  );
-  for (const { label, box } of boxes.slice(2)) {
-    // eslint-disable-next-line no-await-in-loop
-    const r = await shapes.query(box);
-    const rows = r.tables.reduce((acc, tb) => acc + tb.numRows, 0);
-    const ids = r.tables[0]?.getChild(shapes.idColumn);
-    console.log(
-      `  ${label.padEnd(12)} ${fmt(rows)} shapes (${r.tiles} tiles, ${r.ranges} ranges, ` +
-        `${r.tables.length} slices) in ${ms(r.ms)}; first id ${ids?.get(0)}`
+for (const { store, found, storeName } of opened) {
+  for (const element of found.shapes.filter((s) => s.index)) {
+    const table = found.tables.find((t) =>
+      t.annotation?.region?.includes(element.name)
     );
-    if (rows !== r.rows) {
-      failures += 1;
-      console.log(`  MISMATCH: planned ${r.rows} rows, read ${rows}`);
+    const t = performance.now();
+    // eslint-disable-next-line no-await-in-loop
+    const shapes = await TiledShapesReader.open(store, element.name, {
+      idColumn: table?.annotation?.instance_key ?? undefined,
+    });
+    console.log(
+      `\n${storeName} shapes ${element.name}: ${fmt(shapes.numRows)} shapes, grid ` +
+        `${shapes.index.level.gridShape.join('x')}, annotated by ${table?.name} ` +
+        `(${shapes.idColumn}), opened in ${ms(performance.now() - t)}`
+    );
+    for (const { label, box } of boxes.slice(2)) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await shapes.query(box);
+      const rows = r.tables.reduce((acc, tb) => acc + tb.numRows, 0);
+      const ids = r.tables[0]?.getChild(shapes.idColumn);
+      console.log(
+        `  ${label.padEnd(12)} ${fmt(rows)} shapes (${r.tiles} tiles, ${r.ranges} ranges, ` +
+          `${r.tables.length} slices) in ${ms(r.ms)}; first id ${ids?.get(0)}`
+      );
+      if (rows !== r.rows) {
+        failures += 1;
+        console.log(`  MISMATCH: planned ${r.rows} rows, read ${rows}`);
+      }
     }
   }
 }

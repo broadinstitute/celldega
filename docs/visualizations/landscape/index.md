@@ -386,10 +386,12 @@ follows draft 0.1 of the two RFCs and will change with them.
   default), boundaries are left out and cells are drawn as points. The table that
   annotates the shapes, named by the index, provides the cell IDs, clusters and
   expression.
-- **Images, table and expression** are read from the same store. Store per-gene `mean`,
-  `std`, `max` and `non_zero` columns in `var`; without them Celldega computes the gene
-  list from the whole of `X`. A CSC copy in `layers["X_csc"]` makes one gene a single
-  read.
+- **Images, table and expression** are read from the same store. Images are read chunk by
+  chunk, so chunk them small, for example 512 x 512 pixels per channel inside Zarr v3
+  shards that keep the files few: a close-up fetches 4096 x 4096 chunks whole, about 20 MB
+  each. Store per-gene `mean`, `std`, `max` and `non_zero` columns in `var`; without them
+  Celldega computes the gene list from the whole of `X`. A CSC copy in `layers["X_csc"]`
+  makes one gene a single read.
 
 Options go in the URL fragment of the store:
 

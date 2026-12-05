@@ -18,7 +18,10 @@ inputs and the variants to compare:
   ``non_zero``), which Celldega would otherwise compute from the whole of ``X`` in the browser. For Atera, the
   names of ``var`` are the gene symbols of its ``feature_name`` column, the names the transcripts use, instead of
   the Ensembl ids of the reader (``feature_id`` stays a column).
-- the morphology image, copied unchanged.
+- the morphology image, with its pixels unchanged. The ``image_chunks`` step rewrites each level in chunks of
+  512 x 512 pixels per channel inside shards of 4096 x 4096 (Zarr v3 sharding), so that a browser reads a
+  view's pixels and not whole 4096 x 4096 chunks of about 20 MB per channel, as the readers write them; every
+  pixel is compared with the source before a level is replaced.
 
 Writers MUST keep the priorities of points that are indexed again (RFC 3, "Priority"). The variants therefore read
 the indexed ``transcripts`` element and reuse its grid and fractions P, so all three hold the same points in the same
@@ -36,22 +39,22 @@ Usage, from this directory::
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from functools import partial
 import json
+from pathlib import Path
 import shutil
 import sys
 import time
-import warnings
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
+import warnings
 
 import dask.array as da
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import zarr
 from scipy import sparse
-
 import spatialdata as sd
 from spatialdata._io.io_points import _read_points
 from spatialdata._io.spatial_index import (
@@ -61,8 +64,10 @@ from spatialdata._io.spatial_index import (
     write_shapes_with_spatial_index,
 )
 from spatialdata.models import TableModel
+import zarr
 
-STEPS = ("image", "points", "variants", "shapes", "table", "var", "consolidate")
+
+STEPS = ("image", "image_chunks", "points", "variants", "shapes", "table", "var", "consolidate")
 SHAPES_NAME = "cell_boundaries"
 TABLE_NAME = "table"
 POINTS_NAME = "transcripts"
@@ -88,7 +93,11 @@ def annotate_shapes(table: Any, shapes_name: str, instance_key: str) -> Any:
     """Make the table annotate the shapes, as RFC 4 requires: ``region`` is the shapes element and ``instance_key``
     holds the shapes index."""
     table.obs["region"] = pd.Categorical([shapes_name] * table.n_obs)
-    table.uns[TableModel.ATTRS_KEY] = {"region": shapes_name, "region_key": "region", "instance_key": instance_key}
+    table.uns[TableModel.ATTRS_KEY] = {
+        "region": shapes_name,
+        "region_key": "region",
+        "instance_key": instance_key,
+    }
     return table
 
 
@@ -128,7 +137,9 @@ def load_atera(src: Path, with_image: bool) -> Source:
     )
     attrs = sdata.tables[TABLE_NAME].uns[TableModel.ATTRS_KEY]
     if attrs["region"] != SHAPES_NAME:
-        raise ValueError(f"Expected the Atera table to annotate {SHAPES_NAME!r}, got {attrs['region']!r}.")
+        raise ValueError(
+            f"Expected the Atera table to annotate {SHAPES_NAME!r}, got {attrs['region']!r}."
+        )
     return Source(
         images=dict(sdata.images),
         points=sdata.points[POINTS_NAME],
@@ -199,12 +210,19 @@ def drop_empty_partitions(points: Any) -> Any:
         lens = list(ex.map(n_rows, range(points.npartitions)))
     keep = [i for i, n in enumerate(lens) if n > 0]
     if len(keep) < points.npartitions:
-        log(f"leaving out {points.npartitions - len(keep)} empty partitions of {points.npartitions}")
+        log(
+            f"leaving out {points.npartitions - len(keep)} empty partitions of {points.npartitions}"
+        )
         points = points.partitions[keep]
         points.attrs.update(attrs)
-        kept = sum(len(points.get_partition(j)[[col]].compute(scheduler="sync")) for j in range(points.npartitions))
+        kept = sum(
+            len(points.get_partition(j)[[col]].compute(scheduler="sync"))
+            for j in range(points.npartitions)
+        )
         if kept != sum(lens):
-            raise AssertionError(f"{kept} rows left after dropping the empty partitions, expected {sum(lens)}")
+            raise AssertionError(
+                f"{kept} rows left after dropping the empty partitions, expected {sum(lens)}"
+            )
     log(f"{sum(lens):,} rows in {len(keep)} partitions")
     return points
 
@@ -250,7 +268,9 @@ def same_grid_kwargs(md: Any) -> dict[str, Any]:
     }
 
 
-def write_variant(name: str, pts: Any, out: Path, md0: Any, tmp: Path, **kwargs: Any) -> tuple[Any, dict[str, Any]]:
+def write_variant(
+    name: str, pts: Any, out: Path, md0: Any, tmp: Path, **kwargs: Any
+) -> tuple[Any, dict[str, Any]]:
     """Index the points again with the grid, levels and priorities of ``md0``; ``kwargs`` go to the writer."""
     path = out / "points" / name
     log(f"writing points/{name} ({kwargs})")
@@ -258,9 +278,13 @@ def write_variant(name: str, pts: Any, out: Path, md0: Any, tmp: Path, **kwargs:
         pts, path, overwrite=True, tmp_dir=tmp, progress=log, **same_grid_kwargs(md0), **kwargs
     )
     if md.levels != md0.levels:
-        raise AssertionError(f"points/{name}: grid differs from points/{POINTS_NAME}:\n{md.levels}\n{md0.levels}")
+        raise AssertionError(
+            f"points/{name}: grid differs from points/{POINTS_NAME}:\n{md.levels}\n{md0.levels}"
+        )
     if stats["n_rows"] != md0_rows(out):
-        raise AssertionError(f"points/{name}: {stats['n_rows']} rows, points/{POINTS_NAME} has {md0_rows(out)}")
+        raise AssertionError(
+            f"points/{name}: {stats['n_rows']} rows, points/{POINTS_NAME} has {md0_rows(out)}"
+        )
     return md, stats
 
 
@@ -282,7 +306,9 @@ def materialize_x(table: Any) -> Any:
     return table
 
 
-def gene_statistics(csc: zarr.Group, block_values: int = 100_000_000) -> tuple[pd.DataFrame, dict[str, int]]:
+def gene_statistics(
+    csc: zarr.Group, block_values: int = 100_000_000
+) -> tuple[pd.DataFrame, dict[str, int]]:
     """Per-gene statistics of a CSC matrix group, as Celldega's SpatialData adapter defines them.
 
     The definitions are those of ``geneStats`` in ``js/spatialdata/csr.js``, which the adapter runs on the whole of
@@ -293,7 +319,9 @@ def gene_statistics(csc: zarr.Group, block_values: int = 100_000_000) -> tuple[p
     The values are read in blocks of whole genes, at most ``block_values`` at a time unless one gene has more.
     """
     if csc.attrs.get("encoding-type") != "csc_matrix":
-        raise ValueError(f"expected a csc_matrix, found {csc.attrs.get('encoding-type')!r}: run the table step first")
+        raise ValueError(
+            f"expected a csc_matrix, found {csc.attrs.get('encoding-type')!r}: run the table step first"
+        )
     n_cells, n_genes = (int(v) for v in csc.attrs["shape"])
     indptr = np.asarray(csc["indptr"][:], dtype=np.int64)
     data = csc["data"]
@@ -334,19 +362,111 @@ def point_feature_names(out: Path) -> list[str] | None:
     return list(feature["categories"]) if feature else None
 
 
+def _copy_window(src: Any, dst: Any, sel: tuple[Any, ...], where: str) -> None:
+    """Copy one window of an array and check that it reads back identical."""
+    block = src[sel]
+    dst[sel] = block
+    if not np.array_equal(dst[sel], block):
+        raise ValueError(f"{where}: the rewritten pixels differ at {sel}")
+
+
+def rechunk_image(
+    element: Path, chunk: int, shard: int, tmp: Path, workers: int = 8
+) -> dict[str, Any]:
+    """Rewrite each level of an image element in ``(1, chunk, chunk)`` chunks inside ``(1, shard, shard)`` shards.
+
+    With ``shard=0`` the level is chunked without sharding. Shards hold a level's pixels in few files while a reader
+    fetches single inner chunks by byte range. Every window is read back and compared with the source before the
+    level replaces the original, so the pixels are unchanged.
+    """
+    report: dict[str, Any] = {"chunk": chunk, "shard": shard, "levels": {}}
+    levels = sorted(
+        (p for p in element.iterdir() if (p / "zarr.json").exists()),
+        key=lambda p: p.name,
+    )
+    for level in levels:
+        if json.loads((level / "zarr.json").read_text()).get("node_type") != "array":
+            continue
+        t = time.perf_counter()
+        src = zarr.open_array(level, mode="r")
+        n_c, h, w = src.shape
+        inner = (1, chunk, chunk)
+        # a shard is a multiple of the chunk and no larger than the level needs
+        shards = (
+            (1, min(shard, -(-h // chunk) * chunk), min(shard, -(-w // chunk) * chunk))
+            if shard
+            else None
+        )
+        dst_path = tmp / f"{element.name}_{level.name}"
+        shutil.rmtree(dst_path, ignore_errors=True)
+        dst = zarr.create_array(
+            store=str(dst_path),
+            shape=src.shape,
+            dtype=src.dtype,
+            chunks=inner,
+            shards=shards,
+            compressors=src.compressors,
+            fill_value=src.fill_value,
+            dimension_names=src.metadata.dimension_names,
+            attributes=dict(src.attrs),
+            zarr_format=3,
+        )
+        # one window per shard (or per source chunk without sharding): no two writes touch one file
+        wy, wx = (shards[1], shards[2]) if shards else (src.chunks[1], src.chunks[2])
+        sels = [
+            (c, slice(y, min(y + wy, h)), slice(x, min(x + wx, w)))
+            for c in range(n_c)
+            for y in range(0, h, wy)
+            for x in range(0, w, wx)
+        ]
+        with ThreadPoolExecutor(workers) as pool:
+            list(pool.map(partial(_copy_window, src, dst, where=str(level)), sels))
+        before = dir_bytes(level)
+        old = tmp / f"{element.name}_{level.name}.old"
+        level.rename(old)
+        shutil.move(str(dst_path), str(level))
+        shutil.rmtree(old)
+        report["levels"][level.name] = {
+            "shape": list(src.shape),
+            "chunks_before": list(src.chunks),
+            "chunks": list(inner),
+            "shards": list(shards) if shards else None,
+            "bytes_before": before,
+            "bytes": dir_bytes(level),
+            "s": round(time.perf_counter() - t, 1),
+        }
+        log(f"{element.name}/{level.name}: {report['levels'][level.name]}")
+    return report
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("source", choices=("skin", "atera"))
     ap.add_argument("--src", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--steps", default=",".join(STEPS), help=f"comma-separated subset of {', '.join(STEPS)}")
-    ap.add_argument("--variants", default="zarr,tile_rg", help="comma-separated subset of zarr, tile_rg")
+    ap.add_argument(
+        "--steps", default=",".join(STEPS), help=f"comma-separated subset of {', '.join(STEPS)}"
+    )
+    ap.add_argument(
+        "--variants", default="zarr,tile_rg", help="comma-separated subset of zarr, tile_rg"
+    )
     ap.add_argument("--no-image", action="store_true", help="do not copy the morphology image")
     ap.add_argument("--target-points-per-tile", type=int, default=10_000)
     ap.add_argument(
         "--var-names",
         default=None,
         help="column of var whose values become the names of var (the var step); default feature_name for atera",
+    )
+    ap.add_argument(
+        "--image-chunk", type=int, default=512, help="chunk edge in pixels (the image_chunks step)"
+    )
+    ap.add_argument(
+        "--image-shard",
+        type=int,
+        default=4096,
+        help="shard edge in pixels, a multiple of the chunk; 0 for no shards",
     )
     ap.add_argument("--overwrite", action="store_true", help="delete --out first")
     args = ap.parse_args()
@@ -355,6 +475,8 @@ def main() -> None:
     unknown = set(steps) - set(STEPS)
     if unknown:
         sys.exit(f"unknown steps: {sorted(unknown)}")
+    if args.image_shard % args.image_chunk:
+        sys.exit("--image-shard must be a multiple of --image-chunk")
     out: Path = args.out
     tmp = out.parent / f".{out.name}.build_tmp"
     report_path = out.parent / f"{out.stem}_build_report.json"
@@ -373,8 +495,14 @@ def main() -> None:
     src: Source | None = None
     if any(s in steps for s in ("image", "points", "shapes", "table")):
         log(f"reading the {args.source} source {args.src}")
-        src = load_skin(args.src) if args.source == "skin" else load_atera(args.src, with_image=not args.no_image)
-        log(f"source: {src.points.npartitions} point partitions, {len(src.shapes):,} shapes, table {src.table.shape}")
+        src = (
+            load_skin(args.src)
+            if args.source == "skin"
+            else load_atera(args.src, with_image=not args.no_image)
+        )
+        log(
+            f"source: {src.points.npartitions} point partitions, {len(src.shapes):,} shapes, table {src.table.shape}"
+        )
 
     if "image" in steps:
         images = {} if args.no_image else src.images
@@ -388,6 +516,16 @@ def main() -> None:
         save_report()
     elif not out.exists():
         sys.exit(f"{out} does not exist: run the image step first")
+
+    if "image_chunks" in steps and (out / "images").exists():
+        for element in sorted(p for p in (out / "images").iterdir() if (p / "zarr.json").exists()):
+            log(
+                f"rewriting images/{element.name} in {args.image_chunk} px chunks, {args.image_shard} px shards"
+            )
+            report["elements"][f"images/{element.name}"] = rechunk_image(
+                element, args.image_chunk, args.image_shard, tmp
+            )
+            save_report()
 
     if "points" in steps:
         path = out / "points" / POINTS_NAME
@@ -403,7 +541,9 @@ def main() -> None:
         )
         report["elements"][f"points/{POINTS_NAME}"] = element_report(path, md, stats)
         save_report()
-        log(f"points/{POINTS_NAME}: {stats['n_rows']:,} rows, {md.n_levels} levels, {stats['timings']}")
+        log(
+            f"points/{POINTS_NAME}: {stats['n_rows']:,} rows, {md.n_levels} levels, {stats['timings']}"
+        )
 
     if "variants" in steps:
         base = out / "points" / POINTS_NAME
@@ -426,13 +566,17 @@ def main() -> None:
         path = out / "shapes" / SHAPES_NAME
         log(f"writing shapes/{SHAPES_NAME} ({len(src.shapes):,} shapes)")
         t = time.perf_counter()
-        md, order = write_shapes_with_spatial_index(src.shapes, path, overwrite=True, table=TABLE_NAME)
+        md, order = write_shapes_with_spatial_index(
+            src.shapes, path, overwrite=True, table=TABLE_NAME
+        )
         rep = element_report(path, md, None)
         rep["write_s"] = time.perf_counter() - t
         pf = pq.ParquetFile(path / "spatial" / "shapes.parquet").metadata
         rep["parquet"] = {
             "row_groups": pf.num_row_groups,
-            "rows_per_row_group_median": float(np.median([pf.row_group(i).num_rows for i in range(pf.num_row_groups)])),
+            "rows_per_row_group_median": float(
+                np.median([pf.row_group(i).num_rows for i in range(pf.num_row_groups)])
+            ),
             "footer_bytes": pf.serialized_size,
         }
         report["elements"][f"shapes/{SHAPES_NAME}"] = rep
@@ -448,7 +592,9 @@ def main() -> None:
         else:
             shapes_index = src.shapes.index[order]
         table = materialize_x(src.table)
-        log("reordering the table to the order of the shapes, with X as CSR and layers['X_csc'] as CSC")
+        log(
+            "reordering the table to the order of the shapes, with X as CSR and layers['X_csc'] as CSC"
+        )
         new = reorder_table_to_shapes(table, shapes_index, add_csc=True)
         new.uns[TableModel.ATTRS_KEY] = dict(table.uns[TableModel.ATTRS_KEY])
         new = TableModel.parse(new)
@@ -476,7 +622,11 @@ def main() -> None:
         stats, counts = gene_statistics(group["layers"]["X_csc"])
         if len(stats) != len(var):
             raise AssertionError(f"{len(stats)} genes in layers['X_csc'], {len(var)} in var")
-        var_report: dict[str, Any] = {"statistics": list(stats.columns), "statistics_s": time.perf_counter() - t, **counts}
+        var_report: dict[str, Any] = {
+            "statistics": list(stats.columns),
+            "statistics_s": time.perf_counter() - t,
+            **counts,
+        }
         for col in stats.columns:
             var[col] = stats[col].to_numpy()
         names_column = args.var_names or ("feature_name" if args.source == "atera" else None)
@@ -484,11 +634,15 @@ def main() -> None:
         if names_column is not None:
             names = var[names_column].astype(str)
             if names.isna().any() or not names.is_unique:
-                raise ValueError(f"var[{names_column!r}] has missing or repeated values: it cannot name var")
+                raise ValueError(
+                    f"var[{names_column!r}] has missing or repeated values: it cannot name var"
+                )
             var_report["names"] = {"from_column": names_column, "previous_index": var.index.name}
             var.index = pd.Index(names.to_numpy(), name=None)
         if features is not None:
-            var_report["point_features_in_var_names"] = f"{int(np.isin(features, var.index).sum())} of {len(features)}"
+            var_report["point_features_in_var_names"] = (
+                f"{int(np.isin(features, var.index).sum())} of {len(features)}"
+            )
         write_elem(group, "var", var)
         report["elements"].setdefault(f"tables/{TABLE_NAME}", {})["var"] = var_report
         save_report()

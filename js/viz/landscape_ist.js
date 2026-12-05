@@ -355,9 +355,8 @@ async function initializeRowGroupReaders(viz_state, base_url) {
     rowGroupFiles.cell_segmentation?.display_transform;
 
   // Ask for only the columns each layer actually renders. parquet-wasm projection was
-  // broken upstream (kylebarron/parquet-wasm#810) and is being tested here against an
-  // experimental fork; the reader falls back to full reads if it misbehaves, so declaring
-  // columns is safe even if the fix regresses.
+  // broken before 0.8.0 (kylebarron/parquet-wasm#810); the reader falls back to full reads
+  // if it misbehaves, so declaring columns is safe even if the fix regresses.
   const declaredColumns = (entry, names) => {
     const columns = names.filter(Boolean);
     return columns.length ? { ...entry, columns } : entry;

@@ -116,14 +116,13 @@ export class RowGroupTileReader extends ParquetReaderLifecycle {
    *
    * Column projection was previously removed: upstream 0.7.x paired correctly projected
    * batches with the *unprojected* schema, so the IPC buffer was malformed and
-   * tableFromIPC threw (kylebarron/parquet-wasm#810). The experimental fork carries the
-   * fix from PR #811, so `columns` is requested again when the caller declares which
-   * columns it needs.
+   * tableFromIPC threw (kylebarron/parquet-wasm#810). parquet-wasm 0.8.0 fixed it
+   * (PR #904), so `columns` is requested again when the caller declares which columns it
+   * needs.
    *
    * `projectionBroken` latches on the first failure and every later read goes back to
    * asking for everything. A viewer that renders slightly more bytes is better than one
-   * that renders nothing, and the fallback is what makes it safe to try this against an
-   * unreleased dependency.
+   * that renders nothing.
    *
    * @param {Array<number>} rowGroups - Row group indices local to the file being read
    * @returns {{rowGroups: Array<number>, columns?: Array<string>}}

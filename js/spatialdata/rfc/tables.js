@@ -184,7 +184,7 @@ export class ParquetParts extends ParquetReaderLifecycle {
       return await withReadSlot(() => this._readParquetIPC(info.file, options));
     } catch (error) {
       if (!options.columns) throw error;
-      // The parquet-wasm fork carries the projection fix; if it ever regresses, read every
+      // parquet-wasm has projected correctly since 0.8.0; if it ever regresses, read every
       // column instead of failing, and say so once.
       this.projectionBroken = true;
       // eslint-disable-next-line no-console

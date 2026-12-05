@@ -18,9 +18,9 @@ let initialized = false;
 
 function ensureInitialized() {
   if (!initialized) {
-    // wasmBinary is loaded as a Uint8Array by esbuild's wasm plugin
-    // initSync accepts an ArrayBuffer or WebAssembly.Module
-    initSync(wasmBinary);
+    // wasmBinary is loaded as a Uint8Array by esbuild's wasm plugin. initSync takes it, or
+    // a WebAssembly.Module, as `module`: passed bare, it logs a deprecation warning.
+    initSync({ module: wasmBinary });
     initialized = true;
     // console.log(`[parquet-wasm] Initialized version ${PARQUET_WASM_VERSION}`);
 

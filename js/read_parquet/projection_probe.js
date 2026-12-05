@@ -3,7 +3,7 @@
  *
  * Upstream 0.7.x paired correctly projected record batches with the *unprojected* schema,
  * so the Arrow IPC buffer was malformed and Arrow JS threw while decoding
- * (kylebarron/parquet-wasm#810). The experimental fork carries the fix from PR #811.
+ * (kylebarron/parquet-wasm#810). parquet-wasm 0.8.0 fixed it (PR #904).
  *
  * The question this answers is narrower than "is the upstream bug fixed": it is whether
  * projection works against the apache-arrow version *this bundle* ships, on a real file

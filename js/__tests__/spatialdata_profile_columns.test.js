@@ -65,8 +65,8 @@ const spatialDataConfig = () => ({
 describe('read options', () => {
   // Column projection was broken upstream (kylebarron/parquet-wasm#810): correctly
   // projected batches were paired with the unprojected schema, so tableFromIPC threw.
-  // The experimental fork carries the PR #811 fix, so `columns` is requested again -- but
-  // only when the caller declares them, and never after a failure.
+  // parquet-wasm 0.8.0 fixed it (PR #904), so `columns` is requested again -- but only
+  // when the caller declares them, and never after a failure.
   test('no projection is requested unless columns are declared', () => {
     for (const cfg of [degaFilesConfig(), spatialDataConfig()]) {
       const reader = new RowGroupTileReader('http://x', TILE_GRID, cfg);

@@ -15,6 +15,8 @@
 
 import * as zarr from 'zarrita';
 
+import { wrapStoreFetches } from './range_fetch';
+
 const DEFAULT_TABLE = 'table';
 
 /** AnnData encodes a missing/absent category as -1 in `codes`. */
@@ -82,6 +84,7 @@ export class SpatialDataStore {
    */
   constructor(url, { table = DEFAULT_TABLE } = {}) {
     this.url = String(url).replace(/\/+$/, '');
+    wrapStoreFetches(this.url);
     this.tableName = table;
     this.root = zarr.root(new zarr.FetchStore(this.url));
     this._cache = new Map();

@@ -217,6 +217,11 @@ describe('discovering the image element', () => {
         // has to be constructible.
         'const $1 = { FetchStore: function () {}, root: () => ({ resolve: () => ({}) }) };'
       )
+      // The fetch wrapper of range_fetch.js has its own tests; here it is a no-op.
+      .replace(
+        /^import \{ wrapStoreFetches \} from '[^']+';$/m,
+        'const wrapStoreFetches = () => {};'
+      )
       .replace(/^export const /gm, 'const ')
       .replace(/^export class /gm, 'class ');
     const code = `${source}\nmodule.exports = { SpatialDataStore };`;

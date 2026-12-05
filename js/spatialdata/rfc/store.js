@@ -10,6 +10,8 @@
 
 import * as zarr from 'zarrita';
 
+import { wrapStoreFetches } from '../range_fetch';
+
 /** Byte budget for cached range responses (compressed shard chunks). */
 const DEFAULT_RANGE_CACHE_BYTES = 256 * 1024 * 1024;
 
@@ -119,6 +121,7 @@ export class SpatialIndexStore {
    */
   constructor(url, { rangeCacheBytes } = {}) {
     this.url = String(url).replace(/\/+$/, '');
+    wrapStoreFetches(this.url);
     this.rangeCache = new ByteCache(rangeCacheBytes);
     this.root = null;
     this.metadata = null; // path -> zarr.json content, from the consolidated metadata

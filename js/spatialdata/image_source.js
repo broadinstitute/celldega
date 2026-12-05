@@ -22,6 +22,8 @@
 
 import { loadOmeZarr } from '@vivjs/loaders';
 
+import { wrapStoreFetches } from './range_fetch';
+
 /** 8-bit output range. */
 const MAX_U8 = 255;
 
@@ -120,6 +122,7 @@ export class SpatialDataImageSource {
    */
   static async open(storeUrl, element) {
     const url = `${String(storeUrl).replace(/\/+$/, '')}/images/${element}`;
+    wrapStoreFetches(storeUrl);
     const source = await loadOmeZarr(url, { type: 'multiscales' });
     return new SpatialDataImageSource(source);
   }

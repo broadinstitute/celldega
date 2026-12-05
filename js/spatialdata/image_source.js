@@ -20,9 +20,10 @@
  * remains an optional derived export and the existing DegaFiles path.
  */
 
-import { loadOmeZarr } from '@vivjs/loaders';
+import { loadOmeZarrFromStore } from '@vivjs/loaders';
 
 import { wrapStoreFetches } from './range_fetch';
+import { rootMetadata, storeFetch, withRootMetadata } from './root_metadata';
 
 /** 8-bit output range. */
 const MAX_U8 = 255;
@@ -121,9 +122,18 @@ export class SpatialDataImageSource {
    * @param {string} element - image element name, e.g. "morphology_focus"
    */
   static async open(storeUrl, element) {
-    const url = `${String(storeUrl).replace(/\/+$/, '')}/images/${element}`;
-    wrapStoreFetches(storeUrl);
-    const source = await loadOmeZarr(url, { type: 'multiscales' });
+    const root = String(storeUrl).replace(/\/+$/, '');
+    const path = `images/${element}`;
+    wrapStoreFetches(root);
+    // The image's metadata and its levels' come from the root's consolidated metadata,
+    // where viv's own store would request each, after probing for Zarr v2 files.
+    const metadata = await rootMetadata(root).catch(() => null);
+    const store = withRootMetadata(
+      storeFetch(`${root}/${path}`),
+      metadata,
+      path
+    );
+    const source = await loadOmeZarrFromStore(store);
     return new SpatialDataImageSource(source);
   }
 

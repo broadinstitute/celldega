@@ -1,4 +1,5 @@
 import { landscapeParametersFromSpatialIndex } from '../spatialdata/rfc/landscape';
+import { rootMetadata } from '../spatialdata/root_metadata';
 
 import { options } from './fetch_options';
 
@@ -24,6 +25,9 @@ const celldegaParametersFromSpatialTiling = (manifest) => ({
   tile_size: manifest?.tile_size ?? manifest?.tile_grid?.tile_size,
 });
 
+/** A URL naming a Zarr store rather than a DegaFiles directory. */
+const isZarrStore = (url) => /\.zarr\/*$/i.test(String(url));
+
 export const set_landscape_parameters = async (
   img,
   base_url,
@@ -33,6 +37,18 @@ export const set_landscape_parameters = async (
 ) => {
   const fetch_url = (url) => (aws ? aws.fetch(url) : fetch(url, options.fetch));
   const fetch_manifest = (name) => fetch_url(`${base_url}/${name}`);
+
+  // A .zarr URL is a store, not a DegaFiles bundle: its root is read first, which spares
+  // the 404 of the manifest file, a round trip on every load of a remote store. A store
+  // whose root holds no profile still gets its manifest file read.
+  const rootFirst = !aws && isZarrStore(base_url);
+  if (rootFirst) {
+    const fromRoot = await readRootManifest(fetch_url, base_url, store_options);
+    if (fromRoot) {
+      img.landscape_parameters = fromRoot;
+      return;
+    }
+  }
 
   let response = await fetch_manifest(manifest_name);
 
@@ -50,7 +66,9 @@ export const set_landscape_parameters = async (
   // No manifest file: `base_url` may point straight at a .zarr store that keeps its
   // profile in the root group's attributes. Tried only after the file, so a DegaFiles
   // bundle never pays for this request.
-  const fromRoot = await readRootManifest(fetch_url, base_url, store_options);
+  const fromRoot = rootFirst
+    ? null
+    : await readRootManifest(fetch_url, base_url, store_options, aws);
   if (fromRoot) {
     img.landscape_parameters = fromRoot;
     return;
@@ -71,12 +89,23 @@ export const set_landscape_parameters = async (
  *
  * @returns the manifest, or null when this is not such a store
  */
-async function readRootManifest(fetch_url, base_url, store_options = {}) {
+async function readRootManifest(
+  fetch_url,
+  base_url,
+  store_options = {},
+  aws = null
+) {
   let root;
   try {
-    const response = await fetch_url(`${base_url}/zarr.json`);
-    if (!response.ok) return null;
-    root = await response.json();
+    if (aws) {
+      const response = await fetch_url(`${base_url}/zarr.json`);
+      if (!response.ok) return null;
+      root = await response.json();
+    } else {
+      // Shared with the readers that open the store next (root_metadata.js).
+      ({ json: root } = await rootMetadata(base_url, options.fetch));
+      if (!root) return null;
+    }
   } catch {
     // A store that is not reachable is reported by the caller's error, not here.
     return null;

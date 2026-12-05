@@ -21,6 +21,17 @@ describe('set_landscape_parameters manifest name + fallback', () => {
       // landscape_parameters.js imports `options` from ./fetch_options; the
       // import is stripped above, so provide a stub for the non-aws branch.
       'const options = { fetch: {} };',
+      // root_metadata.js shares the root zarr.json with the readers (it has its own
+      // tests); here it is a plain fetch.
+      [
+        'const rootMetadata = async (url, init) => {',
+        '  const response = await fetch(`${url}/zarr.json`, init);',
+        '  return { json: response.ok ? await response.json() : null };',
+        '};',
+      ].join('\n'),
+      // The spatial index profile has its own tests (spatialdata_rfc_index.test.js).
+      'const landscapeParametersFromSpatialIndex = (root) =>',
+      '  root?.consolidated_metadata ? { technology: "derived" } : null;',
       readStripped('../global_variables/landscape_parameters.js'),
     ].join('\n');
 
@@ -117,14 +128,47 @@ describe('set_landscape_parameters manifest name + fallback', () => {
     const img = {};
     await set_landscape_parameters(img, 'http://x/store.zarr', null);
 
-    expect(calls).toEqual([
-      'http://x/store.zarr/landscape_parameters.json',
-      'http://x/store.zarr/zarr.json',
-    ]);
+    // A .zarr URL is read from its root first, without a 404 for the manifest file.
+    expect(calls).toEqual(['http://x/store.zarr/zarr.json']);
     expect(img.landscape_parameters.profile).toBe('grid_files_v1');
     expect(img.landscape_parameters.technology).toBe('Xenium');
     expect(img.landscape_parameters.use_row_groups).toBe(true);
     expect(img.landscape_parameters.use_int_index).toBe(true);
+  });
+
+  test('derives the profile of a .zarr store from its spatial index', async () => {
+    const calls = [];
+    global.fetch = async (url) => {
+      calls.push(url);
+      return url.endsWith('/zarr.json')
+        ? mkResponse(true, { consolidated_metadata: { metadata: {} } })
+        : mkResponse(false, {});
+    };
+
+    const img = {};
+    await set_landscape_parameters(img, 'http://x/store.zarr', null);
+
+    expect(calls).toEqual(['http://x/store.zarr/zarr.json']);
+    expect(img.landscape_parameters.technology).toBe('derived');
+  });
+
+  test('reads the manifest file of a .zarr store whose root holds no profile', async () => {
+    const calls = [];
+    global.fetch = async (url) => {
+      calls.push(url);
+      return url.endsWith('/zarr.json')
+        ? mkResponse(true, { attributes: {} })
+        : mkResponse(true, { technology: 'Xenium' });
+    };
+
+    const img = {};
+    await set_landscape_parameters(img, 'http://x/store.zarr', null);
+
+    expect(calls).toEqual([
+      'http://x/store.zarr/zarr.json',
+      'http://x/store.zarr/landscape_parameters.json',
+    ]);
+    expect(img.landscape_parameters.technology).toBe('Xenium');
   });
 
   test('prefers an explicit manifest file over root attributes', async () => {

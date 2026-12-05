@@ -16,6 +16,7 @@
 import * as zarr from 'zarrita';
 
 import { wrapStoreFetches } from './range_fetch';
+import { rootMetadata, storeFetch, withRootMetadata } from './root_metadata';
 
 const DEFAULT_TABLE = 'table';
 
@@ -86,7 +87,7 @@ export class SpatialDataStore {
     this.url = String(url).replace(/\/+$/, '');
     wrapStoreFetches(this.url);
     this.tableName = table;
-    this.root = zarr.root(new zarr.FetchStore(this.url));
+    this._root = null; // the store's root location, once its metadata is read; see _openNode
     this._cache = new Map();
     // Set on the first successful open; see _openNode.
     this._opener = null;
@@ -105,15 +106,27 @@ export class SpatialDataStore {
   }
 
   /**
+   * The root location, over a store that answers metadata from the root's consolidated
+   * metadata (root_metadata.js): opening a node then costs no request, and an absent one
+   * (an optional `uns` entry) no 404.
+   */
+  _rootLocation() {
+    this._root ??= rootMetadata(this.url)
+      .catch(() => null)
+      .then((root) => zarr.root(withRootMetadata(storeFetch(this.url), root)));
+    return this._root;
+  }
+
+  /**
    * Open a node, remembering which Zarr version this store speaks.
    *
-   * zarrita's auto-detection probes for v2 metadata first, so every node costs two 404s
-   * (`.zattrs`, `.zgroup`) before the v3 `zarr.json` succeeds -- three requests instead of
-   * one, and a console full of red herrings. Trying v3 first and caching the winner keeps
-   * v2 stores working while making v3 stores quiet.
+   * zarrita's auto-detection probes for v2 metadata first, so without consolidated
+   * metadata every node costs two 404s (`.zattrs`, `.zgroup`) before the v3 `zarr.json`
+   * succeeds -- three requests instead of one, and a console full of red herrings. Trying
+   * v3 first and caching the winner keeps v2 stores working while making v3 stores quiet.
    */
   async _openNode(path, opts) {
-    const location = this.root.resolve(path);
+    const location = (await this._rootLocation()).resolve(path);
     if (this._opener) return this._opener(location, opts);
 
     try {
@@ -316,9 +329,7 @@ export class SpatialDataStore {
     return this._once('imageElements', async () => {
       let root;
       try {
-        const response = await fetch(`${this.url}/zarr.json`);
-        if (!response.ok) return [];
-        root = await response.json();
+        ({ json: root } = await rootMetadata(this.url));
       } catch {
         return [];
       }

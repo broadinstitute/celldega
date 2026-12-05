@@ -222,6 +222,18 @@ describe('discovering the image element', () => {
         /^import \{ wrapStoreFetches \} from '[^']+';$/m,
         'const wrapStoreFetches = () => {};'
       )
+      // root_metadata.js has its own tests; here the root is a plain fetch.
+      .replace(
+        /^import \{[^}]*\} from '\.\/root_metadata';$/m,
+        [
+          'const rootMetadata = async (url) => {',
+          '  const response = await fetch(`${url}/zarr.json`);',
+          '  return { json: response.ok ? await response.json() : null };',
+          '};',
+          'const storeFetch = () => ({});',
+          'const withRootMetadata = (store) => store;',
+        ].join('\n')
+      )
       .replace(/^export const /gm, 'const ')
       .replace(/^export class /gm, 'class ');
     const code = `${source}\nmodule.exports = { SpatialDataStore };`;

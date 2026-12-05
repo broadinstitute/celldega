@@ -11,6 +11,7 @@
 import * as zarr from 'zarrita';
 
 import { wrapStoreFetches } from '../range_fetch';
+import { rootMetadata, storeFetch, withRootMetadata } from '../root_metadata';
 
 /** Byte budget for cached range responses (compressed shard chunks). */
 const DEFAULT_RANGE_CACHE_BYTES = 256 * 1024 * 1024;
@@ -133,42 +134,31 @@ export class SpatialIndexStore {
   async open() {
     if (this._opening) return this._opening;
     this._opening = (async () => {
-      const response = await fetch(`${this.url}/zarr.json`);
+      // Shared with the rest of the load (root_metadata.js): the landscape parameters
+      // were read from this same zarr.json.
+      const root = await rootMetadata(this.url);
       this._stats.requests += 1;
-      if (!response.ok) {
+      if (!root.bytes) {
         throw new Error(
-          `[SpatialIndexStore] no zarr.json at ${this.url} (${response.status})`
+          `[SpatialIndexStore] no zarr.json at ${this.url} (${root.status})`
         );
       }
-      const rootBytes = new Uint8Array(await response.arrayBuffer());
-      this._stats.bytes += rootBytes.byteLength;
-      const rootMeta = JSON.parse(new TextDecoder().decode(rootBytes));
+      this._stats.bytes += root.bytes.byteLength;
+      const rootMeta = root.json;
       this.rootAttributes = rootMeta.attributes ?? {};
       const consolidated = rootMeta.consolidated_metadata?.metadata ?? null;
       this.metadata = consolidated
         ? new Map(Object.entries(consolidated))
         : null;
 
-      const fetchStore = new zarr.FetchStore(this.url);
-      const counted = this._countingStore(fetchStore);
+      const counted = this._countingStore(storeFetch(this.url));
       const cached = withRangeCache(
         counted,
         this.rangeCache,
         limiter(MAX_CONCURRENT_REQUESTS)
       );
-      // zarrita reads the consolidated metadata from the root as well; hand it the bytes
-      // already fetched rather than requesting them again.
-      const seeded = {
-        ...cached,
-        get: (key, options) =>
-          key === '/zarr.json'
-            ? Promise.resolve(rootBytes)
-            : cached.get(key, options),
-      };
-      const store = await zarr.withMaybeConsolidatedMetadata(seeded, {
-        format: 'v3',
-      });
-      this.root = zarr.root(store);
+      // Metadata comes from the root already read, so opening an array costs nothing.
+      this.root = zarr.root(withRootMetadata(cached, root));
       return this;
     })();
     return this._opening;
@@ -205,6 +195,7 @@ export class SpatialIndexStore {
 
   /** A node's `zarr.json`, from the consolidated metadata when present. */
   async nodeMetadata(path) {
+    await this.open();
     const key = path.replace(/^\/+|\/+$/g, '');
     if (this.metadata?.has(key)) return this.metadata.get(key);
     return this.fetchJson(joinPath(key, 'zarr.json'));
@@ -231,10 +222,12 @@ export class SpatialIndexStore {
     if (!this._arrays.has(path)) {
       this._arrays.set(
         path,
-        zarr.open.v3(this.root.resolve(path), { kind: 'array' }).catch((e) => {
-          this._arrays.delete(path);
-          throw e;
-        })
+        this.open()
+          .then(() => zarr.open.v3(this.root.resolve(path), { kind: 'array' }))
+          .catch((e) => {
+            this._arrays.delete(path);
+            throw e;
+          })
       );
     }
     return this._arrays.get(path);

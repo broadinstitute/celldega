@@ -69,6 +69,14 @@ export class TiledPointsReader {
     this.featureColumn =
       this.index.featureKey ?? attrs.spatialdata_attrs?.feature_key ?? null;
 
+    // The Parquet sidecar does not depend on the offsets: read both at once.
+    const sidecarRead =
+      this.index.storage === 'parquet'
+        ? this.store.fetchJson(`${this.path}/${this.index.parquetSidecar}`)
+        : null;
+    // Awaited below; until then a failure must not be reported as unhandled.
+    sidecarRead?.catch(() => {});
+
     const t0 = now();
     this.offsets = await Promise.all(
       this.index.levels.map(async (level, l) => {
@@ -92,9 +100,7 @@ export class TiledPointsReader {
     }
 
     if (this.index.storage === 'parquet') {
-      const sidecar = await this.store.fetchJson(
-        `${this.path}/${this.index.parquetSidecar}`
-      );
+      const sidecar = await sidecarRead;
       const spatial = sidecar?.tables?.spatial;
       if (!spatial?.files?.length) {
         throw new Error(

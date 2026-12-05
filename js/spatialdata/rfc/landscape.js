@@ -174,20 +174,22 @@ export const initializeSpatialIndexReaders = async (
 ) => {
   const config = params[SPATIAL_INDEX_KEY];
   const store = new SpatialIndexStore(storeUrl);
-  const found = await discoverSpatialIndex(store);
+  // No request: the landscape parameters were read from the same root.
+  await store.open();
+  // The readers open from the element metadata alone, so they open while the table's
+  // annotation is read: one round trip, not two. The shapes learn their id column after.
+  const [found, points, shapes] = await Promise.all([
+    discoverSpatialIndex(store),
+    config.points
+      ? TiledPointsReader.open(store, config.points, { cut: config.cut })
+      : null,
+    config.shapes ? TiledShapesReader.open(store, config.shapes) : null,
+  ]);
   const table =
     found.tables.find((t) => t.name === config.table) ??
     found.tables.find((t) => t.annotation?.region?.includes(config.shapes));
   const instanceKey = table?.annotation?.instance_key ?? null;
-
-  const [points, shapes] = await Promise.all([
-    config.points
-      ? TiledPointsReader.open(store, config.points, { cut: config.cut })
-      : null,
-    config.shapes
-      ? TiledShapesReader.open(store, config.shapes, { idColumn: instanceKey })
-      : null,
-  ]);
+  if (shapes) shapes.idColumn = instanceKey;
 
   viz_state.spatial_index = {
     store,

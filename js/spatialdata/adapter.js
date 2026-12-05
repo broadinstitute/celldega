@@ -98,6 +98,26 @@ export class SpatialDataAdapter {
     return this._cache.get(key);
   }
 
+  /**
+   * Start building the tables a Landscape asks for at startup, without waiting for them.
+   *
+   * The Landscape asks one table at a time (genes, then clusters, then cells once the deck
+   * exists), and over a remote store each costs a few round trips. Started together, they
+   * cost the time of the slowest. Every table is cached, so the later calls get these
+   * results. Call it once `cellIdColumn` and `featureCatalog` are final.
+   */
+  prefetch() {
+    for (const table of [
+      this.metaGeneTable(),
+      this.metaClusterTable(),
+      this.cellMetadataTable(),
+      this.clusterTable(),
+    ]) {
+      // A failure is reported by the startup step that awaits the table.
+      table.catch(() => {});
+    }
+  }
+
   /** Cell names in `obs` order: the instance key column when set, else the index. */
   async _cellNames() {
     if (this.cellIdColumn) {

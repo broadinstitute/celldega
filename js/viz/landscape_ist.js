@@ -291,12 +291,12 @@ async function initializeRowGroupReaders(viz_state, base_url) {
   if (landscapeParams[SPATIAL_INDEX_KEY]) {
     viz_state.use_row_groups = true;
     viz_state.row_group_readers = {};
-    const index = await initializeSpatialIndexReaders(
-      viz_state,
-      base_url,
-      landscapeParams
-    );
-    await initializeSpatialDataNative(viz_state, base_url, landscapeParams);
+    // The index, the table and the image open independently, each a round trip or more
+    // over a remote store, so they open together.
+    const [index] = await Promise.all([
+      initializeSpatialIndexReaders(viz_state, base_url, landscapeParams),
+      initializeSpatialDataNative(viz_state, base_url, landscapeParams),
+    ]);
     const adapter = viz_state.spatialdata?.adapter;
     if (adapter) {
       // Cells are named by the table's instance key, which is what the shapes carry.
@@ -305,6 +305,7 @@ async function initializeRowGroupReaders(viz_state, base_url) {
       adapter.featureCatalog = {
         extra_features: index.points?.featureNames ?? [],
       };
+      adapter.prefetch();
     }
     announceBuild(
       `reading ${index.points?.name ?? 'no points'} (${index.points?.index.storage ?? '-'}) ` +

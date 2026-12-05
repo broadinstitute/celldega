@@ -375,12 +375,10 @@ Celldega needs nothing else written for it: it derives the Landscape parameters 
 store's consolidated metadata, when the store has no `landscape_parameters.json`. Support
 follows draft 0.1 of the two RFCs and will change with them.
 
-- **Transcripts (RFC 3)**: each view reads at most `max_points` points (500,000 by
-  default). Celldega counts the points in view from the tile offsets, picks the coarsest
-  level that fills the budget, and keeps the points with priority p below the budget.
-  Both the Parquet and the Zarr formats of RFC 3 are read. Close up, every point in view
-  loads. Farther out, the TRX button loads a sample of them at any zoom, down to the whole
-  sample.
+- **Transcripts (RFC 3)**: as with DegaFiles, transcripts load close up, and at
+  intermediate zoom when you click TRX. Every point in view loads, never a sample from a
+  coarser level. Celldega finds the points in view from the tile offsets, and reads both
+  the Parquet and the Zarr formats of RFC 3.
 - **Cell boundaries (RFC 4)**: the shapes of the tiles whose bounds meet the view are read
   from the element's GeoArrow Parquet file. Above `max_shapes` shapes in view (50,000 by
   default), boundaries are left out and cells are drawn as points. The table that
@@ -397,7 +395,7 @@ Options go in the URL fragment of the store:
 
 ```python
 dega.viz.Landscape(
-    base_url="https://host/kidney_rfc.zarr#cluster=azimuth_coarse&max_points=300000"
+    base_url="https://host/kidney_rfc.zarr#cluster=azimuth_coarse"
 )
 ```
 
@@ -407,15 +405,11 @@ dega.viz.Landscape(
 | `shapes`     | shapes element to show (default `cell_boundaries`, else the first with an index)  |
 | `image`      | image element (default: the first)                                                |
 | `cluster`    | `obs` column to color cells by, with `uns["<column>_colors"]` when present        |
-| `max_points` | points read per view at most                                                      |
 | `max_shapes` | shapes in view above which boundaries are left out                                |
-| `cut`        | `count` reads the expected number of rows of the finest band instead of reading p |
 
 The store must be served with HTTP byte-range requests and consolidated Zarr metadata.
 Stores from the first proof of concept, with a `spatial_tiling` manifest in the root
-`zarr.json`, are still read. Celldega temporarily depends on
-`@cornhundred/parquet-wasm@0.7.2-celldega.0`, which carries the column-projection fix
-pending upstream release.
+`zarr.json`, are still read.
 
 ## Source code
 

@@ -97,7 +97,11 @@ const make_image_layer = (viz_state, info, datasetIndex = 0, cacheKey = '') => {
     // than the WebP tiles (4096 vs 512 for Xenium as written by spatialdata-io).
     tileSize: zarrImages ? zarrImages.tileSize : viz_state.dimensions.tileSize,
     refinementStrategy: 'no-overlap',
-    minZoom: -7,
+    // An OME-Zarr pyramid stops at its coarsest level (z = -4 for five levels). Further
+    // out, deck.gl keeps showing that level's tiles (the layer has an extent); with a lower
+    // minZoom it would index tiles on a coarser grid than any level holds, and each tile
+    // would show a magnified corner of the image.
+    minZoom: zarrImages ? -zarrImages.maxPyramidZoom : -7,
     maxZoom: 0,
     maxCacheSize: 0, // Disable internal tile caching
     maxRequests: 6, // Limit concurrent tile requests

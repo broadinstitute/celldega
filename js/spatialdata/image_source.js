@@ -46,6 +46,9 @@ const DEFAULT_CHANNEL_COLORS = [
 /**
  * Map deck.gl's tile z (0 at full resolution, negative as you zoom out) onto a viv
  * resolution index (0 = full resolution).
+ *
+ * A z coarser than the last level is clamped, but the tile's x and y would still index the
+ * coarser grid: the TileLayer's minZoom must stop at the last level (image_layers.js).
  */
 export const zoomToLevel = (z, levelCount) => {
   const level = Math.round(-z);

@@ -9,16 +9,15 @@
  * Options ride on the store URL's fragment, so a notebook and a static page pick them the
  * same way:
  *
- *   https://host/data.zarr#points=transcripts_zarr&max_points=300000
+ *   https://host/data.zarr#points=transcripts_zarr&cluster=leiden
  *
- * The point budget bounds every read of the points (RFC 3, "Reading"), so the TRX button
- * loads transcripts at any zoom, from a coarser level the further out. RFC 4 shapes have
- * no levels: past `max_shapes` shapes in view, the boundaries are left out and cells stay
- * points.
+ * Transcripts load as from DegaFiles: in close-up, and at intermediate zoom when TRX is
+ * clicked (trx_handle.js), always every point in view, never a sample from a coarser
+ * level. RFC 4 shapes have no levels: past `max_shapes` shapes in view, the boundaries are
+ * left out and cells stay points.
  */
 
 import { get_polygon_data } from '../../read_parquet/get_polygon_data';
-import { trx_force_tile_factor } from '../../ui/trx_handle';
 import { concatenate_polygon_data } from '../../vector_tile/concatenate_functions';
 import { extractPolygonPaths } from '../../vector_tile/polygons/extractPolygonPaths';
 
@@ -42,9 +41,6 @@ import {
 
 /** Key of the landscape parameters that switches a view onto the spatial index. */
 export const SPATIAL_INDEX_KEY = 'spatial_index';
-
-/** Points read for one view at most, unless the URL says otherwise. */
-export const DEFAULT_MAX_POINTS = 500_000;
 
 /** Shapes in view above which the boundaries are not read, unless the URL says otherwise. */
 export const DEFAULT_MAX_SHAPES = 50_000;
@@ -83,9 +79,8 @@ const pick = (wanted, names, preferred) => {
  * a spatial index.
  *
  * @param {object} rootMeta - the root zarr.json, with consolidated metadata
- * @param {object} [options] - from the URL fragment: points, shapes, image, max_points,
- *   max_shapes, cut ('p', the default, or 'count'; see points_reader.js), cluster,
- *   technology
+ * @param {object} [options] - from the URL fragment: points, shapes, image, max_shapes,
+ *   cluster, technology
  */
 export const landscapeParametersFromSpatialIndex = (rootMeta, options = {}) => {
   const nodes = rootMeta?.consolidated_metadata?.metadata;
@@ -153,9 +148,7 @@ export const landscapeParametersFromSpatialIndex = (rootMeta, options = {}) => {
       table,
       points_elements: pointsNames,
       shapes_elements: shapesNames,
-      max_points: Number(options.max_points) || DEFAULT_MAX_POINTS,
       max_shapes: Number(options.max_shapes) || DEFAULT_MAX_SHAPES,
-      cut: options.cut === 'count' ? 'count' : 'p',
     },
   };
 };
@@ -180,9 +173,7 @@ export const initializeSpatialIndexReaders = async (
   // annotation is read: one round trip, not two. The shapes learn their id column after.
   const [found, points, shapes] = await Promise.all([
     discoverSpatialIndex(store),
-    config.points
-      ? TiledPointsReader.open(store, config.points, { cut: config.cut })
-      : null,
+    config.points ? TiledPointsReader.open(store, config.points) : null,
     config.shapes ? TiledShapesReader.open(store, config.shapes) : null,
   ]);
   const table =
@@ -196,7 +187,6 @@ export const initializeSpatialIndexReaders = async (
     points,
     shapes,
     instanceKey,
-    maxPoints: config.max_points ?? DEFAULT_MAX_POINTS,
     maxShapes: config.max_shapes ?? DEFAULT_MAX_SHAPES,
     pointsDisplay: points
       ? elementToSystem(points.attrs, COORDINATE_SYSTEM)
@@ -209,14 +199,6 @@ export const initializeSpatialIndexReaders = async (
   };
 
   if (points) {
-    // The forceable zone of TRX (trx_handle.js) spans four times the level-0 grid, so
-    // the whole element can be shown: the budget keeps each read to max_points.
-    const gridTiles = points.index.levels[0].nTiles;
-    const maxTiles = viz_state.max_tiles_to_view || 1;
-    viz_state.intermediate_zoom_limit = Math.max(
-      trx_force_tile_factor(viz_state),
-      Math.ceil((4 * gridTiles) / maxTiles)
-    );
     viz_state.trx_position_encoding = 'separate_columns';
     viz_state.trx_position_columns = ['x', 'y'];
     viz_state.trx_feature_column = points.featureColumn;
@@ -303,7 +285,9 @@ export const grabSpatialIndexTranscripts = async (tiles_in_view, viz_state) => {
   };
   if (!box) return empty();
 
-  const result = await state.points.query(box, { maxPoints: state.maxPoints });
+  // Every point in view: TRX loads only where DegaFiles would load every transcript (in
+  // close-up, or within intermediate_zoom_limit when clicked), so no budget samples them.
+  const result = await state.points.query(box, { maxPoints: Infinity });
 
   // Coarse bands are stored in tiles larger than the view; keep only the points inside
   // it, as RFC 3's reading pseudo-code does.

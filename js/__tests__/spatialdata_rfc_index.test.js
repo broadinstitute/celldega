@@ -252,6 +252,14 @@ describe('RFC 3 tile-major plan', () => {
     expect(plan.rows).toBe(28);
   });
 
+  it('reads every point in view without a budget, as the Landscape does', () => {
+    const plan = RFC.planTileMajorRead(twoLevels(), twoLevelOffsets(), box, {
+      maxPoints: Infinity,
+    });
+    expect(plan).toMatchObject({ level: 0, budget: 1, cuts: [], rows: 28 });
+    expect(plan.ranges).toEqual([[0, 28]]);
+  });
+
   it('reads the coarser bands whole and cuts each tile of band l', () => {
     const plan = RFC.planTileMajorRead(twoLevels(), twoLevelOffsets(), box, {
       maxPoints: 14,
@@ -415,7 +423,6 @@ describe('Landscape parameters from a spatial index', () => {
     [
       'splitStoreOptions',
       'landscapeParametersFromSpatialIndex',
-      'DEFAULT_MAX_POINTS',
       'DEFAULT_MAX_SHAPES',
     ]
   );
@@ -453,10 +460,10 @@ describe('Landscape parameters from a spatial index', () => {
 
   it('splits options off the store URL fragment', () => {
     expect(
-      L.splitStoreOptions('https://h/d.zarr#points=t_zarr&max_points=3')
+      L.splitStoreOptions('https://h/d.zarr#points=t_zarr&max_shapes=3')
     ).toEqual({
       url: 'https://h/d.zarr',
-      options: { points: 't_zarr', max_points: '3' },
+      options: { points: 't_zarr', max_shapes: '3' },
     });
     expect(L.splitStoreOptions('https://h/d.zarr')).toEqual({
       url: 'https://h/d.zarr',
@@ -474,26 +481,18 @@ describe('Landscape parameters from a spatial index', () => {
       table: 'table',
       points_elements: ['transcripts'],
       shapes_elements: ['cell_boundaries'],
-      max_points: L.DEFAULT_MAX_POINTS,
       max_shapes: L.DEFAULT_MAX_SHAPES,
-      cut: 'p',
     });
     expect(params.spatialdata.image_element).toBe('morphology');
     expect(params.spatialdata.transform_element).toBe('shapes/cell_boundaries');
   });
 
-  it('takes limits and the cut from the options, and refuses unknown elements', () => {
+  it('takes the shapes limit from the options, and refuses unknown elements', () => {
     const params = L.landscapeParametersFromSpatialIndex(root(), {
-      max_points: '1000',
       max_shapes: '10',
-      cut: 'count',
       cluster: 'leiden',
     });
-    expect(params.spatial_index).toMatchObject({
-      max_points: 1000,
-      max_shapes: 10,
-      cut: 'count',
-    });
+    expect(params.spatial_index).toMatchObject({ max_shapes: 10 });
     expect(params.spatialdata.cluster_column).toBe('leiden');
     expect(() =>
       L.landscapeParametersFromSpatialIndex(root(), { points: 'missing' })

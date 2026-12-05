@@ -7,7 +7,19 @@ export const set_dimensions = async (
   base_url,
   image_name_for_dim
 ) => {
-  // Always try to get dimensions from .dzi file first
+  // Images read natively from a SpatialData store: their size comes from the OME-Zarr
+  // (initializeSpatialDataNative), and there is no .dzi to ask for.
+  const stored = viz_state.img?.landscape_parameters?.image_dimensions;
+  if (viz_state.spatialdata?.images && stored?.width && stored?.height) {
+    viz_state.dimensions = {
+      width: stored.width,
+      height: stored.height,
+      tileSize: stored.tile_size || 512,
+    };
+    return;
+  }
+
+  // Otherwise try to get dimensions from .dzi file first
   // We keep .dzi files even in row groups mode since they're tiny and useful
   try {
     viz_state.dimensions = await get_image_dimensions(

@@ -365,6 +365,52 @@ For constructor arguments and methods, see the
 web pages without Python, see the
 [JavaScript API](../../javascript/api.md#visualizations-without-python-landscape-clustergram-and-link_models).
 
+## Experimental SpatialData input
+
+`base_url` can also point to a SpatialData Zarr store whose transcripts and cell boundaries
+carry a spatial index, as drafted in SpatialData
+[RFC 3 (tiled points)](https://spatialdata-spec.scverse.org/rfcs/0003-tiled-points.html) and
+[RFC 4 (tiled shapes)](https://spatialdata-spec.scverse.org/rfcs/0004-tiled-shapes.html).
+Celldega needs nothing else written for it: it derives the Landscape parameters from the
+store's consolidated metadata, when the store has no `landscape_parameters.json`. Support
+follows draft 0.1 of the two RFCs and will change with them.
+
+- **Transcripts (RFC 3)**: as with DegaFiles, transcripts load close up, and at
+  intermediate zoom when you click TRX. Every point in view loads, never a sample from a
+  coarser level. Celldega finds the points in view from the tile offsets, and reads both
+  the Parquet and the Zarr formats of RFC 3.
+- **Cell boundaries (RFC 4)**: the shapes of the tiles whose bounds meet the view are read
+  from the element's GeoArrow Parquet file. Above `max_shapes` shapes in view (50,000 by
+  default), boundaries are left out and cells are drawn as points. The table that
+  annotates the shapes, named by the index, provides the cell IDs, clusters and
+  expression.
+- **Images, table and expression** are read from the same store. Images are read chunk by
+  chunk, so chunk them small, for example 512 x 512 pixels per channel inside Zarr v3
+  shards that keep the files few: a close-up fetches 4096 x 4096 chunks whole, about 20 MB
+  each. Store per-gene `mean`, `std`, `max` and `non_zero` columns in `var`; without them
+  Celldega computes the gene list from the whole of `X`. A CSC copy in `layers["X_csc"]`
+  makes one gene a single read.
+
+Options go in the URL fragment of the store:
+
+```python
+dega.viz.Landscape(
+    base_url="https://host/kidney_rfc.zarr#cluster=azimuth_coarse"
+)
+```
+
+| Option       | Meaning                                                                           |
+| ------------ | --------------------------------------------------------------------------------- |
+| `points`     | points element to show (default `transcripts`, else the first with an index)      |
+| `shapes`     | shapes element to show (default `cell_boundaries`, else the first with an index)  |
+| `image`      | image element (default: the first)                                                |
+| `cluster`    | `obs` column to color cells by, with `uns["<column>_colors"]` when present        |
+| `max_shapes` | shapes in view above which boundaries are left out                                |
+
+The store must be served with HTTP byte-range requests and consolidated Zarr metadata.
+Stores from the first proof of concept, with a `spatial_tiling` manifest in the root
+`zarr.json`, are still read.
+
 ## Source code
 
 - [Python Landscape widget](https://github.com/broadinstitute/celldega/blob/main/src/celldega/viz/widget.py):

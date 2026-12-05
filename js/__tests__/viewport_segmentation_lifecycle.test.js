@@ -25,6 +25,14 @@ const trxSource = fs
   .readFileSync(path.join(__dirname, '../ui/trx_handle.js'), 'utf8')
   .replace(/^export const /gm, 'const ');
 
+// The real coordinate visitor, so the viewport bars walk transcripts exactly as
+// they do in the bundle.
+const { forEachTrxCoordinate } = new Function(
+  `${fs
+    .readFileSync(path.join(__dirname, '../utils/compact_data.js'), 'utf8')
+    .replace(/^export const /gm, 'const ')}\nreturn { forEachTrxCoordinate };`
+)();
+
 describe.each([false, true])('viewport ordering (forced: %s)', (forced) => {
   let calc_viewport;
   let updatePaths;
@@ -55,6 +63,7 @@ describe.each([false, true])('viewport ordering (forced: %s)', (forced) => {
       'areBarDataEqual',
       'createEmptyCellCompact',
       'createEmptyTrxCompact',
+      'forEachTrxCoordinate',
       'makeVisibleTileKey',
       'visibleTiles',
       'update_path_layer_data',
@@ -67,6 +76,7 @@ describe.each([false, true])('viewport ordering (forced: %s)', (forced) => {
       (a, b) => JSON.stringify(a) === JSON.stringify(b),
       () => ({ categoryIds: [] }),
       () => ({ geneIds: [] }),
+      forEachTrxCoordinate,
       (tiles) => tiles.map(({ tileX }) => tileX).join(','),
       (minX) => [{ tileX: Math.round((minX + 5) / 100), tileY: 0 }],
       updatePaths,

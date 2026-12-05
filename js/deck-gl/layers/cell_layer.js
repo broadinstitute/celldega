@@ -772,7 +772,8 @@ const ini_neighborhood_cloud_inert_cell_layer = async (base_url, viz_state) => {
     viz_state.genes,
     base_url,
     viz_state.seg.version,
-    viz_state.aws
+    viz_state.aws,
+    viz_state.spatialdata?.adapter ?? null
   );
 
   // Slice *centroids* cluster tightly near the tissue's middle (they're each
@@ -909,6 +910,10 @@ export const ini_cell_layer = async (base_url, viz_state) => {
   }
 
   const source = viz_state.single_cell_source;
+  // Reading natively from a SpatialData store: names come from obs, centroids from
+  // obsm["spatial"] mapped into display pixels. The table is shaped like
+  // cell_metadata.parquet, so the accessors below are untouched.
+  const spatialdata = viz_state.spatialdata?.adapter ?? null;
   if (source) {
     // AnnData Zarr keeps the obs IDs for selections/links. CellCloud's typed
     // xyz buffer comes directly from obsm; Chromium uses placeholder x/y.
@@ -928,9 +933,11 @@ export const ini_cell_layer = async (base_url, viz_state) => {
     apply_gene_colors(viz_state.genes, source.gene_names, source.gene_colors);
   } else {
     const identity_path =
-      pointCloud && viz_state.img.landscape_parameters.cell_ids;
+      !spatialdata && pointCloud && viz_state.img.landscape_parameters.cell_ids;
     const [cell_arrow_table, identity_table] = await Promise.all([
-      get_arrow_table(cell_url, options.fetch, viz_state.aws),
+      spatialdata
+        ? spatialdata.cellMetadataTable()
+        : get_arrow_table(cell_url, options.fetch, viz_state.aws),
       identity_path
         ? get_arrow_table(
             `${base_url}/${identity_path}`,
@@ -958,7 +965,8 @@ export const ini_cell_layer = async (base_url, viz_state) => {
       viz_state.genes,
       base_url,
       viz_state.seg.version,
-      viz_state.aws
+      viz_state.aws,
+      spatialdata
     );
   }
 
@@ -997,11 +1005,9 @@ export const ini_cell_layer = async (base_url, viz_state) => {
   } else {
     viz_state.cats.meta_cell_id_set = null;
     const cluster_url = `${base_url}/cell_clusters${viz_state.seg.version && viz_state.seg.version !== 'default' ? `_${viz_state.seg.version}` : ''}/cluster.parquet`;
-    const cluster_arrow_table = await get_arrow_table(
-      cluster_url,
-      options.fetch,
-      viz_state.aws
-    );
+    const cluster_arrow_table = spatialdata
+      ? await spatialdata.clusterTable()
+      : await get_arrow_table(cluster_url, options.fetch, viz_state.aws);
     set_cell_cats(viz_state.cats, cluster_arrow_table, 'cluster');
   }
 

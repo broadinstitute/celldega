@@ -8,6 +8,7 @@
 
 import * as arrow from 'apache-arrow';
 
+import { normalizeBaseUrl } from './normalize_base_url';
 import { getPq } from './pqInitializer';
 import { ParquetReaderLifecycle } from './reader_lifecycle';
 
@@ -22,6 +23,9 @@ export class CBGRowGroupReader extends ParquetReaderLifecycle {
    */
   constructor(baseUrl, cbgConfig) {
     super();
+    // Tolerate a trailing slash: it would otherwise create an empty path segment that
+    // absorbs one ".." from a relative directory, silently mis-resolving store paths.
+    baseUrl = normalizeBaseUrl(baseUrl);
     this.baseUrl = baseUrl;
     this.initialized = false;
     this.useStreaming = true;

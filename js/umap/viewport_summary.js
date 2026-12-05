@@ -104,8 +104,11 @@ const signature_loader = (viz_state) => {
   }
   const url = model?.get?.('gene_signature_url');
   if (url) return { required: true, load: () => gene_signatures_source(url) };
+  // A SpatialData store's clusters come from its table, which df_sig.parquet does not
+  // describe (and the store has none).
   const own_clusters =
     viz_state.img?.landscape_parameters?.technology !== 'Chromium' &&
+    !viz_state.spatialdata?.options?.native?.has?.('metadata') &&
     !model?.get?.('zarr_url') &&
     !model?.get?.('meta_cell_parquet')?.byteLength;
   if (!own_clusters || !viz_state.global_base_url) return null;

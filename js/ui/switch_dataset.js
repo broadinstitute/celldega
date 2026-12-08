@@ -1,5 +1,6 @@
 import { ini_background_layer } from '../deck-gl/layers/background_layer';
 import {
+  get_meta_cell_attrs,
   refresh_cell_layer_data,
   set_point_cloud_cell_position_buffers,
   set_point_cloud_umap_positions_from_names,
@@ -55,6 +56,27 @@ import {
   save_image_slider_values,
   set_image_layer_sliders,
 } from './sliders';
+
+/**
+ * Derive cell_cats and meta_cell_id_set for the newly loaded dataset from the
+ * AnnData metadata. Gene expression and boundary layers filter on the set, so
+ * it has to follow the dataset rather than keep the first one's cells.
+ * @param {Object} viz_state - The visualization state object
+ */
+export const set_meta_cell_cats = (viz_state) => {
+  const { cats } = viz_state;
+  const inst_index = cats.meta_cell_attr.indexOf(cats.inst_cell_attr);
+  const cell_name_prefix = viz_state.cell_name_prefix || false;
+  const meta_cell_id_set = new Set();
+  cats.cell_cats = cats.cell_names_array.map((name) => {
+    const attrs = get_meta_cell_attrs(name, cats.meta_cell, cell_name_prefix);
+    if (attrs !== undefined) {
+      meta_cell_id_set.add(String(name));
+    }
+    return attrs?.[inst_index] ?? 'N.A.';
+  });
+  cats.meta_cell_id_set = meta_cell_id_set;
+};
 
 /**
  * Save the current visualization state before switching datasets
@@ -316,14 +338,9 @@ export const switch_dataset = async (
 
     // Load cluster data
     if (viz_state.cats.has_meta_cell) {
-      const inst_index = viz_state.cats.meta_cell_attr.indexOf(
-        viz_state.cats.inst_cell_attr
-      );
-      viz_state.cats.cell_cats = viz_state.cats.cell_names_array.map((name) => {
-        const attrs = viz_state.cats.meta_cell[name];
-        return attrs?.[inst_index] ?? 'N.A.';
-      });
+      set_meta_cell_cats(viz_state);
     } else {
+      viz_state.cats.meta_cell_id_set = null;
       const cluster_arrow_table = await get_arrow_table(
         `${new_base_url}/cell_clusters${viz_state.seg.version && viz_state.seg.version !== 'default' ? `_${viz_state.seg.version}` : ''}/cluster.parquet`,
         options.fetch,

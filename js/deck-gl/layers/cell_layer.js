@@ -102,7 +102,7 @@ const assert_binary_attribute_lengths = (label, data) => {
  * @param {boolean} cell_name_prefix - Whether cell_name_prefix mode is enabled
  * @returns {any[]|undefined} - Meta cell attributes or undefined if not found
  */
-const get_meta_cell_attrs = (name, meta_cell, cell_name_prefix) => {
+export const get_meta_cell_attrs = (name, meta_cell, cell_name_prefix) => {
   // First try direct lookup
   if (meta_cell[name] !== undefined) {
     return meta_cell[name];

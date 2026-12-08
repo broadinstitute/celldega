@@ -5142,6 +5142,8 @@ class Clerk(CelldegaWidget):
                 holding ``conversations/conversation.json``, reads it online.
                 To also pin its views on the Landscape, use :meth:`open_case`.
 
+        The saved context, model and effort apply where this Clerk has none of its own.
+
         Returns:
             dict: What was saved: ``title``, ``saved``, ``celldega``, ``context_info``
             and ``sources`` (the data the original widgets showed).
@@ -5213,6 +5215,11 @@ class Clerk(CelldegaWidget):
             self.cluster_names = list(saved["cluster_names"])
         if saved.get("cluster_labels") and not self.cluster_labels:
             self.cluster_labels = dict(saved["cluster_labels"])
+        # The model and effort it was asked with, for the next question (unless this
+        # Clerk was given its own).
+        for key in ("model", "effort"):
+            if saved.get(key) and not getattr(self, key):
+                setattr(self, key, str(saved[key]))
         self._last_enrichment = None
         self.error = ""
         messages = [dict(m) for m in saved["messages"] if isinstance(m, dict)]

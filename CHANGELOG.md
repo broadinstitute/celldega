@@ -65,6 +65,9 @@ All notable changes to Celldega are documented here. This project follows
   the query it opened with, so a narrow Yearbook (e.g. one sharing a stack with a
   Landscape) keeps them in view; its gene search scrolls instead.
 
+- **A reopened Clerk conversation continues with its model and effort** (unless
+  the Clerk was given its own), as it does with its context.
+
 - **Clerk's links open a saved view in a resized widget** (e.g. a narrower
   Landscape or shorter Clustergram since the case was saved), showing the same
   place, as its links in saved notebooks and web pages already did.
@@ -86,6 +89,12 @@ All notable changes to Celldega are documented here. This project follows
   widget; editable checkouts keep using their local build.
 
 ### Fixed
+
+- **Saved views of a Clustergram's other matrices open again:** its matrices share
+  the selected rows and columns, so a view of one (e.g. neighborhood enrichment)
+  could record genes selected on another and then fail with "unknown rows names".
+  Views now record only their own matrix's names, and ones saved before open
+  without the others'.
 
 - **`Matrix.write_zarr`** no longer fails when an axis's index is named like one
   of its attribute columns (as a SetCollection's sets are).

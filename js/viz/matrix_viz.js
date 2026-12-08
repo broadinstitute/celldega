@@ -121,7 +121,10 @@ import {
   set_rank_view_state,
   sync_rank_view_model,
 } from '../matrix/rank_views';
-import { annotations_to_restore } from '../matrix/replay_controls';
+import {
+  annotations_to_restore,
+  selection_on_axes,
+} from '../matrix/replay_controls';
 import { set_mat_constants } from '../matrix/set_constants';
 import {
   allocate_color,
@@ -1056,6 +1059,10 @@ export const matrix_viz = async (
         const changes = { ...state };
         delete changes.annotations;
         if (Object.keys(annotations).length) changes.annotations = annotations;
+        // Views saved before captures kept to the matrix's own names (see
+        // selection_on_axes) still open.
+        if (changes.selection)
+          changes.selection = selection_on_axes(viz_state, changes.selection);
         return [
           ...matrix.apply_state(changes),
           ...kept.map((axis) => `kept the current ${axis} annotations`),

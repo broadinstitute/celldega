@@ -12,6 +12,7 @@ from celldega.set import (
     calc_population,
     calc_signature,
     concat_sets,
+    match_colors,
 )
 
 
@@ -215,11 +216,134 @@ def test_concat_sets_rejects_repeated_names():
     assert {idx.split("::")[0] for idx in combined.obs.index} == {"one", "two"}
 
 
+def _bands(n=300, seed=0):
+    """Cells along x in three bands, labeled differently by three 'methods'.
+
+    ``a`` and ``b`` find the bands under unrelated ids, ``c`` splits the middle
+    band in two, and ``neighborhood`` is the bands with the cells of the last
+    one called ``mixed`` (where methods disagree).
+    """
+    rng = np.random.default_rng(seed)
+    x = np.sort(rng.uniform(0, 3, n))
+    band = np.floor(x).astype(int)
+    obs = pd.DataFrame(
+        {
+            "a": band.astype(str),
+            "b": np.array(["9", "8", "7"])[band],
+            "c": np.where(band == 1, np.where(x < 1.5, "m1", "m2"), np.where(band == 0, "l", "r")),
+            "neighborhood": np.array(["nbhd_1", "nbhd_2", "mixed"])[band],
+        },
+        index=[f"cell{i}" for i in range(n)],
+    ).astype("category")
+    return AnnData(obs=obs)
+
+
+def _neighborhoods(adata):
+    """The neighborhoods as sets, leaving the mixed cells out."""
+    return SetCollection(adata[adata.obs["neighborhood"] != "mixed"], set_col="neighborhood")
+
+
+def test_match_colors_pairs_sets_across_sources_by_overlap():
+    adata = _bands()
+    adata.uns["neighborhood_colors"] = ["#000001", "#000002", "#000003"]  # mixed, nbhd_1, nbhd_2
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+
+    colors = match_colors(domains, _neighborhoods(adata), adata=adata, key_added="neighborhood")
+
+    assert colors == {"nbhd_1": "#000002", "nbhd_2": "#000003"}
+    matched = domains.obs["neighborhood"]
+    assert matched["a::0"] == matched["b::9"] == "nbhd_1"
+    assert matched["a::1"] == matched["b::8"] == "nbhd_2"
+    assert domains.obs.loc["a::0", "color"] == domains.obs.loc["b::9", "color"] == "#000002"
+    # The band no neighborhood covers: unpaired in both, so one color it shares.
+    assert pd.isna(matched["a::2"]) and pd.isna(matched["b::7"])
+    spare = domains.obs.loc["a::2", "color"]
+    assert spare == domains.obs.loc["b::7", "color"]
+    assert spare not in colors.values()
+
+    # Written where the Landscape and Scanpy read them, in category order.
+    by_category = {
+        col: dict(zip(adata.obs[col].cat.categories, adata.uns[f"{col}_colors"], strict=True))
+        for col in ("a", "b", "neighborhood")
+    }
+    assert by_category["a"] == {"0": "#000002", "1": "#000003", "2": spare}
+    assert by_category["b"] == {"9": "#000002", "8": "#000003", "7": spare}
+    # mixed is in no set: it keeps its color.
+    assert by_category["neighborhood"] == {
+        "mixed": "#000001",
+        "nbhd_1": "#000002",
+        "nbhd_2": "#000003",
+    }
+    assert domains.uns["match_colors"]["reference"] == "neighborhood"
+
+
+def test_match_colors_keeps_a_sources_own_sets_apart():
+    """One reference color per source: a split's second half gets its own."""
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col="c")])
+
+    match_colors(domains, _neighborhoods(adata), adata=adata)
+
+    color = domains.obs["color"]
+    assert color.nunique() == len(color)
+    middle = domains.obs.loc[["c::m1", "c::m2"], "match"]
+    assert middle.notna().sum() == 1
+    assert domains.obs.loc["c::l", "match"] == "nbhd_1"
+    assert {"#d3d3d3"} & set(adata.uns["c_colors"]) == set()
+
+
+def test_match_colors_reference_by_source_name():
+    adata = _bands()
+    adata.uns["b_colors"] = ["#00000a", "#00000b", "#00000c"]  # 7, 8, 9
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+
+    colors = match_colors(domains, "b", adata=adata)
+
+    assert colors == {"7": "#00000a", "8": "#00000b", "9": "#00000c"}
+    assert domains.obs.loc["a::0", "color"] == "#00000c"  # band 0 is b's 9
+    assert domains.obs.loc["a::0", "match"] == "9"
+    assert domains.obs.loc["b::9", "match"] == "9"
+    assert list(adata.uns["a_colors"]) == ["#00000c", "#00000b", "#00000a"]
+
+
+def test_match_colors_defaults_to_the_first_source_and_the_palette():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+
+    colors = match_colors(domains)
+
+    # No stored colors: the palette's, in the order of the reference's ids.
+    assert list(colors) == ["0", "1", "2"]
+    assert len(set(colors.values())) == 3
+    assert domains.obs.loc["b::7", "color"] == colors["2"]
+
+
+def test_match_colors_rejects_an_unknown_reference():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+    with pytest.raises(ValueError, match="no source"):
+        match_colors(domains, "spagcn")
+
+
+def test_concat_sets_and_match_colors_metadata_round_trips(tmp_path):
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+    match_colors(domains)
+
+    path = tmp_path / "domains.h5mu"
+    domains.write(path)
+    loaded = SetCollection.read(path)
+
+    assert dict(loaded.uns["set_cols"]) == {"a": "a", "b": "b"}
+    assert loaded.uns["match_colors"]["reference"] == "a"
+    assert list(loaded.obs["color"]) == list(domains.obs["color"])
+
+
 def test_set_collection_holds_data_and_the_module_computes():
     """Like AnnData and Scanpy: the collection stores, celldega.set functions compute."""
     import celldega as dega
 
-    for name in ("calc_signature", "calc_population", "calc_overlap"):
+    for name in ("calc_signature", "calc_population", "calc_overlap", "match_colors"):
         assert not hasattr(SetCollection, name)
         assert callable(getattr(dega.set, name))
     assert dega.concat_sets is dega.set.concat_sets

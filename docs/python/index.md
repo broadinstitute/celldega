@@ -167,10 +167,11 @@ relationship in a `NeighborhoodCollection`.
 ## dataset: summarize samples and cohorts
 
 `DatasetCollection` makes samples or datasets the observations. Build it from
-cell-level metadata, retain sample annotations such as patient and condition,
-and calculate population composition or expression signatures for comparison
-across samples. Store the feature spaces as modalities and persist the collection
-as MuData.
+cell-level metadata and retain sample annotations such as patient and condition.
+As with `SetCollection`, the collection holds the data and the module's
+functions compute on it: `calc_population` and `calc_signature` add population
+composition and expression signatures, as modalities, for comparison across
+samples. Persist the collection as MuData.
 
 **Examples and reference:** [DatasetCollection construction, population summaries,
 signatures, and persistence](dataset/api.md). For interactive comparisons of

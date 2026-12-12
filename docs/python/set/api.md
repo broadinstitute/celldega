@@ -27,6 +27,7 @@ an AnnData:
 | `calc_population(sets, adata, category=...)` | a sets × populations composition modality |
 | `calc_overlap(sets)` / `calc_overlap(sets, other)` | set-to-set overlap: a relation, or a sets × other sets modality |
 | `concat_sets([sets_a, sets_b, ...])` | returns one collection with every set, named `<source>::<set>` |
+| `match_colors(sets, reference, adata=adata)` | a color for each set, the same for sets that match, also written to `adata.uns` for the Landscape |
 
 ## Demo notebooks
 
@@ -134,6 +135,42 @@ cgm = dega.viz.Clustergram(matrix=mat)
 landscape = dega.viz.Landscape(base_url=degafiles_url, adata=adata, cell_attr=columns, grid=True)
 dega.viz.spatial_clustergram(landscape, cgm)
 ```
+
+### Matching colors
+
+Each algorithm numbers its sets in its own way, so their default colors don't
+correspond: SpaGCN's `3` and GraphST's `3` are unrelated. `match_colors` colors
+the sets so that sets that match look alike in every panel and in the
+Clustergram. It pairs each source's sets one to one with the sets of a
+reference, such as consensus sets, by the intersection over union (IoU) of
+their cells, and each set takes the color of its partner. A set with no
+partner gets a color of its own, shared with the sets of other sources that
+match it. With `adata`, the colors are written to `adata.uns[f"{column}_colors"]`,
+where the Landscape and Scanpy read them, so build the Landscape after:
+
+```python
+consensus = dega.SetCollection(adata, set_col="consensus")
+colors = dega.set.match_colors(domains, consensus, adata=adata, key_added="consensus")
+
+# domains.obs["consensus"]: the consensus set each set is paired with, as a
+# category bar in the colors of the consensus sets.
+meta = domains.obs[["set_source", "consensus"]]
+mat = dega.clust.Matrix(
+    domains.add_relation_modality("overlap").to_df(),
+    meta_row=meta,
+    meta_col=meta,
+    row_attr=["set_source", "consensus"],
+    col_attr=["set_source", "consensus"],
+    row_entity="cell_cluster",
+    col_entity="cell_cluster",
+    global_colors=colors,
+)
+```
+
+Without a reference, the first source is the reference; a source's name, such
+as `reference="leiden"`, picks another. Leave the consensus sets out of
+`concat_sets` when they are made from the other sets, so the overlap's
+dendrogram shows how the algorithms agree on their own.
 
 ## Signature expression sources and persistence
 

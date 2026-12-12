@@ -216,6 +216,22 @@ describe('pin tooltips', () => {
       '<img'
     );
   });
+
+  it('draws above the grid panels and the scale bar', () => {
+    // deck.gl's widget containers: view > placement (z-index 2) > tooltip.
+    const root = document.createElement('div');
+    const view = root.appendChild(document.createElement('div'));
+    const fill = view.appendChild(document.createElement('div'));
+    fill.className = 'fill';
+    fill.style.zIndex = '2';
+    fill.appendChild(document.createElement('div')).className = 'deck-tooltip';
+    make_tooltip(
+      { root },
+      { index: 0, layer: { id: 'pin-layer' }, object: { name: 'A' } }
+    );
+    // landscape_panels.js frames: 5, scale_bar.js: 10.
+    expect(Number(fill.style.zIndex)).toBeGreaterThan(10);
+  });
 });
 
 describe('fit_tooltip_in_bounds', () => {

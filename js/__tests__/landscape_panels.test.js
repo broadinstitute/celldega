@@ -584,6 +584,7 @@ describe('sets from several sources (celldega.set.concat_sets)', () => {
 
   it("shows one source's set in its panel only", () => {
     const viz_state = make_reused_ids_state();
+    viz_state.cats.inst_cell_attr = 'L0'; // neither panel shows the clusters
     viz_state.cats.selected_cats = ['L2::1'];
     expect(panel_selections(viz_state)).toEqual([new Set(), new Set(['1'])]);
     const [l1, l2] = panel_cell_layers(make_cell_layer(), viz_state);
@@ -597,6 +598,30 @@ describe('sets from several sources (celldega.set.concat_sets)', () => {
     // The panel of a single source's sets is the one a click shows.
     expect(panel_of_categories(viz_state, ['L2::1'])).toBe(1);
     expect(panel_of_categories(viz_state, ['L1::0', 'L2::2'])).toBe(0);
+  });
+
+  it("keeps the clusters' panel whole when the sets are all elsewhere", () => {
+    // The clusters (L1), e.g. consensus sets made from L2's and left out of
+    // the Clustergram, stay the reference while L2's sets are selected.
+    const viz_state = make_reused_ids_state();
+    viz_state.cats.selected_cats = ['L2::1'];
+    expect(panel_selections(viz_state)).toEqual([
+      new Set(['0', '1']),
+      new Set(['1']),
+    ]);
+    const [l1] = panel_cell_layers(make_cell_layer(), viz_state);
+    expect(fill_colors(l1)).toEqual([
+      [...RED, 255],
+      [...RED, 255],
+      [...GREEN, 255],
+      [...GREEN, 255],
+    ]);
+    // A set of its own selects in it as in any panel.
+    viz_state.cats.selected_cats = ['L1::1', 'L2::1'];
+    expect(panel_selections(viz_state)).toEqual([
+      new Set(['1']),
+      new Set(['1']),
+    ]);
   });
 
   it('matches sources to columns by name, case or `_<source>` ending', () => {

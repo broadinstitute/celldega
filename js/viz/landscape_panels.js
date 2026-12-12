@@ -155,6 +155,11 @@ const panel_categories = (infos, names) => {
  * '0', '1', ...): every panel then shows the selected cells. Null too with
  * genes selected or cells highlighted by name.
  *
+ * The clusters' panel, when a selection of sets has none of its categories,
+ * keeps all its cells: it is the reference the other panels are compared with,
+ * such as consensus sets left out of the Clustergram because they are made from
+ * the sets in it.
+ *
  * @returns {Array<Set<string>>|null} A set per panel, or null.
  */
 export const panel_selections = (viz_state, infos = panel_info(viz_state)) => {
@@ -168,7 +173,13 @@ export const panel_selections = (viz_state, infos = panel_info(viz_state)) => {
     return null;
   }
   const { sets, sourced } = panel_categories(infos, wanted);
-  if (sourced) return sets;
+  if (sourced) {
+    return sets.map((set, index) =>
+      set.size === 0 && !normalize_cell_attribute(viz_state, infos[index].attr)
+        ? new Set(infos[index].counts.map(({ name }) => String(name)))
+        : set
+    );
+  }
   const spans =
     sets.filter((set) => set.size > 0).length > 1 &&
     !sets.some((set) => set.size === wanted.length);

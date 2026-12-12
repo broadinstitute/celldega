@@ -8,14 +8,19 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Breaking
 
-- **`celldega.set` follows AnnData and Scanpy:** a `SetCollection` only holds
-  data, and the functions of `celldega.set` compute on it and add their results
-  to it. `calc_signature(sets, adata, ...)`, `calc_population(sets, adata, ...)`
-  and `calc_overlap(sets, other=None, ...)` replace the methods of the same
-  names, with the same arguments and results: `clust.calc_signature(adata, ...)`
-  becomes `dega.set.calc_signature(clust, adata, ...)`. `concat_sets` now names a
-  collection without a `name` by its `set_col` (it was `set0`, `set1`, ...), and
-  raises an error when two collections would share a name.
+- **`celldega.set` and `celldega.dataset` follow AnnData and Scanpy:** a
+  `SetCollection` or `DatasetCollection` only holds data, and the functions of
+  its module compute on it and add their results to it.
+  `calc_signature(sets, adata, ...)`, `calc_population(sets, adata, ...)` and
+  `calc_overlap(sets, other=None, ...)` replace the methods of the same names,
+  with the same arguments and results: `clust.calc_signature(adata, ...)`
+  becomes `dega.set.calc_signature(clust, adata, ...)`, and
+  `dset.calc_population(adata, ...)` becomes
+  `dega.dataset.calc_population(dset, adata, ...)` (also `calc_signature`).
+  `NeighborhoodCollection` already worked this way, with the functions of
+  `celldega.nbhd`. `concat_sets` now names a collection without a `name` by its
+  `set_col` (it was `set0`, `set1`, ...), and raises an error when two
+  collections would share a name.
 
 ### Added
 
@@ -78,6 +83,16 @@ All notable changes to Celldega are documented here. This project follows
   that method's panel. Sets named `<source>::<set>`, as `celldega.set.concat_sets`
   names them, go to their source's panel (`graphst::3` to the panel of
   `graphst` or `domain_graphst`), so methods that reuse domain ids work too.
+  The clusters' panel keeps all its cells when the sets are all elsewhere: the
+  reference, such as consensus sets left out of the Clustergram.
+- **Matching colors:** `dega.set.match_colors(sets, reference, adata=adata)`
+  colors sets so that the sets that match across sources look alike, in every
+  panel of a Landscape grid and in a Clustergram. Each source's sets are paired
+  one to one with the reference's sets (such as consensus sets) by the
+  intersection over union of their cells and take their partner's color; sets
+  with no partner get colors of their own, shared with the matching sets of
+  other sources. The colors are written to `adata.uns[f"{column}_colors"]`, and
+  `sets.obs` records each set's color and partner.
 
 ### Changed
 
@@ -130,6 +145,8 @@ All notable changes to Celldega are documented here. This project follows
   there are several datasets. The Yearbook and CellCloud read the prefixes the
   same way.
 
+- **Tooltips above the map's overlays:** the Landscape's tooltip was drawn
+  under the scale bar, and under the titles and frames of grid panels.
 - **Clustergram rows of cell clusters show their whole names:** set names such
   as `graphst::3` (from `concat_sets`) read in full. Only rows of features hide a
   stacked matrix's `::modality` suffix (`CDH1::rna` shows as `CDH1`); before,

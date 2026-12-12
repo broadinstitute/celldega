@@ -9,15 +9,16 @@ results to it.
 - ``calc_signature`` (gene or protein signatures) and ``calc_population``
   (composition) summarize each set's cells (``celldega.set.aggregate``).
 - ``concat_sets`` stacks the collections of several clusterings or algorithms,
-  and ``calc_overlap`` measures set-to-set overlap within or between
-  collections (``celldega.set.compare``).
+  ``calc_overlap`` measures set-to-set overlap within or between collections,
+  and ``match_colors`` gives matching sets the same color, for a Landscape grid
+  and a Clustergram (``celldega.set.compare``).
 
 See ``celldega.collection`` for the shared collection model.
 """
 
 from celldega.set.aggregate import calc_population, calc_signature
 from celldega.set.collection import SetCollection
-from celldega.set.compare import calc_overlap, concat_sets
+from celldega.set.compare import calc_overlap, concat_sets, match_colors
 
 
 SetCollection.__module__ = __name__
@@ -29,4 +30,5 @@ __all__ = [
     "calc_population",
     "calc_signature",
     "concat_sets",
+    "match_colors",
 ]

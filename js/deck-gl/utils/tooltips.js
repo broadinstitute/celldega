@@ -38,6 +38,12 @@ export const cell_expression_html = (cats, cellIndex) => {
 
 /** Same cap as the Enrich/bar-plot gene tooltips, so descriptions wrap. */
 const TOOLTIP_MAX_WIDTH = '260px';
+/**
+ * Above what is drawn over the map: the grid panels' frames and titles (5) and
+ * the scale bar (10). deck.gl draws its tooltip in a widget container of
+ * z-index 2, so they covered it.
+ */
+const TOOLTIP_Z_INDEX = '100';
 const TOOLTIP_EDGE_PAD_PX = 4;
 const TOOLTIP_CURSOR_GAP_PX = 12;
 
@@ -237,6 +243,11 @@ export const make_tooltip = (viz_state, info) => {
   const tooltipContainer = viz_state.root.querySelector('.deck-tooltip');
   if (tooltipContainer) {
     tooltipContainer.style.marginTop = '50px';
+    // deck.gl's widget container: its z-index, not the tooltip's, places the
+    // tooltip among the map's overlays (it takes no pointer events).
+    if (tooltipContainer.parentElement) {
+      tooltipContainer.parentElement.style.zIndex = TOOLTIP_Z_INDEX;
+    }
     const tooltipParent = tooltipContainer.parentElement?.parentElement;
     if (tooltipParent) {
       tooltipParent.style.position = 'unset';

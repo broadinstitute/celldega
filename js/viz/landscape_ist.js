@@ -143,12 +143,6 @@ import {
   refocus_dataset_grid,
 } from './landscape_datasets';
 import {
-  ini_panels,
-  is_panel_attribute,
-  make_panel_frames,
-  panel_layer_filter,
-} from './landscape_panels';
-import {
   apply_landscape_state,
   get_landscape_state,
   get_landscape_replay_state,
@@ -163,6 +157,13 @@ import {
   landscape_source,
 } from './snapshot';
 import { announce_view, listen_for_view_requests } from './view_requests';
+import {
+  ini_panels,
+  is_panel_attribute,
+  make_panel_frames,
+  make_panel_layer_filter,
+  update_panel_titles,
+} from './yearbook_panels';
 
 // Row group reading support
 
@@ -776,18 +777,32 @@ export const landscape_ist = async (
       await fetch_available_gene_scatter(base_url, viz_state.aws);
   }
 
-  // grid with one dataset: a tile (panel) per cell_attr column in a grid of
-  // grid_shape, sharing one camera (viz/landscape_panels.js). Null otherwise.
+  // A Yearbook of datasets (entity 'dataset'): a portrait (panel) per color of
+  // one dataset, or per dataset, in a grid of [num_rows, num_cols], sharing one
+  // camera (viz/yearbook_panels.js). Null otherwise.
   viz_state.panels = ini_panels(
-    model_option('grid_cell_attr'),
-    model_option('grid_shape'),
+    {
+      entity: model_option('entity'),
+      color: model_option('color'),
+      base_urls,
+      shape: [model_option('num_rows'), model_option('num_cols')],
+    },
     tech
   );
-  // grid with several datasets: the datasets side by side, a small gap apart,
-  // under one camera (viz/landscape_datasets.js). Null otherwise.
-  viz_state.dataset_grid = viz_state.panels
-    ? null
-    : await ini_dataset_grid(viz_state, model_option('grid_shape'));
+  // Several datasets under one camera (viz/landscape_datasets.js): side by
+  // side, a small gap apart, for a Landscape's grid (grid_shape); stacked, a
+  // panel each, for a Yearbook's portraits of datasets. Null otherwise.
+  viz_state.dataset_grid = null;
+  if (viz_state.panels?.kind === 'datasets') {
+    viz_state.dataset_grid = await ini_dataset_grid(viz_state, null, {
+      stacked: true,
+    });
+  } else if (!viz_state.panels) {
+    viz_state.dataset_grid = await ini_dataset_grid(
+      viz_state,
+      model_option('grid_shape')
+    );
+  }
   viz_state.views = set_views(tech, null, viz_state.panels);
 
   const deck_ist = await ini_deck(root, width, height, tech, {
@@ -796,7 +811,7 @@ export const landscape_ist = async (
   // set_initial_view_state(deck_ist, ini_x, ini_y, ini_z, ini_zoom)
   set_views_prop(deck_ist, viz_state.views);
   if (viz_state.panels) {
-    deck_ist.setProps({ layerFilter: panel_layer_filter });
+    deck_ist.setProps({ layerFilter: make_panel_layer_filter(viz_state) });
     make_panel_frames(root, viz_state);
   }
 
@@ -1047,15 +1062,26 @@ export const landscape_ist = async (
       await switch_dataset(index, viz_state, deck_ist, layers_obj);
       viz_state.refresh_viewport?.();
     };
-    datasets.view_changed = (view_state) =>
-      on_dataset_grid_view(
+    // With portraits, the camera frames one panel, and moving it in a panel
+    // is about that panel's dataset.
+    datasets.view_changed = (view_state, view_id, interaction) => {
+      const { width: view_width, height: view_height } = view_size(
         viz_state,
-        view_state,
         deck_ist.width,
         deck_ist.height
       );
+      on_dataset_grid_view(
+        viz_state,
+        view_state,
+        view_width,
+        view_height,
+        view_id,
+        interaction
+      );
+    };
     // The focus changed (switch_dataset): the camera moves with the layout.
     viz_state.on_dataset_focus = () => {
+      update_panel_titles(viz_state);
       const [dx, dy] = refocus_dataset_grid(viz_state);
       if (!dx && !dy) return;
       const shift = (view) =>
@@ -1195,7 +1221,8 @@ export const landscape_ist = async (
     rotation_orbit,
     rotation_x
   );
-  // Datasets side by side (grid): start framing all of them.
+  // Several datasets (grid, portraits): start framing all of them, or with
+  // portraits a panel framing its dataset.
   if (
     viz_state.dataset_grid &&
     viz_state.obs_store.umap_state.get() !== true &&
@@ -1203,10 +1230,15 @@ export const landscape_ist = async (
     !ini_y &&
     !ini_zoom
   ) {
-    const view = dataset_grid_view(
-      viz_state.dataset_grid,
+    const { width: view_width, height: view_height } = view_size(
+      viz_state,
       deck_ist.width || root.clientWidth || width,
       deck_ist.height || height
+    );
+    const view = dataset_grid_view(
+      viz_state.dataset_grid,
+      view_width,
+      view_height
     );
     deck_ist.setProps({ initialViewState: view });
     viz_state.initial_view_state = view;

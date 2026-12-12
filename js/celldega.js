@@ -22,7 +22,10 @@ import { create_from_png } from './viz/from_png';
 import { landmark } from './viz/landmark';
 import { landscape_h_e } from './viz/landscape_h_e';
 import { landscape_ist } from './viz/landscape_ist';
-import { landscape_model_values } from './viz/landscape_options';
+import {
+  landscape_model_values,
+  yearbook_landscape_model,
+} from './viz/landscape_options';
 import { matrix_viz } from './viz/matrix_viz';
 import { multi_matrix_viz } from './viz/multi_matrix_viz';
 import { read_png, screenshot_png } from './viz/png';
@@ -319,7 +322,22 @@ const render_landscape = async ({ model, el }) => {
   return landscape;
 };
 
+// A Yearbook of datasets (entity 'dataset') is drawn as a Landscape is, its
+// portraits the panels of viz/yearbook_panels.js, and answers the same viz API
+// (screenshots, state snapshots).
+const render_yearbook_datasets = async ({ model, el }) => {
+  const view = await render_landscape_ist({
+    model: yearbook_landscape_model(model),
+    el,
+  });
+  listen_for_viz_api(model, view, el);
+  return view;
+};
+
 const render_yearbook = async ({ model, el }) => {
+  if (model.get('entity') === 'dataset') {
+    return render_yearbook_datasets({ model, el });
+  }
   const token = model.get('token');
   const creds = model.get('creds');
   const base_url = model.get('base_url');

@@ -4,8 +4,10 @@
 algorithms into one, and ``calc_overlap`` measures how much every set shares
 with every other: together, the input to a Clustergram of consensus sets.
 ``match_colors`` colors the sets so that sets that match look alike, in a
-Landscape grid and a Clustergram. Like Scanpy's tools on an ``AnnData``, they
-compute on a :class:`~celldega.set.SetCollection` rather than living on it.
+Yearbook's portraits and a Clustergram, and ``calc_dispute`` measures how much
+the sources dispute each cell's reference set, such as a consensus
+neighborhood. Like Scanpy's tools on an ``AnnData``, they compute on a
+:class:`~celldega.set.SetCollection` rather than living on it.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from celldega.set.collection import SetCollection, _category_colors
 
 
 __all__ = [
+    "calc_dispute",
     "calc_overlap",
     "concat_sets",
     "match_colors",
@@ -75,6 +78,20 @@ _MATCH_PALETTE = (
 # Categories of a written column that no set has (e.g. the cells where methods
 # disagree): light gray, as Celldega shows cells with no category.
 _NO_SET_COLOR = "#d3d3d3"
+# Viridis at 0, 0.1, ..., 1 (matplotlib's): dispute colors, from none to the most found.
+_VIRIDIS = (
+    "#440154",
+    "#482475",
+    "#414487",
+    "#355f8d",
+    "#2a788e",
+    "#21918c",
+    "#22a884",
+    "#44bf70",
+    "#7ad151",
+    "#bddf26",
+    "#fde725",
+)
 
 
 def concat_sets(
@@ -91,10 +108,10 @@ def concat_sets(
     :meth:`~celldega.collection.CelldegaCollection.add_relation_modality` and a
     hierarchically clustered :class:`~celldega.clust.Matrix`.
 
-    A Clustergram of that overlap links to a ``Landscape`` with ``grid=True``
-    that tiles the source columns: a selected ``spagcn::3`` shows set 3 in the
-    panel of the ``spagcn`` (or ``domain_spagcn``) column, so a group of sets
-    shows each source's members in its own panel.
+    A Clustergram of that overlap links to a ``Yearbook`` with a portrait per
+    source column (``color=[...]``): a selected ``spagcn::3`` shows set 3 in
+    the portrait of the ``spagcn`` (or ``domain_spagcn``) column, so a group of
+    sets shows each source's members in its own portrait.
 
     Args:
         collections: Per-algorithm set collections sharing an element namespace.
@@ -297,6 +314,85 @@ def _spare_colors(palette: Sequence[str], used: set[str]) -> Iterator[str]:
             yield color
 
 
+def _sources(sets: SetCollection) -> tuple[list[str], np.ndarray, list[str]]:
+    """The sets' names, each set's source, and the sources in order."""
+    names = [str(name) for name in sets.obs.index]
+    sources = (
+        sets.obs["set_source"].astype(str).to_numpy()
+        if "set_source" in sets.obs
+        else np.full(len(names), _label(sets))
+    )
+    return names, sources, list(dict.fromkeys(sources))
+
+
+def _reference_sets(
+    sets: SetCollection, reference: SetCollection | str | None, weights: str, caller: str
+) -> tuple[str, AnnData, list[str], Sequence | None]:
+    """The reference's label, membership, set ids and stored colors (or None).
+
+    ``reference`` is a ``SetCollection`` apart from ``sets``, the name of one of
+    the sources of ``sets``, or None for the first source.
+    """
+    if isinstance(reference, SetCollection):
+        return (
+            _label(reference),
+            reference.mod[weights],
+            [str(name) for name in reference.obs.index],
+            reference.obs.get("color"),
+        )
+    names, sources, order = _sources(sets)
+    ref_label = order[0] if reference is None else str(reference)
+    if ref_label not in order:
+        raise ValueError(
+            f"{caller}: reference {ref_label!r} is no source of the sets; "
+            f"their sources are {order}."
+        )
+    rows = np.flatnonzero(sources == ref_label)
+    given = sets.obs["color"].iloc[rows] if "color" in sets.obs else None
+    return ref_label, sets.mod[weights][rows], [_set_id(names[row]) for row in rows], given
+
+
+def _pair(mod: AnnData, ref_mod: AnnData, min_overlap: float) -> list[tuple[int, int]]:
+    """Pairs ``(i, j)`` of set ``i`` of ``mod`` with reference set ``j``.
+
+    One to one by the IoU of their elements, pairing the most overlap overall
+    (the Hungarian algorithm), keeping the pairs with at least ``min_overlap``.
+    """
+    iou = _overlap(mod, ref_mod)
+    return [
+        (int(i), int(j))
+        for i, j in zip(*linear_sum_assignment(iou, maximize=True), strict=True)
+        if iou[i, j] >= min_overlap
+    ]
+
+
+def _set_of(mod: AnnData, elements: pd.Index) -> np.ndarray:
+    """For each element, the row (set) of ``mod`` it belongs to most; -1 for none."""
+    found = np.full(len(elements), -1)
+    columns = pd.Index(mod.var_names.astype(str)).get_indexer(elements)
+    present = np.flatnonzero(columns >= 0)
+    if mod.n_obs == 0 or len(present) == 0:
+        return found
+    matrix = mod.X if sparse.issparse(mod.X) else np.asarray(mod.X)
+    sub = sparse.csc_matrix(matrix)[:, columns[present]]
+    best = np.asarray(sub.argmax(axis=0)).ravel()
+    weight = sub.max(axis=0)
+    weight = weight.toarray().ravel() if sparse.issparse(weight) else np.asarray(weight).ravel()
+    found[present] = np.where(weight > 0, best, -1)
+    return found
+
+
+def _viridis(value: float) -> str:
+    """Viridis at ``value`` (0 to 1), interpolated between its tenths."""
+    position = min(max(float(value), 0.0), 1.0) * (len(_VIRIDIS) - 1)
+    low = int(np.floor(position))
+    high = min(low + 1, len(_VIRIDIS) - 1)
+    t = position - low
+    start = [int(_VIRIDIS[low][k : k + 2], 16) for k in (1, 3, 5)]
+    end = [int(_VIRIDIS[high][k : k + 2], 16) for k in (1, 3, 5)]
+    return "#" + "".join(f"{round(a + (b - a) * t):02x}" for a, b in zip(start, end, strict=True))
+
+
 def _write_category_colors(adata: AnnData, column: str, colors: dict[str, str]) -> None:
     """Store ``colors`` (category -> color) as ``adata.uns[f"{column}_colors"]``.
 
@@ -338,10 +434,10 @@ def match_colors(
     (from different sources, by the same IoU) share one: a group the reference
     lacks still looks alike across sources.
 
-    With ``adata``, the colors are written where the Landscape, the Clustergram
-    and Scanpy read them: ``adata.uns[f"{column}_colors"]`` for each source's
-    column (and the reference's), so a Landscape grid of the columns shows
-    matching sets alike in every panel.
+    With ``adata``, the colors are written where the Yearbook, the Landscape,
+    the Clustergram and Scanpy read them: ``adata.uns[f"{column}_colors"]`` for
+    each source's column (and the reference's), so a Yearbook with a portrait
+    per column shows matching sets alike in every portrait.
 
     Args:
         sets: Sets of one or more sources, usually from :func:`concat_sets`;
@@ -377,35 +473,13 @@ def match_colors(
         )
         consensus = dega.SetCollection(adata, set_col="consensus")
         dega.set.match_colors(domains, consensus, adata=adata, key_added="consensus")
-        dega.viz.Landscape(..., adata=adata, cell_attr=["spagcn", "graphst", "gaston"], grid=True)
+        dega.viz.Yearbook(..., adata=adata, color=["spagcn", "graphst", "gaston", "consensus"])
     """
     obs = sets.obs
     membership = sets.mod[weights]
-    names = [str(name) for name in obs.index]
-    sources = (
-        obs["set_source"].astype(str).to_numpy()
-        if "set_source" in obs
-        else np.full(len(names), _label(sets))
-    )
-    order = list(dict.fromkeys(sources))
-
+    names, sources, order = _sources(sets)
     # The reference: its sets' ids, membership and colors.
-    if isinstance(reference, SetCollection):
-        ref_label = _label(reference)
-        ref_mod = reference.mod[weights]
-        ref_ids = [str(name) for name in reference.obs.index]
-        given = reference.obs.get("color")
-    else:
-        ref_label = order[0] if reference is None else str(reference)
-        if ref_label not in order:
-            raise ValueError(
-                f"match_colors: reference {ref_label!r} is no source of the sets; "
-                f"their sources are {order}."
-            )
-        rows = np.flatnonzero(sources == ref_label)
-        ref_mod = membership[rows]
-        ref_ids = [_set_id(names[row]) for row in rows]
-        given = obs["color"].iloc[rows] if "color" in obs else None
+    ref_label, ref_mod, ref_ids, given = _reference_sets(sets, reference, weights, "match_colors")
     given = [] if given is None else [color for color in given if isinstance(color, str)]
     palette = list(palette) if palette is not None else list(_MATCH_PALETTE)
     if len(given) == len(ref_ids) and len(given) > 0:
@@ -426,13 +500,11 @@ def match_colors(
             color.iloc[rows] = [ref_colors[set_id] for set_id in ids]
             match.iloc[rows] = ids
             continue
-        iou = _overlap(membership[rows], ref_mod)
         paired = set()
-        for i, j in zip(*linear_sum_assignment(iou, maximize=True), strict=True):
-            if iou[i, j] >= min_overlap:
-                color.iloc[rows[i]] = ref_colors[ref_ids[j]]
-                match.iloc[rows[i]] = ref_ids[j]
-                paired.add(i)
+        for i, j in _pair(membership[rows], ref_mod, min_overlap):
+            color.iloc[rows[i]] = ref_colors[ref_ids[j]]
+            match.iloc[rows[i]] = ref_ids[j]
+            paired.add(i)
         unpaired.extend(int(row) for i, row in enumerate(rows) if i not in paired)
 
     # Unpaired sets that match each other share a color, at most one per source:
@@ -479,3 +551,133 @@ def match_colors(
             _write_category_colors(adata, str(reference.set_col), ref_colors)
 
     return ref_colors
+
+
+def calc_dispute(
+    sets: SetCollection,
+    reference: SetCollection | str | None = None,
+    *,
+    adata: AnnData | None = None,
+    min_overlap: float = 0.1,
+    key_added: str = "dispute",
+    weights: str = "membership",
+) -> pd.Series:
+    """How much the sources dispute each cell's set in the reference.
+
+    Each source votes, for a cell, for the reference set that it pairs the
+    cell's set with, as :func:`match_colors` pairs them (one to one, by the
+    IoU of their cells). A vote for another reference set, or for none (the
+    cell's set has no partner), disputes the cell's reference set. The dispute
+    is the share of the sources voting on a cell that dispute it: 0 where every
+    source agrees with the reference, 1 where none does. Cells outside every
+    reference set, or in no source's sets, have none (NaN).
+
+    With consensus sets as the reference, such as neighborhoods agreed from
+    several spatial-domain methods, the dispute shows where the consensus is
+    contested: borders between neighborhoods, or regions that the methods split
+    differently. The elements are usually cells; sets made from an ``AnnData``
+    with a row per hextile give each hextile's dispute.
+
+    With ``adata``, ``adata.obs[key_added]`` gets the disputing sources out of
+    the voting ones, such as ``"3/8"``, as categories in order of dispute, and
+    ``adata.uns[f"{key_added}_colors"]`` colors them from no dispute to the most
+    dispute found (viridis, dark purple to yellow; consensus sets that at least
+    half of the sources agree on are disputed by half of them at most): a
+    Yearbook portrait (``color=[..., key_added]``) or a Landscape
+    (``cell_attr``, the menu beside CELL) colors cells by it.
+
+    Args:
+        sets: Sets of the sources that vote, usually from :func:`concat_sets`.
+        reference: The sets disputed: a ``SetCollection`` (such as consensus
+            sets, apart from ``sets``), or the name of one of the sources in
+            ``sets``. Defaults to the first source. The reference's sources do
+            not vote, nor does a source stacked from the reference's own column.
+        adata: The cell-level ``AnnData`` whose ``obs`` columns the sets came
+            from, to write the dispute to.
+        min_overlap: The least IoU for a set to be paired with a reference set,
+            as in :func:`match_colors`.
+        key_added: The ``adata.obs`` column written.
+        weights: Membership modality to compare on.
+
+    Returns:
+        Each element's (cell's) dispute, from 0 to 1, indexed by its name. The
+        reference and the voting sources are stored in
+        ``sets.uns["calc_dispute"]``.
+
+    Raises:
+        ValueError: If ``reference`` names no source of ``sets``, or no source
+            is left to vote.
+
+    Example::
+
+        methods = ["spagcn", "graphst", "gaston"]
+        domains = dega.set.concat_sets([dega.SetCollection(adata, set_col=col) for col in methods])
+        neighborhoods = dega.SetCollection(adata, set_col="neighborhood")
+        dega.set.match_colors(domains, neighborhoods, adata=adata)
+        dega.set.calc_dispute(domains, neighborhoods, adata=adata)
+        dega.viz.Yearbook(..., adata=adata, color=[*methods, "neighborhood", "dispute"])
+    """
+    _, sources, order = _sources(sets)
+    ref_label, ref_mod, _, _ = _reference_sets(sets, reference, weights, "calc_dispute")
+    membership = sets.mod[weights]
+    elements = pd.Index(membership.var_names.astype(str))
+
+    # A source stacked from the reference's own column would vote for itself.
+    set_cols = dict(sets.uns.get("set_cols", {}))
+    ref_col = getattr(reference, "set_col", None)
+    voters = [
+        source
+        for source in order
+        if source != ref_label and (ref_col is None or set_cols.get(source) != str(ref_col))
+    ]
+    if not voters:
+        raise ValueError(
+            f"calc_dispute: no source but the reference {ref_label!r} to vote; "
+            "stack the other sources with concat_sets."
+        )
+
+    home = _set_of(ref_mod, elements)
+    votes = np.zeros(len(elements), dtype=int)
+    against = np.zeros(len(elements), dtype=int)
+    for source in voters:
+        rows = np.flatnonzero(sources == source)
+        mod = membership[rows]
+        partner = np.full(len(rows), -1)
+        for i, j in _pair(mod, ref_mod, min_overlap):
+            partner[i] = j
+        own = _set_of(mod, elements)
+        voting = (own >= 0) & (home >= 0)
+        vote = np.where(own >= 0, partner[np.maximum(own, 0)], -1)
+        votes += voting
+        against += voting & (vote != home)
+
+    share = np.full(len(elements), np.nan)
+    np.divide(against, votes, out=share, where=votes > 0)
+    sets.uns["calc_dispute"] = {
+        "reference": ref_label,
+        "sources": voters,
+        "min_overlap": float(min_overlap),
+        "key_added": key_added,
+    }
+
+    if adata is not None:
+        counts = sorted(
+            {(int(a), int(v)) for a, v in zip(against, votes, strict=True) if v > 0},
+            key=lambda count: (count[0] / count[1], count[1]),
+        )
+        labels = pd.Series(
+            [f"{a}/{v}" if v > 0 else None for a, v in zip(against, votes, strict=True)],
+            index=elements,
+            dtype=object,
+        )
+        adata.obs[key_added] = pd.Categorical(
+            labels.reindex(adata.obs_names.astype(str)).to_numpy(),
+            categories=[f"{a}/{v}" for a, v in counts],
+            ordered=True,
+        )
+        most = max((a / v for a, v in counts), default=0.0)
+        adata.uns[f"{key_added}_colors"] = [
+            _viridis(a / v / most if most > 0 else 0.0) for a, v in counts
+        ]
+
+    return pd.Series(share, index=elements, name=key_added)

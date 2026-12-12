@@ -6,7 +6,7 @@ import { dataset_grid_layers } from '../../viz/landscape_datasets';
 import {
   panel_cell_layers,
   panel_path_layers,
-} from '../../viz/landscape_panels';
+} from '../../viz/yearbook_panels';
 
 export const get_layers_list = (layers_obj, close_up, viz_state) => {
   // Omit the inactive source so TileLayer does not fetch its hidden tiles.
@@ -27,8 +27,8 @@ export const get_layers_list = (layers_obj, close_up, viz_state) => {
     return close_up ? layer : layer.clone({ visible: false });
   };
 
-  // Panels (grid): a copy of the cells and their boundaries per panel,
-  // colored by its attribute (viz/landscape_panels.js).
+  // Portraits by attribute (a Yearbook's panels): a copy of the cells and
+  // their boundaries per panel, colored by its attribute (viz/yearbook_panels.js).
   const panels = Boolean(viz_state?.panels);
   const path_layers = panels
     ? panel_path_layers(layers_obj.path_layer, viz_state)

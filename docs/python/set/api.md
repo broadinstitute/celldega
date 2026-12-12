@@ -27,7 +27,8 @@ an AnnData:
 | `calc_population(sets, adata, category=...)` | a sets × populations composition modality |
 | `calc_overlap(sets)` / `calc_overlap(sets, other)` | set-to-set overlap: a relation, or a sets × other sets modality |
 | `concat_sets([sets_a, sets_b, ...])` | returns one collection with every set, named `<source>::<set>` |
-| `match_colors(sets, reference, adata=adata)` | a color for each set, the same for sets that match, also written to `adata.uns` for the Landscape |
+| `match_colors(sets, reference, adata=adata)` | a color for each set, the same for sets that match, also written to `adata.uns` for the Yearbook and the Landscape |
+| `calc_dispute(sets, reference, adata=adata)` | returns each cell's dispute of its reference set, such as its consensus neighborhood, also written to `adata.obs` for the Yearbook and the Landscape |
 
 ## Demo notebooks
 
@@ -113,13 +114,13 @@ Hierarchical clustering of any modality is done with the `Matrix` /
 with `Matrix.cut_tree` / `Clustergram.to_cluster` (e.g. to define consensus
 domains or meta-clusters), which you then attach back to the collection's `obs`.
 
-## Consensus sets across a grid of Landscape panels
+## Consensus sets across Yearbook portraits
 
 The `<source>::<set>` ids of `concat_sets` let a Clustergram of the overlap
-drive a `Landscape` that tiles the source columns with `grid=True`: selecting a
-dendrogram group shows each source's member sets in that source's own panel. A
-source matches the panel of the column with its name, or ending in `_<source>`
-(`spagcn` matches `domain_spagcn`):
+drive a `Yearbook` with a portrait per source column (`color=columns`):
+selecting a dendrogram group shows each source's member sets in that source's
+own portrait. A source matches the portrait of the column with its name, or
+ending in `_<source>` (`spagcn` matches `domain_spagcn`):
 
 ```python
 columns = ["domain_spagcn", "domain_graphst", "domain_gaston"]
@@ -132,21 +133,22 @@ overlap = domains.add_relation_modality("overlap")
 mat = dega.clust.Matrix(overlap, row_entity="cell_cluster", col_entity="cell_cluster")
 mat.cluster()
 cgm = dega.viz.Clustergram(matrix=mat)
-landscape = dega.viz.Landscape(base_url=degafiles_url, adata=adata, cell_attr=columns, grid=True)
-dega.viz.spatial_clustergram(landscape, cgm)
+yearbook = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, color=columns)
+dega.viz.spatial_clustergram(yearbook, cgm)
 ```
 
 ### Matching colors
 
 Each algorithm numbers its sets in its own way, so their default colors don't
 correspond: SpaGCN's `3` and GraphST's `3` are unrelated. `match_colors` colors
-the sets so that sets that match look alike in every panel and in the
+the sets so that sets that match look alike in every portrait and in the
 Clustergram. It pairs each source's sets one to one with the sets of a
 reference, such as consensus sets, by the intersection over union (IoU) of
 their cells, and each set takes the color of its partner. A set with no
 partner gets a color of its own, shared with the sets of other sources that
 match it. With `adata`, the colors are written to `adata.uns[f"{column}_colors"]`,
-where the Landscape and Scanpy read them, so build the Landscape after:
+where the Yearbook, the Landscape and Scanpy read them, so build the Yearbook
+after:
 
 ```python
 consensus = dega.SetCollection(adata, set_col="consensus")
@@ -168,9 +170,38 @@ mat = dega.clust.Matrix(
 ```
 
 Without a reference, the first source is the reference; a source's name, such
-as `reference="leiden"`, picks another. Leave the consensus sets out of
+as `reference="leiden"`, picks another. The same works for clusterings at
+several resolutions: with sources such as `leiden_0.5`, `leiden_1` and
+`leiden_2`, `reference="leiden_1"` colors every resolution's clusters after
+the clusters they best match at resolution 1. Leave the consensus sets out of
 `concat_sets` when they are made from the other sets, so the overlap's
 dendrogram shows how the algorithms agree on their own.
+
+### Dispute
+
+Consensus sets agree with some sources more than others, and in some places
+more than others. `calc_dispute` finds where: each source votes, for a cell,
+for the reference set it pairs the cell's set with (as `match_colors` pairs
+them), and a vote for another reference set, or for none, disputes the cell's
+reference set. A cell's dispute is the share of the sources that dispute it,
+from 0, where every source agrees, to 1. With `adata`, `adata.obs["dispute"]`
+gets the sources disputing out of those voting, such as `"3/8"`, colored from
+no dispute to the most dispute found, so a portrait of it beside the consensus
+shows where the consensus is contested:
+
+```python
+dispute = dega.set.calc_dispute(domains, consensus, adata=adata)  # 0 to 1, per cell
+yearbook = dega.viz.Yearbook(
+    base_url=degafiles_url, adata=adata, color=[*columns, "consensus", "dispute"]
+)
+```
+
+Cells outside every consensus set have no dispute. Consensus sets that at
+least half of the sources agree on are disputed by half of them at most, such
+as `4/8`, which takes the last color. A source as the reference
+works too, such as `reference="leiden_1"` among clusterings at several
+resolutions, and the reference's own column does not vote if it is stacked
+with the sources.
 
 ## Signature expression sources and persistence
 

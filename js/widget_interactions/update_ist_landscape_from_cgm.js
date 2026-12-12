@@ -17,7 +17,7 @@ import {
 import { handleAsyncError } from '../temp_utils/errorHandler';
 import { set_nbhd_button_color } from '../ui/nbhd_button';
 import { refresh_layer } from '../utils/refresh_layer';
-import { panel_of_categories } from '../viz/landscape_panels';
+import { panel_of_categories } from '../viz/yearbook_panels';
 
 import {
   select_nbhd_cloud_cluster_from_link,

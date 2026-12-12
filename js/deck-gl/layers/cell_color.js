@@ -158,7 +158,8 @@ export const writeCellColor = (context, index, colors, offset) => {
 };
 
 /**
- * Cell colors for one of a Landscape's `panels` (viz/landscape_panels.js): the
+ * Cell colors for one of a Yearbook's portraits by attribute (`panels`, see
+ * viz/yearbook_panels.js): the
  * cells the selection shows (selected clusters of the attribute shown, or
  * highlighted cells), in the panel's own colors. Comparing panels then shows how
  * each panel's attribute labels the same cells. A selection spanning the
@@ -169,7 +170,7 @@ export const writeCellColor = (context, index, colors, offset) => {
  * @param {Object<string, number[]>} panel_colors - The panel's colors.
  * @param {number} count - Cells to color (the cell layer's length).
  * @param {Set<string>|null} [selected] - The panel's own selected categories
- *   (see panel_selections in viz/landscape_panels.js), or null.
+ *   (see panel_selections in viz/yearbook_panels.js), or null.
  * @returns {Uint8Array|null} Colors, or null with genes selected (and no cells
  *   highlighted): every panel then shows expression, as the single view does.
  */

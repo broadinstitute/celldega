@@ -5,7 +5,9 @@ Widgets:
 - ``Landscape``: the tissue (image, cells, transcripts, neighborhoods) from
   DegaFiles or an AnnData Zarr store, or a UMAP of the same cells.
 - ``Clustergram``: an interactive clustered heatmap of a ``celldega.clust.Matrix``.
-- ``Yearbook``: a paged grid of cell portraits, often fed by ``celldega.select``.
+- ``Yearbook``: a paged grid of cell portraits, often fed by ``celldega.select``,
+  or of whole datasets (``entity="dataset"``): one dataset in several colors, or
+  several datasets, under one camera.
 - ``Composition``: category counts or proportions compared across groups.
 - ``CellCloud`` / ``NeighborhoodCloud``: 3D orbit views of cells and of
   neighborhood alpha shapes, for example aligned serial sections.
@@ -132,11 +134,11 @@ def spatial_clustergram(
 
     Works with any of celldega's spatial widgets: `Landscape`, `CellCloud`,
     `NeighborhoodCloud`, or `Yearbook`. `Landscape`/`CellCloud`/
-    `NeighborhoodCloud` share an ``update_trigger`` trait and are linked via
-    a front-end ``jslink`` (no round-trip through Python); `Yearbook` has no
-    such trait and is instead linked by observing the Clustergram's
-    ``click_info`` in Python and translating it into a
-    ``front_end_query`` (same mechanism as `landscape_yearbook_clustergram`):
+    `NeighborhoodCloud`, and a `Yearbook` of datasets (``entity="dataset"``),
+    share an ``update_trigger`` trait and are linked via a front-end ``jslink``
+    (no round-trip through Python). A `Yearbook` of cells is instead linked by
+    observing the Clustergram's ``click_info`` in Python and translating it into
+    a ``front_end_query`` (same mechanism as `landscape_yearbook_clustergram`):
     a column (cluster) shows a random sample of its cells, a row (gene) the
     cells expressing it most, and a tile the cluster's cells ranked by the gene.
 
@@ -157,7 +159,7 @@ def spatial_clustergram(
             beside a sidecar Clerk, as wide as it, sharing the room the row leaves,
             so the two can share a stack); if an `Enrich` instance is provided, use
             it directly. If False, no enrichment widget is shown. Ignored for a
-            `Yearbook` `spatial`.
+            `Yearbook` of cells.
         row_enrich (bool): If True (default), run enrichment analysis when
             row dendrogram clusters are selected.
         col_enrich (bool): If True, run enrichment analysis when column
@@ -170,7 +172,9 @@ def spatial_clustergram(
             attribute (see `_clustergram_col_attr`).
         clerk (bool | Clerk): If True, create a `Clerk`; if a `Clerk` is given,
             use it. Either way it is linked (:func:`link_clerk`) to the spatial
-            widget, the Clustergram and any `Enrich` here. If False, no Clerk.
+            widget, the Clustergram and any `Enrich` here (a `Yearbook` of datasets
+            is not linked: Clerk reads the Clustergram and Enrich). If False, no
+            Clerk.
         clerk_layout (str): ``"sidecar"`` (default) adds Clerk to the end of the
             row as a narrow column the row's height, like `Enrich`: it takes the
             room the row leaves (240-480 px; a stack of Clerk and Enrich takes it
@@ -196,7 +200,7 @@ def spatial_clustergram(
         raise ValueError("clerk_layout must be 'sidecar' or 'wide'")
     clerk_widget = _clerk_for_layout(clerk, clerk_layout, height, clerk_kwargs)
 
-    if isinstance(spatial, Yearbook):
+    if isinstance(spatial, Yearbook) and spatial.entity == "cell":
         attr = cluster_attr or _clustergram_col_attr(mat)
         _link_clustergram_to_yearbook(mat, spatial, attr)
         if _columns_are_clusters(mat):
@@ -254,7 +258,9 @@ def spatial_clustergram(
         children.append(enrich_widget)
 
     if clerk_widget is not None:
-        _link_clerk_once(clerk_widget, landscape=spatial, clustergram=mat, enrich=enrich_widget)
+        # Clerk captures a Landscape's view; a Yearbook of datasets is not one.
+        landscape = None if isinstance(spatial, Yearbook) else spatial
+        _link_clerk_once(clerk_widget, landscape=landscape, clustergram=mat, enrich=enrich_widget)
         if clerk_layout == "sidecar":
             _fit_row_beside_clerk([spatial, mat, enrich_widget])
     return _with_clerk(children, clerk_widget, clerk_layout)
@@ -759,8 +765,12 @@ def link_clerk(
         landscape (Landscape | None): Source of raster / view-state evidence.
         clustergram (Clustergram | None): Source of matrix and gene-list evidence.
         enrich (Enrich | None): Source of enrichment-result evidence.
-        yearbook (Yearbook | None): Source of single-cell portrait evidence.
+        yearbook (Yearbook | None): Source of single-cell portrait evidence: a
+            Yearbook of cells (``entity="cell"``).
         capture_on_select (bool): Re-capture the Landscape raster on each selection.
+
+    Raises:
+        ValueError: For a Yearbook of datasets, whose portraits Clerk cannot choose.
 
     Example::
 
@@ -768,6 +778,11 @@ def link_clerk(
         dega.viz.link_clerk(clerk, landscape=landscape, clustergram=cgm)
         clerk
     """
+    if yearbook is not None and yearbook.entity != "cell":
+        raise ValueError(
+            "Clerk shows cells in a Yearbook of cells (entity='cell'), not a Yearbook "
+            f"of {yearbook.entity}s."
+        )
     # Remember linked widgets so later features (set-state, evidence sharing) can find
     # them without re-plumbing.
     linked = dict(getattr(clerk, "_linked_widgets", {}) or {})

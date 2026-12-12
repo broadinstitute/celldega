@@ -6,7 +6,10 @@ import {
   refresh_gene_tooltip_async,
 } from '../../ui/gene_info';
 import { dataset_tooltip_html } from '../../viz/landscape_datasets';
-import { panel_tooltip_html } from '../../viz/landscape_panels';
+import {
+  attribute_panels,
+  panel_tooltip_html,
+} from '../../viz/yearbook_panels';
 import { is_cluster_color_mode } from '../layers/cell_color';
 import { pin_card_html } from '../layers/pin_layer';
 
@@ -39,7 +42,7 @@ export const cell_expression_html = (cats, cellIndex) => {
 /** Same cap as the Enrich/bar-plot gene tooltips, so descriptions wrap. */
 const TOOLTIP_MAX_WIDTH = '260px';
 /**
- * Above what is drawn over the map: the grid panels' frames and titles (5) and
+ * Above what is drawn over the map: the portraits' frames and titles (5) and
  * the scale bar (10). deck.gl draws its tooltip in a widget container of
  * z-index 2, so they covered it.
  */
@@ -161,8 +164,8 @@ export const make_tooltip = (viz_state, info) => {
         label ? escape_html(label) : '<i>unlabeled</i>'
       }</div>`;
     }
-    // Panels (array): the cell's category in every panel's attribute.
-    const categories_html = viz_state.panels
+    // Portraits by attribute: the cell's category in every panel's attribute.
+    const categories_html = attribute_panels(viz_state)
       ? panel_tooltip_html(viz_state, cellIndex, info.viewport?.id, escape_html)
       : `${shown_html}<div>cluster: ${escape_html(inst_cat)}</div>`;
     inst_html = `<div>cell: ${escape_html(inst_name)}</div>${categories_html}${cell_expression_html(

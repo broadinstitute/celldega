@@ -217,7 +217,7 @@ describe('pin tooltips', () => {
     );
   });
 
-  it('draws above the grid panels and the scale bar', () => {
+  it("draws above the portraits' frames and the scale bar", () => {
     // deck.gl's widget containers: view > placement (z-index 2) > tooltip.
     const root = document.createElement('div');
     const view = root.appendChild(document.createElement('div'));
@@ -229,7 +229,7 @@ describe('pin tooltips', () => {
       { root },
       { index: 0, layer: { id: 'pin-layer' }, object: { name: 'A' } }
     );
-    // landscape_panels.js frames: 5, scale_bar.js: 10.
+    // yearbook_panels.js frames: 5, scale_bar.js: 10.
     expect(Number(fill.style.zIndex)).toBeGreaterThan(10);
   });
 });

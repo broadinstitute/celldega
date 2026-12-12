@@ -1,7 +1,12 @@
 /**
  * Dataset comparison: with `grid` and several datasets (`base_urls`), a
  * Landscape lays its datasets out side by side in a grid of `grid_shape`
- * [rows, cols], a small gap apart, under one camera.
+ * [rows, cols], a small gap apart, under one camera (a class photo).
+ *
+ * A Yearbook's portraits of datasets stack them instead: each is centered
+ * where the dataset in focus is, and each portrait (a view of its own, see
+ * viz/yearbook_panels.js) draws only its own dataset, so one camera shows every
+ * dataset, each in its portrait.
  *
  * The dataset in focus (the dataset menu's) is the Landscape as usual, at its
  * own coordinates: images, cells, transcripts, boundaries and bars. Each other
@@ -17,6 +22,7 @@
 import { Matrix4 } from '@math.gl/core';
 import { SolidPolygonLayer, TextLayer, TileLayer } from 'deck.gl';
 
+import { panel_index } from '../deck-gl/core/views';
 import {
   CELL_COLOR_SIZE,
   getCellColorContext,
@@ -55,12 +61,14 @@ import {
 import { hexToRgb } from '../utils/hexToRgb';
 import { rotate_point } from '../utils/rotation';
 
-import { panel_grid } from './landscape_panels';
+import { panel_grid } from './yearbook_panels';
 
 /** The gap between datasets, as a fraction of the largest dataset's size. */
 const GAP = 0.04;
 /** Zoomed in on one dataset: the view spans less than this many datasets. */
 const FOCUS_SPAN = 1.5;
+/** With stacked datasets (portraits), zoomed in past a whole dataset. */
+const STACKED_FOCUS_SPAN = 1;
 /** How long the camera rests before the dataset zoomed in on takes focus. */
 const FOCUS_DELAY_MS = 500;
 /** The image layers' default intensity (as make_image_layer's). */
@@ -117,9 +125,15 @@ export const rotated_size = ({ width, height }, angle = 0) => {
 
 /**
  * Each dataset's slot (center) in a `grid` of equal cells, as large as the
- * largest dataset and `GAP` apart, and the grid's size.
+ * largest dataset and `GAP` apart, and the grid's size. Stacked, every slot is
+ * the same, and the layout is one cell.
  */
-export const layout_datasets = (entries, grid, angle = 0) => {
+export const layout_datasets = (
+  entries,
+  grid,
+  angle = 0,
+  { stacked = false } = {}
+) => {
   entries.forEach((entry) => {
     entry.footprint = entry.dimensions
       ? rotated_size(entry.dimensions, angle)
@@ -130,6 +144,16 @@ export const layout_datasets = (entries, grid, angle = 0) => {
     1,
     ...entries.map((entry) => entry.footprint[1])
   );
+  if (stacked) {
+    entries.forEach((entry) => {
+      entry.slot = [cell_width / 2, cell_height / 2];
+    });
+    return {
+      cell: [cell_width, cell_height],
+      gap: 0,
+      size: [cell_width, cell_height],
+    };
+  }
   const gap = GAP * Math.max(cell_width, cell_height);
   entries.forEach((entry) => {
     const col = entry.index % grid.cols;
@@ -182,29 +206,38 @@ export const dataset_matrix = (state, entry, angle = 0) => {
 };
 
 /**
- * `viz_state.dataset_grid` for a Landscape's `grid_shape` and several
- * datasets: null with one dataset, or for a technology without tissue images
- * (3D point clouds, Chromium).
+ * `viz_state.dataset_grid` for several datasets, side by side in a Landscape's
+ * `grid_shape`, or `stacked` for a Yearbook's portraits of datasets: null with
+ * one dataset, or for a technology without tissue images (3D point clouds,
+ * Chromium).
  */
-export const ini_dataset_grid = async (viz_state, shape) => {
+export const ini_dataset_grid = async (
+  viz_state,
+  shape,
+  { stacked = false } = {}
+) => {
   const base_urls = viz_state.base_urls || [];
   const technology = viz_state.img?.landscape_parameters?.technology;
   if (
     base_urls.length < 2 ||
-    !Array.isArray(shape) ||
-    shape.length !== 2 ||
+    (!stacked && (!Array.isArray(shape) || shape.length !== 2)) ||
     !technology_has_image_layer(technology)
   ) {
     return null;
   }
-  const grid = panel_grid(base_urls.length, shape);
+  const grid = stacked
+    ? { rows: 1, cols: 1 }
+    : panel_grid(base_urls.length, shape);
   const entries = await Promise.all(
     base_urls.map((dataset, index) => load_entry(viz_state, dataset, index))
   );
   const state = {
     grid,
     entries,
-    ...layout_datasets(entries, grid, viz_state.rotation?.angleRadians ?? 0),
+    stacked,
+    ...layout_datasets(entries, grid, viz_state.rotation?.angleRadians ?? 0, {
+      stacked,
+    }),
     // Each dataset's cell data, kept per focused cell layer data.
     cell_data: new WeakMap(),
     // Bumped when a dataset's cells or expression arrive.
@@ -219,7 +252,10 @@ export const ini_dataset_grid = async (viz_state, shape) => {
   return state;
 };
 
-/** The view framing every dataset in a `width` x `height` view. */
+/**
+ * The view framing every dataset in a `width` x `height` view (stacked: a
+ * portrait's size, framing the largest dataset).
+ */
 export const dataset_grid_view = (state, width, height) => {
   const [size_x, size_y] = state.size;
   const zoom = Math.log2(Math.min(width / size_x, height / size_y)) - 0.05;
@@ -654,7 +690,8 @@ export const dataset_grid_layers = (viz_state, layers_obj) => {
       if (cells) out.cells.push(cells);
     }
   });
-  out.labels = dataset_labels(state, viz_state);
+  // Portraits are titled with their datasets' names instead.
+  out.labels = state.stacked ? null : dataset_labels(state, viz_state);
   return out;
 };
 
@@ -671,30 +708,71 @@ export const dataset_at = (state, [x, y]) =>
 
 /**
  * The dataset a view is zoomed in on: the one at its center once the view spans
- * less than FOCUS_SPAN datasets each way; else -1.
+ * less than FOCUS_SPAN datasets each way; else -1. Stacked (portraits), the
+ * dataset of the portrait `view_id` once it is zoomed in past a whole dataset.
  */
-export const zoomed_in_dataset = (state, view_state, width, height) => {
+export const zoomed_in_dataset = (
+  state,
+  view_state,
+  width,
+  height,
+  view_id = null
+) => {
   if (!view_state?.target || !Number.isFinite(view_state.zoom)) return -1;
   const scale = 2 ** view_state.zoom;
   const span = Math.max(
     width / scale / state.cell[0],
     height / scale / state.cell[1]
   );
+  if (state.stacked) {
+    const index = panel_index(view_id);
+    return span < STACKED_FOCUS_SPAN && state.entries[index]?.dimensions
+      ? index
+      : -1;
+  }
   return span < FOCUS_SPAN ? dataset_at(state, view_state.target) : -1;
 };
 
+/** deck.gl's interaction flags for a camera move a person makes. */
+const USER_MOVES = ['isDragging', 'isPanning', 'isZooming', 'isRotating'];
+
+/**
+ * Whether a camera change is a person's own move (deck.gl's interactionState),
+ * not a transition replaying one: deck.gl reports those with inTransition
+ * alone. An unknown interaction counts as a move.
+ */
+export const is_user_move = (interaction) =>
+  !interaction || USER_MOVES.some((key) => interaction[key]);
+
 /**
  * After the camera rests, bring the dataset zoomed in on into focus (called
- * on every camera change).
+ * on every camera change, with the view's size and id, and deck.gl's
+ * interactionState). Portraits replay a move made in one (link_panel_views)
+ * and report it as their own, so the portrait the person moved is the one
+ * whose dataset takes focus.
  */
-export const on_dataset_grid_view = (viz_state, view_state, width, height) => {
+export const on_dataset_grid_view = (
+  viz_state,
+  view_state,
+  width,
+  height,
+  view_id = null,
+  interaction = null
+) => {
   const state = viz_state.dataset_grid;
   if (!state) return;
+  if (is_user_move(interaction)) state.moved_view = view_id;
   clearTimeout(state.focus_timer);
   state.focus_timer = setTimeout(() => {
     if (!spatial_view(viz_state)) return;
     if (viz_state.obs_store?.dataset_switching?.get?.()) return;
-    const index = zoomed_in_dataset(state, view_state, width, height);
+    const index = zoomed_in_dataset(
+      state,
+      view_state,
+      width,
+      height,
+      state.moved_view
+    );
     if (index >= 0 && index !== active_index(viz_state)) state.focus(index);
   }, FOCUS_DELAY_MS);
 };

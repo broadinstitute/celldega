@@ -1,8 +1,8 @@
 /* global require */
 
-// Analysis comparison: a Landscape with `grid` and one dataset shows a panel
-// (tile) per cell_attr column, every panel under one camera
-// (viz/landscape_panels.js, deck-gl/core/views.js).
+// A Yearbook of datasets: a portrait (panel) per color of one dataset, or per
+// dataset, every panel under one camera (viz/yearbook_panels.js,
+// deck-gl/core/views.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -30,11 +30,12 @@ const api = new Function(`
   ${read('deck-gl/layers/cell_color.js')}
   ${read('global_variables/set_names.js')}
   ${read('global_variables/cell_attributes.js')}
-  ${read('viz/landscape_panels.js')}
+  ${read('viz/yearbook_panels.js')}
   ${read('widget_interactions/update_ist_landscape_from_cgm.js')}
   return {
     ini_panels, panel_grid, panel_info, panel_cell_layers, panel_path_layers,
-    panel_layer_filter, make_panel_frames, panel_of_categories, panel_selections,
+    make_panel_layer_filter, make_panel_frames, panel_of_categories,
+    panel_selections, attribute_panels, update_panel_titles,
     is_panel_attribute, panel_tooltip_html, set_views, view_size,
     link_panel_views, panel_index, show_panel_attribute, show_clicked_attribute,
     split_set_name, attribute_of_source, selected_bar_names,
@@ -47,10 +48,12 @@ const {
   panel_info,
   panel_cell_layers,
   panel_path_layers,
-  panel_layer_filter,
+  make_panel_layer_filter,
   make_panel_frames,
   panel_of_categories,
   panel_selections,
+  attribute_panels,
+  update_panel_titles,
   is_panel_attribute,
   panel_tooltip_html,
   set_views,
@@ -106,7 +109,23 @@ const make_viz_state = ({ attrs = ['L1', 'L2'], shape = [] } = {}) => ({
   },
   obs_store: { umap_state: { get: () => false } },
   highlighted_cells: new Set(),
-  panels: ini_panels(attrs, shape, 'Xenium'),
+  panels: ini_panels({ entity: 'dataset', color: attrs, shape }, 'Xenium'),
+});
+
+// Portraits of datasets: `labels` of `base_urls`, `focused` the one in focus.
+const make_dataset_state = ({
+  focused = 0,
+  labels = ['P1', 'P2', 'P3'],
+} = {}) => ({
+  obs_store: { current_dataset_index: { get: () => focused } },
+  panels: ini_panels(
+    {
+      entity: 'dataset',
+      color: ['leiden'],
+      base_urls: labels.map((label) => ({ label })),
+    },
+    'Xenium'
+  ),
 });
 
 const make_cell_layer = (length = 4) => {
@@ -155,23 +174,63 @@ describe('panel grid', () => {
     [3, [3, 3], { rows: 3, cols: 3 }],
     // Too small for the panels: as square as fits.
     [5, [2, 2], { rows: 2, cols: 3 }],
-  ])('%i panels in grid_shape %j', (count, shape, grid) => {
+  ])('%i panels in shape %j', (count, shape, grid) => {
     expect(panel_grid(count, shape)).toEqual(grid);
   });
 
-  it('needs columns to tile and a 2D view', () => {
-    expect(ini_panels([], [1, 1], 'Xenium')).toBeNull();
-    expect(ini_panels(undefined, [], 'Xenium')).toBeNull();
-    expect(ini_panels(['L1', 'L2'], [], 'point-cloud')).toBeNull();
-    const panels = ini_panels(['L1', 'L2', 'L3', 'L4'], [1, 4], 'Xenium');
-    expect(panels.attrs).toEqual(['L1', 'L2', 'L3', 'L4']);
-    expect(panels.grid).toEqual({ rows: 1, cols: 4 });
+  it("are a Yearbook of datasets' portraits, in 2D", () => {
+    expect(ini_panels({}, 'Xenium')).toBeNull();
+    expect(
+      ini_panels({ entity: 'cell', color: ['L1', 'L2'] }, 'Xenium')
+    ).toBeNull();
+    expect(
+      ini_panels({ entity: 'dataset', color: ['L1', 'L2'] }, 'point-cloud')
+    ).toBeNull();
+    const panels = ini_panels(
+      { entity: 'dataset', color: ['L1', 'L2', 'L3', 'L4'], shape: [1, 4] },
+      'Xenium'
+    );
+    expect(panels).toMatchObject({
+      kind: 'attrs',
+      attrs: ['L1', 'L2', 'L3', 'L4'],
+      labels: ['L1', 'L2', 'L3', 'L4'],
+      count: 4,
+      grid: { rows: 1, cols: 4 },
+    });
+  });
+
+  it('show each dataset in one color, or one dataset in one color', () => {
+    const panels = ini_panels(
+      {
+        entity: 'dataset',
+        color: ['leiden'],
+        base_urls: [{ label: 'P1' }, { label: 'P2' }, { short_label: 'DS-3' }],
+        shape: [1, 3],
+      },
+      'Xenium'
+    );
+    expect(panels).toMatchObject({
+      kind: 'datasets',
+      attrs: [],
+      labels: ['P1', 'P2', 'DS-3'],
+      count: 3,
+      grid: { rows: 1, cols: 3 },
+    });
+    expect(attribute_panels({ panels })).toBeNull();
+    const one = ini_panels(
+      { entity: 'dataset', color: ['leiden'], base_urls: [{ label: 'P1' }] },
+      'Xenium'
+    );
+    expect(one).toMatchObject({ kind: 'datasets', labels: ['P1'], count: 1 });
   });
 });
 
 describe('panel views', () => {
   it('lays out a view per panel, all reading the 2D camera', () => {
-    const panels = ini_panels(['L1', 'L2', 'L3'], [2, 2], 'Xenium');
+    const panels = ini_panels(
+      { entity: 'dataset', color: ['L1', 'L2', 'L3'], shape: [2, 2] },
+      'Xenium'
+    );
     const views = set_views('Xenium', { minZoom: -5, maxZoom: 3 }, panels);
     expect(views.map((view) => view.props.id)).toEqual([
       'panel-0',
@@ -195,7 +254,10 @@ describe('panel views', () => {
   });
 
   it('frames one panel and names panels by view id', () => {
-    const panels = ini_panels(['L1', 'L2', 'L3'], [2, 2], 'Xenium');
+    const panels = ini_panels(
+      { entity: 'dataset', color: ['L1', 'L2', 'L3'], shape: [2, 2] },
+      'Xenium'
+    );
     expect(view_size({ panels }, 800, 600)).toEqual({
       width: 400,
       height: 300,
@@ -221,16 +283,72 @@ describe('panel views', () => {
   });
 
   it('draws each panel copy of a layer in its own panel only', () => {
+    const filter = make_panel_layer_filter(make_viz_state());
     const draws = (layer_id, view_id) =>
-      panel_layer_filter({
-        layer: { id: layer_id },
-        viewport: { id: view_id },
-      });
+      filter({ layer: { id: layer_id }, viewport: { id: view_id } });
     expect(draws('cell-layer::panel-1', 'panel-1')).toBe(true);
     expect(draws('cell-layer::panel-1', 'panel-0')).toBe(false);
     expect(draws('path-layer-3::panel-0', 'panel-0')).toBe(true);
     // Other layers (images, transcripts) draw in every panel.
     expect(draws('image-layer-0', 'panel-3')).toBe(true);
+  });
+});
+
+describe('portraits of datasets', () => {
+  it("draws each dataset in its own panel, the focused one's layers in its", () => {
+    const viz_state = make_dataset_state({ focused: 1 });
+    const filter = make_panel_layer_filter(viz_state);
+    const draws = (layer_id, view_id) =>
+      filter({ layer: { id: layer_id }, viewport: { id: view_id } });
+
+    // The other datasets' layers (viz/landscape_datasets.js), by index.
+    expect(draws('dataset-image-0-DAPI-3-op5', 'panel-0')).toBe(true);
+    expect(draws('dataset-image-0-DAPI-3-op5', 'panel-2')).toBe(false);
+    expect(draws('dataset-background-2-4', 'panel-2')).toBe(true);
+    expect(draws('dataset-cells-2', 'panel-2')).toBe(true);
+    expect(draws('dataset-cells-2', 'panel-1')).toBe(false);
+    // The focused dataset's own layers: its panel only.
+    expect(draws('cell-layer', 'panel-1')).toBe(true);
+    expect(draws('trx-layer', 'panel-1')).toBe(true);
+    expect(draws('cell-layer', 'panel-0')).toBe(false);
+    // The panels are titled instead of labeled on the map.
+    expect(draws('dataset-labels', 'panel-1')).toBe(false);
+    // Not a panel (e.g. a capture's own view): everything.
+    expect(draws('cell-layer', 'ortho')).toBe(true);
+  });
+
+  it('titles each panel with its dataset, the focused one in bold', () => {
+    let focused = 0;
+    const viz_state = make_dataset_state();
+    viz_state.obs_store.current_dataset_index.get = () => focused;
+    const root = document.createElement('div');
+    make_panel_frames(root, viz_state);
+    const titles = [...root.querySelectorAll('.celldega-panel-title')];
+    const weights = () => titles.map((title) => title.style.fontWeight);
+
+    expect(titles.map((title) => title.textContent)).toEqual([
+      'P1',
+      'P2',
+      'P3',
+    ]);
+    expect(weights()).toEqual(['600', '400', '400']);
+    focused = 2;
+    update_panel_titles(viz_state);
+    expect(weights()).toEqual(['400', '400', '600']);
+  });
+
+  it('colors cells as the dataset is shown, with no copies or panel lines', () => {
+    const viz_state = { ...make_viz_state(), ...make_dataset_state() };
+    const cell_layer = make_cell_layer();
+    const path_layer = { id: 'path-layer', props: {} };
+
+    expect(panel_cell_layers(cell_layer, viz_state)).toEqual([cell_layer]);
+    expect(panel_path_layers(path_layer, viz_state)).toEqual([path_layer]);
+    expect(panel_info(viz_state)).toEqual([]);
+    expect(panel_selections(viz_state)).toBeNull();
+    expect(panel_of_categories(viz_state, ['L1-0'])).toBe(-1);
+    expect(is_panel_attribute(viz_state, 'L1')).toBe(false);
+    expect(panel_tooltip_html(viz_state, 0, 'panel-0', String)).toBe('');
   });
 });
 

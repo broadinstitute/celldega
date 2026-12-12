@@ -100,7 +100,8 @@ Preparing DegaFiles is separate from clustering an AnnData for analysis.
 ## viz: explore and connect results
 
 `viz` creates the interactive notebook widgets. Landscape shows tissue data or
-low dimensional embedding landscapes (UMAP/XY); Yearbook compares cell portraits;
+low dimensional embedding landscapes (UMAP/XY); Yearbook compares portraits of
+cells or of whole datasets;
 CellCloud and NeighborhoodCloud show 3D spatial data. Clustergram compares
 expression and other measurements, Composition compares category proportions or
 counts, and Enrich interprets a gene set.

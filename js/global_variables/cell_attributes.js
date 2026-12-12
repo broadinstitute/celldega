@@ -104,8 +104,8 @@ export const normalize_cell_attribute = (viz_state, name) => {
 };
 
 /**
- * Show cells by panel `index`'s attribute (a Landscape's `grid` tiles, see
- * viz/landscape_panels.js), so a click there picks that attribute's
+ * Show cells by panel `index`'s attribute (a Yearbook's portraits by
+ * attribute, see viz/yearbook_panels.js), so a click there picks that attribute's
  * categories. Returns whether the attribute shown changed.
  */
 export const show_panel_attribute = (viz_state, index) => {
@@ -156,9 +156,10 @@ export const clusters_of_bar = (viz_state, name) => {
 };
 
 /**
- * Bars to highlight for the selected clusters. With a Landscape's `grid`, a set
- * named `<source>::<set>` (celldega.set.concat_sets) is its set's bar when its
- * source is the attribute shown, and no bar when it is another panel's.
+ * Bars to highlight for the selected clusters. With a Yearbook's portraits by
+ * attribute, a set named `<source>::<set>` (celldega.set.concat_sets) is its
+ * set's bar when its source is the attribute shown, and no bar when it is
+ * another portrait's.
  */
 export const selected_bar_names = (viz_state, selected = []) => {
   const attrs = viz_state.panels?.attrs || [];
@@ -210,7 +211,7 @@ const per_cell_attribute = (viz_state, value) => {
 /**
  * The cells' categories, counts and colors by one attribute, without showing it:
  * the clusters (`name` '' or the clusters' attribute) or a per-cell `cell_attr`
- * column. A Landscape's `panels` show several at once (viz/landscape_panels.js).
+ * column. A Yearbook's `panels` show several at once (viz/yearbook_panels.js).
  *
  * @returns {{cell_cats: string[], counts: Array<{name: string, value: number}>,
  *   colors: Object<string, number[]>}} The colors are a copy.

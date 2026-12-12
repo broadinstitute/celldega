@@ -67,7 +67,8 @@ const api = new Function(
   ${read('utils/rotation.js')}
   ${read('global_variables/image_info.js')}
   ${read('deck-gl/layers/cell_color.js')}
-  ${read('viz/landscape_panels.js')}
+  ${read('deck-gl/core/views.js')}
+  ${read('viz/yearbook_panels.js')}
   ${read('viz/landscape_datasets.js')}
   return {
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
@@ -212,6 +213,15 @@ const make_viz_state = ({
 const ini = async (options = {}, shape = [1, 3]) => {
   const viz_state = make_viz_state(options);
   viz_state.dataset_grid = await ini_dataset_grid(viz_state, shape);
+  return viz_state;
+};
+
+// A Yearbook's portraits of datasets: the datasets stacked.
+const ini_stacked = async (options = {}) => {
+  const viz_state = make_viz_state(options);
+  viz_state.dataset_grid = await ini_dataset_grid(viz_state, null, {
+    stacked: true,
+  });
   return viz_state;
 };
 
@@ -451,6 +461,94 @@ describe('camera', () => {
     on_dataset_grid_view(viz_state, at(1), 1100, 800);
     jest.advanceTimersByTime(500);
     expect(state.focus).not.toHaveBeenCalled();
+  });
+});
+
+describe("stacked (a Yearbook's portraits of datasets)", () => {
+  test('every dataset is centered where the focused one is', async () => {
+    const viz_state = await ini_stacked();
+    const state = viz_state.dataset_grid;
+
+    expect(state.stacked).toBe(true);
+    expect(state.cell).toEqual([1000, 800]);
+    expect(state.size).toEqual([1000, 800]);
+    state.entries.forEach((entry) => {
+      expect(dataset_center(state, entry)).toEqual([500, 300]);
+    });
+    // The others are drawn there by their model matrix, the focused one as is.
+    const drawn = bounds(
+      dataset_matrix(state, state.entries[2], 0),
+      state.entries[2].dimensions
+    );
+    expect([drawn.x0, drawn.x1, drawn.y0, drawn.y1]).toEqual([
+      300, 700, 50, 550,
+    ]);
+  });
+
+  test('a portrait frames the largest dataset, centered on the focused one', async () => {
+    const { dataset_grid: state } = await ini_stacked();
+    const { target, zoom } = dataset_grid_view(state, 550, 400);
+
+    expect(target).toEqual([500, 300, 0]);
+    expect(1000 * 2 ** zoom).toBeLessThanOrEqual(550);
+    expect(800 * 2 ** zoom).toBeLessThanOrEqual(400);
+  });
+
+  test("zoomed in past a whole dataset, a portrait's dataset takes focus", async () => {
+    const viz_state = await ini_stacked();
+    const state = viz_state.dataset_grid;
+    const overview = dataset_grid_view(state, 550, 400);
+    const closer = { ...overview, zoom: overview.zoom + 1 };
+
+    expect(zoomed_in_dataset(state, overview, 550, 400, 'panel-2')).toBe(-1);
+    expect(zoomed_in_dataset(state, closer, 550, 400, 'panel-2')).toBe(2);
+    expect(zoomed_in_dataset(state, closer, 550, 400, 'ortho')).toBe(-1);
+
+    state.focus = jest.fn();
+    jest.useFakeTimers();
+    on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-1');
+    jest.advanceTimersByTime(500);
+    expect(state.focus.mock.calls).toEqual([[1]]);
+  });
+
+  test('the portrait moved picks the dataset, not the portraits replaying it', async () => {
+    const viz_state = await ini_stacked();
+    const state = viz_state.dataset_grid;
+    const overview = dataset_grid_view(state, 550, 400);
+    const closer = { ...overview, zoom: overview.zoom + 1 };
+    const wheel = { isZooming: true, isPanning: true };
+    const replay = { inTransition: true, isZooming: false };
+
+    state.focus = jest.fn();
+    jest.useFakeTimers();
+    // A wheel in portrait 1, then the transitions the others replay (2 last).
+    on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-1', wheel);
+    on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-0', replay);
+    on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-2', replay);
+    jest.advanceTimersByTime(500);
+    expect(state.focus.mock.calls).toEqual([[1]]);
+
+    // A later drag in portrait 2 moves the focus there.
+    on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-2', {
+      isDragging: true,
+      isPanning: true,
+    });
+    on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-1', replay);
+    jest.advanceTimersByTime(500);
+    expect(state.focus.mock.calls).toEqual([[1], [2]]);
+  });
+
+  test('a new focus moves every dataset to its center, and the camera by as much', async () => {
+    const viz_state = await ini_stacked();
+    const state = viz_state.dataset_grid;
+
+    viz_state.show_dataset(2);
+    const shift = refocus_dataset_grid(viz_state);
+
+    expect(shift).toEqual([-300, -50]);
+    state.entries.forEach((entry) => {
+      expect(dataset_center(state, entry)).toEqual([200, 250]);
+    });
   });
 });
 

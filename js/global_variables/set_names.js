@@ -2,8 +2,9 @@
  * Names of sets from several sources, as celldega.set.concat_sets writes them:
  * `<source>::<set>`, e.g. 'graphst::3' for domain 3 of GraphST's clustering.
  * Sources often reuse set ids ('0', '1', ... in every clustering), so the
- * source says which clustering a set belongs to. A Landscape with `grid`
- * shows each set in the panel of its source's column (viz/landscape_panels.js).
+ * source says which clustering a set belongs to. A Yearbook of one dataset in
+ * several colors shows each set in the portrait of its source's column
+ * (viz/yearbook_panels.js).
  */
 
 /**

@@ -8,6 +8,7 @@ import pytest
 
 from celldega.set import (
     SetCollection,
+    calc_dispute,
     calc_overlap,
     calc_population,
     calc_signature,
@@ -325,6 +326,63 @@ def test_match_colors_rejects_an_unknown_reference():
         match_colors(domains, "spagcn")
 
 
+def test_calc_dispute_counts_the_sources_that_put_a_cell_elsewhere():
+    """a and b agree with the neighborhoods; c splits nbhd_2, so half of it is disputed."""
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b", "c")])
+
+    dispute = calc_dispute(domains, _neighborhoods(adata), adata=adata)
+
+    band = np.floor(np.sort(np.random.default_rng(0).uniform(0, 3, 300))).astype(int)
+    assert (dispute[band == 0] == 0).all()
+    # c's larger half of the middle band pairs with nbhd_2, the other half with nothing.
+    middle = dispute[band == 1]
+    assert set(middle.round(3)) == {0.0, 0.333}
+    assert middle.eq(0).sum() >= middle.eq(1 / 3).sum()
+    assert dispute[band == 2].isna().all()  # the mixed cells have no neighborhood
+
+    written = adata.obs["dispute"]
+    assert list(written.cat.categories) == ["0/3", "1/3"]
+    assert written.cat.ordered
+    assert written[band == 2].isna().all()
+    # Viridis, from no dispute (dark purple) to the most dispute found (yellow).
+    assert list(adata.uns["dispute_colors"]) == ["#440154", "#fde725"]
+    assert domains.uns["calc_dispute"]["sources"] == ["a", "b", "c"]
+
+
+def test_calc_dispute_reference_by_source_name_does_not_vote():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b", "c")])
+
+    dispute = calc_dispute(domains, "a", adata=adata, key_added="dispute_a")
+
+    assert domains.uns["calc_dispute"]["sources"] == ["b", "c"]
+    assert dispute.notna().all()  # every cell is in one of a's sets
+    # b finds a's bands; c splits the middle one and its right band pairs with a's.
+    assert set(dispute.round(3)) == {0.0, 0.5}
+    assert set(adata.obs["dispute_a"].cat.categories) == {"0/2", "1/2"}
+
+
+def test_calc_dispute_leaves_out_the_references_own_column():
+    """Consensus sets stacked with the methods would vote for themselves."""
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b", "neighborhood")])
+
+    calc_dispute(domains, _neighborhoods(adata), adata=adata)
+
+    assert domains.uns["calc_dispute"]["sources"] == ["a", "b"]
+    assert list(adata.obs["dispute"].cat.categories) == ["0/2"]
+
+
+def test_calc_dispute_needs_a_source_besides_the_reference():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col="a")])
+    with pytest.raises(ValueError, match="no source but the reference"):
+        calc_dispute(domains, "a")
+    with pytest.raises(ValueError, match="no source"):
+        calc_dispute(domains, "spagcn")
+
+
 def test_concat_sets_and_match_colors_metadata_round_trips(tmp_path):
     adata = _bands()
     domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
@@ -343,7 +401,13 @@ def test_set_collection_holds_data_and_the_module_computes():
     """Like AnnData and Scanpy: the collection stores, celldega.set functions compute."""
     import celldega as dega
 
-    for name in ("calc_signature", "calc_population", "calc_overlap", "match_colors"):
+    for name in (
+        "calc_signature",
+        "calc_population",
+        "calc_overlap",
+        "match_colors",
+        "calc_dispute",
+    ):
         assert not hasattr(SetCollection, name)
         assert callable(getattr(dega.set, name))
     assert dega.concat_sets is dega.set.concat_sets

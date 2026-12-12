@@ -330,6 +330,8 @@ describe('the cell tooltip names the attribute shown', () => {
      const has_uniprot_info = () => false;
      const get_point_cloud_source_index = (viz_state, index) => index;
      const is_cluster_color_mode = (cats) => !cats.cat || cats.cat === 'cluster';
+     // No Yearbook portraits by attribute here.
+     const attribute_panels = () => null;
      ${strip('../global_variables/cell_attributes.js')}
      ${strip('../deck-gl/utils/tooltips.js')}
      return { make_tooltip, set_cell_attribute };`

@@ -67,27 +67,52 @@ All notable changes to Celldega are documented here. This project follows
   as Squidpy's neighborhood enrichment z-scores between a SetCollection's sets),
   matching rows and columns by name rather than position, which a tool's own
   order would otherwise silently mislabel.
+- **Yearbook portraits of datasets:** `Yearbook(entity="dataset")` shows a
+  whole dataset in each portrait instead of a cell, and its portraits share one
+  camera: pan or zoom one and they all follow, each on its own dataset. Several
+  cell attributes, `Yearbook(base_url=url, adata=adata, color=[...])`, show one
+  dataset once per attribute, to compare analyses of the same cells, such as
+  clusterings at several resolutions or the domains of several spatial-domain
+  methods. Each portrait is titled with its attribute and category count, and
+  hovering a cell lists its category in every portrait. Several datasets, a list
+  of `base_url`, show one portrait per dataset, such as the sections of a
+  cohort: only the dataset in focus loads transcripts and boundaries, and
+  zooming in on another, or clicking one of its cells, focuses it. Several
+  colors or datasets imply `entity="dataset"`; the grid is as square as fits
+  unless `rows` or `cols` set it. A portrait of a dataset works like a
+  Landscape, and `spatial_clustergram` links it to a Clustergram in the
+  browser, as it links a Landscape.
 - **Landscape grids:** `Landscape(grid=True)`, or `grid=(rows, cols)` with
-  `None` for as many as needed, shows several views under one camera: pan or
-  zoom one and they all follow. With one dataset there is a panel per
-  `cell_attr` column, to compare analyses of the same cells, such as clusterings
-  at several resolutions or the domains of several spatial-domain methods. Each
-  panel is titled with its column and category count, and hovering a cell lists
-  its category in every panel. With several datasets (a list of `base_url`s) the
-  datasets are side by side; only the focused one loads transcripts and
-  boundaries, and zooming in on another, or clicking it, focuses it. The web page
-  API takes `landscape(el, {grid: [rows, cols]})`.
-- **Consensus sets across grid panels:** a linked Clustergram selection that
-  spans the panels' columns shows each panel its own categories, so a branch of
-  a domain-by-domain overlap Clustergram shows each method's member domains in
-  that method's panel. Sets named `<source>::<set>`, as `celldega.set.concat_sets`
-  names them, go to their source's panel (`graphst::3` to the panel of
-  `graphst` or `domain_graphst`), so methods that reuse domain ids work too.
-  The clusters' panel keeps all its cells when the sets are all elsewhere: the
-  reference, such as consensus sets left out of the Clustergram.
+  `None` for as many as needed, lays several datasets (a list of `base_url`s)
+  out side by side under one camera, a group photo: only the focused one loads
+  transcripts and boundaries, and zooming in on another, or clicking it, focuses
+  it. The web page API takes `landscape(el, {grid: [rows, cols]})`.
+- **Datasets by name:** `Landscape(base_url=folder, datasets=["P1", "P2"])`,
+  and the same for a `Yearbook`, finds each dataset's DegaFiles in the folder
+  under its name, or where its name replaces `{dataset}` in `base_url`
+  (`"https://host/cohort/{dataset}/degafiles"`). The names label the datasets
+  and are the prefixes `cell_name_prefix` looks for.
+- **Dispute:** `dega.set.calc_dispute(sets, reference, adata=adata)` measures,
+  for each cell, how much the sources dispute its reference set, such as its
+  consensus neighborhood: the share of sources that pair the cell's set with
+  another reference set, or with none. `adata.obs["dispute"]` gets categories
+  such as `"3/8"` (sources disputing out of those voting), colored from no
+  dispute to the most dispute found (viridis), for a Yearbook portrait or the
+  Landscape's menu beside CELL.
+- **Consensus sets across Yearbook portraits:** a linked Clustergram selection
+  that spans the portraits' attributes shows each portrait its own categories,
+  so a branch of a domain-by-domain overlap Clustergram shows each method's
+  member domains in that method's portrait. Sets named `<source>::<set>`, as
+  `celldega.set.concat_sets` names them, go to their source's portrait
+  (`graphst::3` to the portrait of `graphst` or `domain_graphst`), so methods
+  that reuse domain ids work too. The clusters' portrait keeps all its cells
+  when the sets are all elsewhere: the reference, such as consensus sets left
+  out of the Clustergram.
 - **Matching colors:** `dega.set.match_colors(sets, reference, adata=adata)`
   colors sets so that the sets that match across sources look alike, in every
-  panel of a Landscape grid and in a Clustergram. Each source's sets are paired
+  portrait of a Yearbook and in a Clustergram, for example the domains of
+  several methods, or the clusters of several Leiden resolutions
+  (`reference="leiden_1"`). Each source's sets are paired
   one to one with the reference's sets (such as consensus sets) by the
   intersection over union of their cells and take their partner's color; sets
   with no partner get colors of their own, shared with the matching sets of
@@ -146,7 +171,8 @@ All notable changes to Celldega are documented here. This project follows
   same way.
 
 - **Tooltips above the map's overlays:** the Landscape's tooltip was drawn
-  under the scale bar, and under the titles and frames of grid panels.
+  under the scale bar, and under the titles and frames of a Yearbook's
+  portraits of datasets.
 - **Clustergram rows of cell clusters show their whole names:** set names such
   as `graphst::3` (from `concat_sets`) read in full. Only rows of features hide a
   stacked matrix's `::modality` suffix (`CDH1::rna` shows as `CDH1`); before,
@@ -182,6 +208,11 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Documentation
 
+- **Group photos and portraits:** the Visualizations overview explains when to
+  use a Landscape (a group photo: one view) or a Yearbook (portraits: a view
+  each), for one dataset with several analyses or several datasets with one,
+  and how a cohort analysis goes from the first to the second. The Landscape
+  guide covers `grid`.
 - Gallery pages put all their text above the visualization; long notes fold
   into collapsible blocks.
 - The Atera kidney Clerk case is listed in the gallery, reading its case folder

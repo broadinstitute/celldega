@@ -68,8 +68,12 @@ export const set_deck_on_view_state_change = (
     onViewStateChange: (params) => {
       // Panels (grid) share one camera: a move in one moves them all.
       if (viz_state.panels) link_panel_views(deck_ist, params);
-      // Datasets side by side (grid): the one zoomed in on takes focus.
-      viz_state.dataset_grid?.view_changed?.(params.viewState);
+      // Several datasets (grid, portraits): the one zoomed in on takes focus.
+      viz_state.dataset_grid?.view_changed?.(
+        params.viewState,
+        params.viewId,
+        params.interactionState
+      );
       // Track the latest view state (synchronously, before the debounced handler) so
       // raster capture can record the exact zoom/pan for reproducibility.
       viz_state.current_view_state = params.viewState;

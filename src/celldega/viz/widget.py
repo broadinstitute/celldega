@@ -192,54 +192,160 @@ def _grid_option(grid):
     return tuple(None if n is None else int(n) for n in shape)
 
 
-def _grid_tiles(grid, cell_attr, technology, n_datasets, known=None):
-    """The ``cell_attr`` columns a Landscape's ``grid`` tiles (none with
-    several datasets: a tile per dataset) and the grid's ``[rows, cols]``.
-
-    Args:
-        grid: ``(rows, cols)`` from :func:`_grid_option`.
-        cell_attr: The columns asked for, in order.
-        technology: The Landscape's technology.
-        n_datasets: How many datasets the Landscape shows.
-        known: The columns available (``adata.obs`` or ``meta_cell``), or
-            None when unknown.
+def _grid_shape(shape, count: int, what: str, name: str = "grid") -> list[int]:
+    """``[rows, cols]`` holding ``count`` tiles, from ``(rows, cols)``
+    (:func:`_grid_option`) with ``None`` in a dimension for as many as needed.
 
     Raises:
-        ValueError: For a point-cloud view, when none of ``cell_attr`` is
-            available, or when the grid is too small for the tiles.
+        ValueError: When the shape is too small for the tiles (``what`` names
+            them in the message, ``name`` the option).
     """
-    if _is_orbit_technology(technology):
-        raise ValueError("grid tiles 2D views; a point-cloud view orbits one 3D camera.")
-    if n_datasets > 1:
-        tiles, n_tiles, what = [], n_datasets, "datasets"
-    else:
-        tiles = list(cell_attr)
-        if known is not None:
-            missing = [name for name in tiles if name not in known]
-            if missing:
-                warnings.warn(
-                    f"grid: cell_attr {missing} not found in adata.obs; tiling the others.",
-                    stacklevel=3,
-                )
-            tiles = [name for name in tiles if name in known]
-        if not tiles:
-            raise ValueError(
-                "grid with one dataset tiles cell_attr columns of adata.obs (or "
-                f"meta_cell); none of {list(cell_attr)} is available."
-            )
-        n_tiles, what = len(tiles), "cell_attr columns"
-    rows, cols = grid
+    rows, cols = shape
     if rows is None and cols is None:
-        cols = math.ceil(math.sqrt(n_tiles))
+        cols = math.ceil(math.sqrt(count))
     if rows is None:
-        rows = math.ceil(n_tiles / cols)
+        rows = math.ceil(count / cols)
     elif cols is None:
-        cols = math.ceil(n_tiles / rows)
-    if rows * cols < n_tiles:
+        cols = math.ceil(count / rows)
+    if rows * cols < count:
         raise ValueError(
-            f"grid={grid!r} has room for {rows * cols} tiles, but there are {n_tiles} {what}."
+            f"{name}={tuple(shape)!r} has room for {rows * cols}, but there are {count} {what}."
         )
-    return tiles, [rows, cols]
+    return [rows, cols]
+
+
+def _landscape_grid(grid, technology, n_datasets: int) -> list[int]:
+    """A Landscape's ``grid`` of datasets as ``[rows, cols]``; ``[]`` when off.
+
+    Raises:
+        ValueError: For a point-cloud view, for one dataset (several attributes of
+            one dataset are a Yearbook's portraits), or when the grid is too small.
+    """
+    if not grid:
+        return []
+    if _is_orbit_technology(technology):
+        raise ValueError("grid lays out 2D datasets; a point-cloud view orbits one 3D camera.")
+    if n_datasets < 2:
+        raise ValueError(
+            "grid lays out several datasets (a list of base_url) side by side. To compare "
+            "cell_attr columns of one dataset, such as clusterings or domains, show them "
+            "as a Yearbook's portraits: Yearbook(base_url=..., adata=adata, color=[...])."
+        )
+    return _grid_shape(grid, n_datasets, "datasets")
+
+
+def _base_urls_option(raw, dataset_names=None) -> list[dict]:
+    """Datasets as ``[{"url", "label", "short_label"}, ...]``.
+
+    Args:
+        raw: A ``base_url`` string, or a list of URLs or of ``{"url", "label",
+            "short_label"}`` dicts.
+        dataset_names: Short names, one per dataset: each sets the dataset's
+            ``short_label``, and its ``label`` when that is the default.
+    """
+    if not isinstance(raw, list):
+        return [{"url": raw, "label": "Dataset 1", "short_label": "DS-1"}] if raw else []
+    datasets = []
+    for i, item in enumerate(raw):
+        if isinstance(item, dict):
+            datasets.append(
+                {
+                    "url": item.get("url", ""),
+                    "label": item.get("label", f"Dataset {i + 1}"),
+                    "short_label": item.get("short_label", f"DS-{i + 1}"),
+                }
+            )
+        else:
+            datasets.append(
+                {"url": str(item), "label": f"Dataset {i + 1}", "short_label": f"DS-{i + 1}"}
+            )
+    if dataset_names and isinstance(dataset_names, list):
+        for i, name in enumerate(dataset_names):
+            if i < len(datasets) and name:
+                datasets[i]["short_label"] = str(name)
+                if datasets[i]["label"] == f"Dataset {i + 1}":
+                    datasets[i]["label"] = str(name)
+    return datasets
+
+
+def _dataset_urls(base_url, datasets) -> list[dict]:
+    """Datasets named in one folder, as ``[{"url", "label", "short_label"}, ...]``.
+
+    Each dataset's DegaFiles are in the folder ``base_url``, under the
+    dataset's name (``f"{base_url}/{name}"``), or where its name replaces
+    ``{dataset}`` in ``base_url``, for datasets kept deeper
+    (``"https://host/cohort/{dataset}/degafiles"``). The names label the
+    datasets.
+
+    Raises:
+        ValueError: If ``base_url`` is not one folder, or no dataset is named.
+    """
+    names = [datasets] if isinstance(datasets, str) else [str(name) for name in datasets]
+    if not names:
+        raise ValueError("datasets is empty: name the datasets in the folder base_url.")
+    if isinstance(base_url, os.PathLike):
+        base_url = os.fspath(base_url)
+    if not isinstance(base_url, str) or not base_url:
+        raise ValueError(
+            "datasets names the datasets in one folder: give that folder as base_url "
+            "(a URL or a path), not a list of datasets."
+        )
+    if "{dataset}" in base_url:
+        urls = [base_url.replace("{dataset}", name) for name in names]
+    else:
+        urls = [f"{base_url.rstrip('/')}/{name.strip('/')}" for name in names]
+    return [
+        {"url": url, "label": name, "short_label": name}
+        for url, name in zip(urls, names, strict=True)
+    ]
+
+
+#: What a Yearbook's portraits show (its ``entity``).
+YEARBOOK_ENTITIES = ("cell", "dataset")
+
+
+def _color_option(color) -> list[str]:
+    """A Yearbook's ``color``, one attribute or several, as a list without repeats."""
+    if color is None:
+        return []
+    if isinstance(color, str):
+        return [color]
+    return list(dict.fromkeys(str(name) for name in color))
+
+
+def _check_yearbook_entity(entity, colors: list, datasets: list, kwargs: dict) -> None:
+    """Check that a Yearbook's portraits compare one thing at a time.
+
+    Raises:
+        ValueError: For an unknown entity, portraits of cells with several datasets
+            or colors, several datasets in several colors, or cells chosen for
+            portraits of datasets.
+    """
+    if entity not in YEARBOOK_ENTITIES:
+        raise ValueError(f"entity takes 'cell' or 'dataset', not {entity!r}.")
+    if entity == "cell":
+        if len(datasets) > 1:
+            raise ValueError(
+                "Portraits of cells come from one dataset; several base_url make a "
+                "portrait per dataset (entity='dataset')."
+            )
+        if len(colors) > 1:
+            raise ValueError(
+                "Portraits of cells take one color; several colors make a portrait "
+                "each of one dataset (entity='dataset')."
+            )
+        return
+    if len(datasets) > 1 and len(colors) > 1:
+        raise ValueError(
+            "A Yearbook compares several datasets in one color, or one dataset in "
+            "several colors, not both."
+        )
+    chosen = [name for name in ("cells", "selection", "front_end_query") if kwargs.get(name)]
+    if chosen:
+        raise ValueError(
+            f"{', '.join(chosen)} choose portraits of cells (entity='cell'); portraits "
+            "of datasets show whole datasets."
+        )
 
 
 # Column of the per-cell payloads (cell metadata, UMAP, centroids) holding each
@@ -1094,6 +1200,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     directly; optional ``adata`` supplies metadata, colors, and UMAP positions.
     See the Landscape guide and File Formats documentation for storage layouts.
 
+    A Landscape is a group photo: one view under one camera, of one dataset or,
+    with ``grid``, of several side by side. A :class:`Yearbook` gives each
+    dataset, or each analysis of one dataset, a portrait of its own.
+
     Args:
         ini_x (float): The initial x-coordinate of the view.
         ini_y (float): The initial y-coordinate of the view.
@@ -1118,7 +1228,14 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             zarr_url. Can be a single string
             or a list of dicts with 'url' and 'label' keys for multiple datasets.
             Example: [{'url': 'http://...', 'label': 'Dataset1'}, ...]
-            You can also pass a simple list of URL strings.
+            You can also pass a simple list of URL strings. With ``datasets``,
+            the folder that holds the datasets.
+        datasets (list[str], optional): Datasets by name, in the folder
+            ``base_url``: each dataset's DegaFiles are at
+            ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
+            in ``base_url`` (``"https://host/cohort/{dataset}/degafiles"``). The
+            names label the datasets in the dropdown and in ``grid``, and are the
+            prefixes ``cell_name_prefix`` looks for.
         zarr_url (str or Path, optional): A single-cell AnnData Zarr store to read
             instead of DegaFiles (``technology="Chromium"``, the default with
             ``zarr_url``): an http(s) URL, e.g. on Hugging Face, or a local path
@@ -1164,15 +1281,16 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             composition bars. Default: "leiden".
         cell_attr (list of str, optional): Cell attributes to expose. The
             cluster_attr is always included. Default: ["leiden"].
-        grid (bool or tuple, optional): Show the Landscape as a grid of
-            tiles that share one camera. With one dataset, a tile per
-            ``cell_attr`` column, in order (an analysis comparison, e.g.
-            clusterings at several resolutions); the columns come from
-            ``adata.obs``. With several datasets (``base_url`` list), a tile per
-            dataset (a dataset comparison). ``True`` makes the grid as square as
+        grid (bool or tuple, optional): With several datasets (a list of
+            ``base_url``), lay them out side by side in one view, a group photo
+            under one camera: zooming in on a dataset, or clicking one of its
+            cells, brings it into focus, and only the dataset in focus loads
+            transcripts and cell boundaries. ``True`` makes the grid as square as
             fits; ``(rows, cols)`` sets it, e.g. ``(2, 2)`` or ``(1, 4)``, and
             ``None`` in one dimension means as many as needed, e.g.
-            ``(None, 3)``. Not for point-cloud (3D) views. Default: False.
+            ``(None, 3)``. Not for point-cloud (3D) views. To compare several
+            ``cell_attr`` columns of one dataset, or datasets each in a view of its
+            own, use a :class:`Yearbook`. Default: False.
         landscape_state (str, optional): "spatial", "umap", or "xy", depending
             on the available data. Single-cell data defaults to UMAP when
             supplied, otherwise XY.
@@ -1304,12 +1422,9 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     # obs column driving the cluster color legend/meta_cluster_parquet key field
     cluster_attr = traitlets.Unicode("leiden").tag(sync=True)
 
-    #: ``[rows, cols]`` of the grid of tiles set by ``grid``, one per
-    #: ``grid_cell_attr`` column (one dataset) or one per dataset; empty
-    #: without ``grid``.
+    #: ``[rows, cols]`` of the grid of datasets set by ``grid``; empty without
+    #: ``grid``.
     grid_shape = traitlets.List(trait=traitlets.Int(), default_value=[]).tag(sync=True)
-    #: The ``cell_attr`` columns tiled by ``grid`` with one dataset.
-    grid_cell_attr = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
 
     segmentation = traitlets.Unicode("default").tag(sync=True)
 
@@ -1587,10 +1702,6 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         cell_attr = list(kwargs.pop("cell_attr", ["leiden"]))
         # (rows, cols), None in a dimension for as many as needed; None if off.
         grid = _grid_option(kwargs.pop("grid", False))
-        grid_shape: list[int] = []
-        # With one dataset, grid tiles cell_attr as given (before the cluster
-        # attribute and "color" are added below).
-        grid_cell_attr = list(dict.fromkeys(map(str, cell_attr))) if grid else []
         # Attribute (obs column) that drives the cluster color legend. Defaults to
         # "leiden" for backward compatibility; set e.g. cluster_attr="cell_type" to
         # color by any categorical attribute.
@@ -1626,52 +1737,18 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         # nbhd_edit can now be True even when nbhd data is provided,
         # allowing users to edit pre-loaded neighborhood polygons
 
-        # Handle base_url which can be a string, list of strings, or list of dicts
-        # Also accept base_urls directly for convenience
+        # base_url can be a string, a list of strings or a list of dicts; base_urls
+        # is accepted too. dataset_names are short names for the dataset menu, and
+        # datasets names the datasets in the folder base_url.
         raw_base_url = kwargs.pop("base_urls", None) or kwargs.get("base_url", "")
-        # Optional dataset_names for short display names in dropdown
-        dataset_names = kwargs.pop("dataset_names", None)
-        base_urls_list = []
-
-        if isinstance(raw_base_url, list):
-            # Convert list to standardized format
-            for i, item in enumerate(raw_base_url):
-                if isinstance(item, dict):
-                    # Already in dict format with 'url' and optionally 'label'
-                    url = item.get("url", "")
-                    label = item.get("label", f"Dataset {i + 1}")
-                    short_label = item.get("short_label", f"DS-{i + 1}")
-                    base_urls_list.append({"url": url, "label": label, "short_label": short_label})
-                else:
-                    # Just a string URL, create a label from the index
-                    base_urls_list.append(
-                        {
-                            "url": str(item),
-                            "label": f"Dataset {i + 1}",
-                            "short_label": f"DS-{i + 1}",
-                        }
-                    )
-
-            # Apply dataset_names if provided (overrides short_label)
-            if dataset_names and isinstance(dataset_names, list):
-                for i, name in enumerate(dataset_names):
-                    if i < len(base_urls_list) and name:
-                        base_urls_list[i]["short_label"] = str(name)
-                        # Also use as label if label is default
-                        if base_urls_list[i]["label"] == f"Dataset {i + 1}":
-                            base_urls_list[i]["label"] = str(name)
-
-            # Set the first URL as the primary base_url
-            if base_urls_list:
-                kwargs["base_url"] = base_urls_list[0]["url"]
-            kwargs["base_urls"] = base_urls_list
-        else:
-            # Single string URL
-            if raw_base_url:
-                base_urls_list = [
-                    {"url": raw_base_url, "label": "Dataset 1", "short_label": "DS-1"}
-                ]
-            kwargs["base_urls"] = base_urls_list
+        named = kwargs.pop("datasets", None)
+        if named is not None:
+            raw_base_url = _dataset_urls(raw_base_url, named)
+        base_urls_list = _base_urls_option(raw_base_url, kwargs.pop("dataset_names", None))
+        if isinstance(raw_base_url, list) and base_urls_list:
+            # The first dataset is the one shown first.
+            kwargs["base_url"] = base_urls_list[0]["url"]
+        kwargs["base_urls"] = base_urls_list
 
         base_path = (kwargs.get("base_url") or "") + "/"
         path_transformation_matrix = base_path + "micron_to_image_transform.csv"
@@ -1833,20 +1910,9 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 else:
                     pq_centroids = _df_to_bytes(centroid_df)
 
-        if grid:
-            if adata is not None:
-                known = cell_attr
-            elif isinstance(meta_cell_df, pd.DataFrame):
-                known = list(meta_cell_df.columns)
-            else:
-                known = None
-            grid_cell_attr, grid_shape = _grid_tiles(
-                grid,
-                grid_cell_attr,
-                kwargs.get("technology", self.technology),
-                n_datasets=len(base_urls_list),
-                known=known,
-            )
+        grid_shape = _landscape_grid(
+            grid, kwargs.get("technology", self.technology), len(base_urls_list)
+        )
 
         if isinstance(meta_cell_df, pd.DataFrame):
             sent = meta_cell_df if meta_cell_sent is None else meta_cell_sent
@@ -1892,7 +1958,6 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         if cell_attr_colors:
             self.cell_attr_colors = cell_attr_colors
         self.grid_shape = grid_shape
-        self.grid_cell_attr = grid_cell_attr
         self.centroids_url = centroids_url
 
         # store DataFrames locally without syncing to the frontend
@@ -6392,15 +6457,51 @@ def _composition_matrix_inputs(
 
 class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, CelldegaWidget):
     """
-    A widget for visualizing cell portraits in a yearbook-style grid layout.
+    Parallel views in a grid: portraits of cells, or of whole datasets.
 
-    This widget creates a grid of cell "portraits" - zoomed-in views centered on
-    selected cells. All portraits share synchronized zoom state but display different
-    spatial regions. The control panel works similarly to Landscape, showing gene
-    and cell bars based on visible content.
+    Where a :class:`Landscape` is a group photo, one view under one camera, a
+    Yearbook is a page of portraits, a view each. What they show is the
+    Yearbook's ``entity``:
+
+    - ``"cell"`` (the default): portraits of cells, zoomed-in views centered on
+      the cells of ``cells``, ``selection`` or ``front_end_query``, paged by
+      the grid. The portraits share their zoom but show different places.
+    - ``"dataset"``: portraits of whole datasets, either one dataset once per
+      ``color`` (comparing analyses of the same cells, such as clusterings at
+      several resolutions or the domains of several methods) or one portrait
+      per dataset of ``base_url`` (comparing datasets, such as the sections of a
+      cohort). The portraits share one camera: pan or zoom one and they all
+      follow, each on its own dataset. A dataset portrait works like a
+      Landscape, and links to a Clustergram as one does
+      (:func:`celldega.viz.spatial_clustergram`).
+
+    A portrait compares one thing at a time: several datasets in one color, or
+    one dataset in several colors.
+
+    The control panel works similarly to Landscape, showing gene and cell bars
+    based on visible content.
 
     Args:
-        base_url (str): The base URL for the dataset.
+        base_url (str or list): The dataset's DegaFiles URL. A list of URLs, or
+            of ``{"url", "label"}`` dicts, makes a portrait per dataset
+            (``entity="dataset"``), titled by its label. With ``datasets``, the
+            folder that holds the datasets.
+        datasets (list[str], optional): Datasets by name, in the folder
+            ``base_url``: each dataset's DegaFiles are at
+            ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
+            in ``base_url``. Several make a portrait each, titled by its name.
+        entity (str, optional): What each portrait shows: ``"cell"`` or
+            ``"dataset"``. Default: ``"dataset"`` with several datasets or
+            several ``color`` attributes, else ``"cell"``.
+        color (str or list[str], optional): The cell attribute (``adata.obs``
+            column) the cells are colored by. Several, with one dataset, make a
+            portrait each (``entity="dataset"``), titled by the attribute and its
+            number of categories; hovering a cell lists its category in every
+            portrait. ``adata.uns[f"{attr}_colors"]`` colors each attribute's
+            categories (see :func:`celldega.set.match_colors`). Default:
+            ``cluster_attr``.
+        dataset_names (list[str], optional): Short names for the datasets of a
+            ``base_url`` list.
         cells (list, optional): List of cell identifiers to display as portraits.
             If not provided and no query is given, random cells will be selected.
         selected_cells (list[str], optional): IDs checked in the portrait grid.
@@ -6446,7 +6547,19 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         height (int): Widget height in pixels.
         segmentation (str): Segmentation version to use. Default is "default".
         adata (AnnData, optional): AnnData object for cell metadata.
-        cell_attr (list): List of cell attributes to extract from adata.
+        cluster_attr (str, optional): The cell attribute whose categories are the
+            clusters: the legend, the cell bars and a linked Clustergram's columns.
+            Default: the first ``color``, else ``"leiden"``.
+        cell_attr (list): List of cell attributes to extract from adata. Default:
+            the ``color`` attributes, else ``["leiden"]``; ``color`` and
+            ``cluster_attr`` are always included.
+        cell_name_prefix (bool, optional): ``adata.obs_names`` are
+            ``"<dataset>_<cell>"``, so one AnnData can describe several datasets
+            whose cells share names (see :class:`Landscape`). Default: False.
+
+    With ``entity="dataset"``, ``rows`` and ``cols`` default to a grid as square
+    as fits the portraits, and one given alone gets as many of the other as
+    needed. The portraits are not paged: the grid must have room for them all.
 
     Example::
 
@@ -6476,14 +6589,47 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             cols=2,
             portrait_size_um=100,
         )
+
+        # One dataset in several colors: a portrait per clustering
+        yb = Yearbook(
+            base_url="https://path-to-dataset",
+            adata=adata,
+            color=["leiden_0.5", "leiden_1", "leiden_2"],
+        )
+
+        # Several datasets in one color: a portrait per section, each in a
+        # folder of cohort_url named after it
+        yb = Yearbook(
+            base_url=cohort_url,
+            datasets=["section_1", "section_2", "section_3"],
+            adata=adata,
+            color="cell_type",
+            cell_name_prefix=True,
+        )
     """
 
     _esm = _WIDGET_ESM
     component = traitlets.Unicode("Yearbook").tag(sync=True)
 
     base_url = traitlets.Unicode("").tag(sync=True)
+    #: The datasets, ``[{"url", "label", "short_label"}, ...]``: a portrait each
+    #: when there are several (``entity="dataset"``).
+    base_urls = traitlets.List(trait=traitlets.Dict(), default_value=[]).tag(sync=True)
     token = traitlets.Unicode("").tag(sync=True)
     creds = traitlets.Dict({}).tag(sync=True)
+
+    #: What each portrait shows: ``"cell"`` or ``"dataset"`` (read-only after
+    #: construction: the two draw differently).
+    entity = traitlets.Enum(YEARBOOK_ENTITIES, default_value="cell").tag(sync=True)
+    #: The cell attributes the cells are colored by: a portrait each when there are
+    #: several (``entity="dataset"``, one dataset).
+    color = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
+
+    # Portraits of datasets link as a Landscape does (spatial_clustergram): a
+    # Clustergram click, the clusters highlighted, a gene focused in Enrich.
+    update_trigger = traitlets.Dict().tag(sync=True)
+    selected_clusters = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
+    focused_gene = traitlets.Unicode("").tag(sync=True)
 
     # Cell list to display as portraits
     cells = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
@@ -6559,6 +6705,8 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             kwargs["num_cols"] = kwargs.pop("cols")
         elif "cols" in kwargs:
             kwargs.pop("cols")  # Remove duplicate
+        # The grid asked for: portraits of datasets fill in what is not given.
+        shape = (kwargs.get("num_rows"), kwargs.get("num_cols"))
 
         # `query` was renamed to `front_end_query` to disambiguate the stateless
         # browser query from Python-side cell selections.
@@ -6572,6 +6720,20 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
                 kwargs["front_end_query"] = kwargs.pop("query")
             else:
                 kwargs.pop("query")
+
+        raw_base_url = kwargs.pop("base_urls", None) or kwargs.get("base_url", "")
+        named = kwargs.pop("datasets", None)
+        if named is not None:
+            raw_base_url = _dataset_urls(raw_base_url, named)
+        datasets = _base_urls_option(raw_base_url, kwargs.pop("dataset_names", None))
+        if datasets:
+            kwargs["base_url"] = datasets[0]["url"]
+        kwargs["base_urls"] = datasets
+        colors = _color_option(kwargs.pop("color", None))
+        entity = kwargs.pop("entity", None)
+        if entity is None:
+            entity = "dataset" if len(datasets) > 1 or len(colors) > 1 else "cell"
+        _check_yearbook_entity(entity, colors, datasets, kwargs)
 
         selection = kwargs.pop("selection", None)
         if selection is not None:
@@ -6593,15 +6755,54 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         meta_cell_df = kwargs.pop("meta_cell", None)
         meta_cluster = kwargs.pop("meta_cluster", None)
         meta_cluster_df = None
-        cell_attr = list(kwargs.pop("cell_attr", ["leiden"]))
-        # Attribute (obs column) driving the cluster legend; default "leiden".
-        cluster_attr = kwargs.pop("cluster_attr", "leiden")
-        if cluster_attr not in cell_attr:
-            cell_attr.append(cluster_attr)
+
+        if adata is not None:
+            known = list(adata.obs.columns)
+        elif isinstance(meta_cell_df, pd.DataFrame):
+            known = list(meta_cell_df.columns)
+        else:
+            known = None
+        if len(colors) > 1 and known is not None:
+            missing = [name for name in colors if name not in known]
+            if missing:
+                warnings.warn(
+                    f"Yearbook: color {missing} not found in adata.obs; showing the others.",
+                    stacklevel=2,
+                )
+            colors = [name for name in colors if name in known]
+            if not colors:
+                raise ValueError(
+                    "Yearbook(color=[...]) colors cells by adata.obs (or meta_cell) "
+                    "columns; none of them is available."
+                )
+
+        # Attribute (obs column) driving the cluster legend: the first color,
+        # else "leiden".
+        cluster_attr = kwargs.pop("cluster_attr", None) or (colors[0] if colors else "leiden")
+        cell_attr = kwargs.pop("cell_attr", None)
+        cell_attr = list(colors or ["leiden"]) if cell_attr is None else list(cell_attr)
+        for name in [*colors, cluster_attr]:
+            if name not in cell_attr:
+                cell_attr.append(name)
         cell_attr_colors: dict = {}
+
+        if entity == "dataset":
+            portraits = len(datasets) if len(datasets) > 1 else max(1, len(colors))
+            for n in shape:
+                if n is not None and not (
+                    isinstance(n, numbers.Integral) and not isinstance(n, bool) and n > 0
+                ):
+                    raise ValueError(f"rows and cols take positive integers, not {n!r}.")
+            kwargs["num_rows"], kwargs["num_cols"] = _grid_shape(
+                shape, portraits, "portraits", name="(rows, cols)"
+            )
+        kwargs["entity"] = entity
+        kwargs["color"] = colors
 
         # Get cell_name_prefix setting (same as Landscape)
         cell_name_prefix_setting = kwargs.get("cell_name_prefix", False)
+        # The AnnData's rows sent, with each row's dataset when it covers several.
+        meta_cell_sent = None
 
         def _df_to_bytes(df):
             import io
@@ -6630,12 +6831,19 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
                 meta_cell_df.index.name = "cell_id"
 
             # Keyed by DegaFiles cell name. With cell_name_prefix, obs names are
-            # "<dataset>_<cell>"; an AnnData covering several datasets keeps the
-            # rows of this one when their prefix is dataset_name (as in Landscape).
+            # "<dataset>_<cell>": portraits of cells keep the rows of their dataset
+            # (prefix dataset_name), and portraits of datasets find each row's
+            # dataset as a Landscape does.
             cell_names = _CellNames(
-                obs.index, (), kwargs.get("dataset_name") or "", enabled=cell_name_prefix_setting
+                obs.index,
+                datasets if entity == "dataset" else (),
+                kwargs.get("dataset_name") or "",
+                enabled=cell_name_prefix_setting,
             )
+            if entity == "dataset":
+                cell_names.record_prefixes(datasets)
             meta_cell_df = cell_names.frame(meta_cell_df)
+            meta_cell_sent = cell_names.with_dataset(meta_cell_df)
 
             if cluster_attr in obs.columns:
                 cluster_counts = cell_names.counts(obs[cluster_attr])
@@ -6657,7 +6865,8 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
                 pq_meta_cluster = _df_to_bytes(meta_cluster_df)
 
         if isinstance(meta_cell_df, pd.DataFrame):
-            pq_meta_cell = _df_to_bytes(meta_cell_df.reset_index())
+            sent = meta_cell_df if meta_cell_sent is None else meta_cell_sent
+            pq_meta_cell = _df_to_bytes(sent.reset_index())
 
         if isinstance(meta_cluster, pd.DataFrame):
             pq_meta_cluster = _df_to_bytes(meta_cluster.reset_index())
@@ -6675,6 +6884,7 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
 
         super().__init__(**kwargs)
 
+        self.cell_attr = cell_attr
         self.cluster_attr = cluster_attr
         if cell_attr_colors:
             self.cell_attr_colors = cell_attr_colors

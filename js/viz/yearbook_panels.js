@@ -1,16 +1,28 @@
 /**
- * Analysis comparison: with `grid` and one dataset, a Landscape shows the same
- * cells several ways at once, a panel (tile) per `cell_attr` column (e.g.
- * clusterings at four resolutions), in a grid of `grid_shape` [rows, cols].
+ * A Yearbook of datasets (entity 'dataset', drawn by viz/landscape_ist.js): a
+ * portrait (panel) per `color` attribute of one dataset, comparing analyses of
+ * the same cells (kind 'attrs', e.g. clusterings at four resolutions), or per
+ * dataset of `base_urls`, comparing datasets (kind 'datasets', e.g. the
+ * sections of a cohort), in a grid of [num_rows, num_cols].
  *
  * One deck.gl canvas holds a grid of views, 'panel-0', 'panel-1', ... (see
- * deck-gl/core/views.js make_panel_views), that share one camera. Every layer
- * draws in every panel except the cells and their boundaries: those get a copy
- * per panel, colored by that panel's column (panel_cell_layers,
- * panel_path_layers), and panel_layer_filter draws each copy in its panel.
+ * deck-gl/core/views.js make_panel_views), that share one camera.
  *
- * A selection works as in a single view, on the attribute cells are shown by
- * (the ▾ beside CELL): clicking a cell, a boundary or a category there shows
+ * Datasets: the datasets are stacked, each centered where the dataset in focus
+ * is (viz/landscape_datasets.js), and each panel draws only its own dataset's
+ * layers (make_panel_layer_filter), so they all follow the camera, each on its
+ * dataset. As in a Landscape's grid, only the dataset in focus loads
+ * transcripts and boundaries; zooming in on another, or clicking one of its
+ * cells, focuses it.
+ *
+ * Attributes: every layer draws in every panel except the cells and their
+ * boundaries: those get a copy per panel, colored by that panel's column
+ * (panel_cell_layers, panel_path_layers), and make_panel_layer_filter draws each
+ * copy in its panel.
+ *
+ * With attributes, a selection works as in a single view, on the attribute
+ * cells are shown by (the ▾ beside CELL): clicking a cell, a boundary or a
+ * category there shows
  * that panel's attribute first (show_panel_attribute, in
  * global_variables/cell_attributes.js), and a linked
  * Clustergram's clusters find their panel by name (panel_of_categories). Every
@@ -44,13 +56,21 @@ import {
 /** A panel's copy of a layer is `<layer id>::panel-<i>`. */
 const PANEL_LAYER_ID = /::panel-(\d+)$/;
 
+/**
+ * Another dataset's layer (viz/landscape_datasets.js): its index. Every other
+ * layer is the focused dataset's.
+ */
+const DATASET_LAYER_ID = /^dataset-(?:background|image|cells)-(\d+)(?:-|$)/;
+
+const active_dataset = (viz_state) =>
+  viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
+
 const panel_layer_id = (id, index) => `${id}::${PANEL_VIEW_PREFIX}${index}`;
 
 /**
- * The grid for `count` panels: `shape` [rows, cols] (the Landscape's
- * `grid_shape`), where a missing or 0 dimension is as many as needed and a
- * missing shape is as square as fits. A shape too small for the panels is
- * ignored.
+ * The grid for `count` panels (or a Landscape's datasets): `shape` [rows,
+ * cols], where a missing or 0 dimension is as many as needed and a missing
+ * shape is as square as fits. A shape too small for the panels is ignored.
  */
 export const panel_grid = (count, shape = []) => {
   const [rows_in, cols_in] = Array.isArray(shape) ? shape : [];
@@ -67,17 +87,39 @@ export const panel_grid = (count, shape = []) => {
   return { rows: Math.max(1, rows), cols: Math.max(1, cols) };
 };
 
+/** A dataset's title: its full label (the grid has room, unlike the menu). */
+const dataset_label = (dataset, index) =>
+  String(dataset?.label || dataset?.short_label || `DS-${index + 1}`);
+
 /**
- * `viz_state.panels` for a Landscape's `grid_cell_attr` (columns, one per
- * panel) and `grid_shape`: null without them, and for 3D point clouds (one
- * orbiting camera has no grid).
+ * `viz_state.panels` for a Yearbook of datasets (`entity` 'dataset'): a panel
+ * per `color` attribute of one dataset (kind 'attrs'), or per dataset of
+ * `base_urls` (kind 'datasets'; also one dataset in one color), in a grid of
+ * `shape` [num_rows, num_cols]. Null for anything else, and for 3D point clouds
+ * (one orbiting camera has no grid).
+ *
+ * @param {{entity?: string, color?: string[], base_urls?: object[],
+ *   shape?: number[]}} options - The Yearbook's model values.
+ * @param {string} [technology]
  */
-export const ini_panels = (names, shape = [], technology = '') => {
-  const attrs = Array.isArray(names) ? names.map(String).filter(Boolean) : [];
-  if (attrs.length === 0 || is_orbit_technology(technology)) return null;
+export const ini_panels = (
+  { entity, color, base_urls, shape } = {},
+  technology = ''
+) => {
+  if (entity !== 'dataset' || is_orbit_technology(technology)) return null;
+  const attrs = Array.isArray(color) ? color.map(String).filter(Boolean) : [];
+  const datasets = Array.isArray(base_urls) ? base_urls : [];
+  const by_attrs = datasets.length < 2 && attrs.length > 1;
+  const labels = by_attrs
+    ? attrs
+    : (datasets.length ? datasets : [{}]).map(dataset_label);
   return {
-    attrs,
-    grid: panel_grid(attrs.length, shape),
+    kind: by_attrs ? 'attrs' : 'datasets',
+    // Each panel's attribute (kind 'attrs'; none: the attribute shown).
+    attrs: by_attrs ? attrs : [],
+    labels,
+    count: labels.length,
+    grid: panel_grid(labels.length, shape),
     // Per-cell categories of each column, for the cells shown (panel_info).
     cache: { names: null, meta: null, columns: new Map() },
     // Each panel's cell layer data, kept per cell layer data (panel_cell_layers).
@@ -85,6 +127,10 @@ export const ini_panels = (names, shape = [], technology = '') => {
     titles: [],
   };
 };
+
+/** The panels when they show attributes (kind 'attrs'), else null. */
+export const attribute_panels = (viz_state) =>
+  viz_state?.panels?.kind === 'attrs' ? viz_state.panels : null;
 
 /**
  * Each panel's attribute, the cells' categories (in cell order) and colors, its
@@ -94,6 +140,7 @@ export const ini_panels = (names, shape = [], technology = '') => {
  */
 export const panel_info = (viz_state) => {
   const { panels, cats } = viz_state;
+  if (!attribute_panels(viz_state)) return [];
   const { cache } = panels;
   if (cache.names !== cats.cell_names_array || cache.meta !== cats.meta_cell) {
     cache.names = cats.cell_names_array;
@@ -166,6 +213,7 @@ export const panel_selections = (viz_state, infos = panel_info(viz_state)) => {
   const { cats } = viz_state;
   const wanted = [...new Set((cats.selected_cats || []).map(String))];
   if (
+    !attribute_panels(viz_state) ||
     wanted.length === 0 ||
     !is_cluster_color_mode(cats) ||
     viz_state.highlighted_cells?.size > 0
@@ -186,10 +234,21 @@ export const panel_selections = (viz_state, infos = panel_info(viz_state)) => {
   return spans ? sets : null;
 };
 
-/** Panel titles: the attribute and how many categories the cells shown have. */
+/**
+ * Panel titles: the attribute and how many categories the cells shown have, or
+ * the dataset, in bold when it is in focus.
+ */
 export const update_panel_titles = (viz_state, infos = null) => {
   const titles = viz_state.panels?.titles || [];
   if (titles.length === 0) return;
+  if (!attribute_panels(viz_state)) {
+    const focused = active_dataset(viz_state);
+    titles.forEach((title, index) => {
+      title.textContent = viz_state.panels.labels[index] ?? '';
+      title.style.fontWeight = index === focused ? '600' : '400';
+    });
+    return;
+  }
   (infos || panel_info(viz_state)).forEach(({ attr, count }, index) => {
     if (titles[index]) titles[index].textContent = `${attr} (${count})`;
   });
@@ -203,7 +262,7 @@ export const update_panel_titles = (viz_state, infos = null) => {
 export const panel_cell_layers = (cell_layer, viz_state) => {
   const data = cell_layer?.props?.data;
   const fill = data?.attributes?.getFillColor;
-  if (!viz_state.panels || !fill) return [cell_layer];
+  if (!attribute_panels(viz_state) || !fill) return [cell_layer];
 
   let panel_data = viz_state.panels.cell_data.get(data);
   if (!panel_data) {
@@ -257,7 +316,7 @@ const panel_path_color = (viz_state, info, d, selected = null) => {
 
 /** The boundary layer's copy for each panel, colored by the panel's attribute. */
 export const panel_path_layers = (path_layer, viz_state) => {
-  if (!viz_state.panels || !path_layer) return [path_layer];
+  if (!attribute_panels(viz_state) || !path_layer) return [path_layer];
   const triggers = path_layer.props.updateTriggers || {};
   const infos = panel_info(viz_state);
   const selections = panel_selections(viz_state, infos);
@@ -279,11 +338,27 @@ export const panel_path_layers = (path_layer, viz_state) => {
   });
 };
 
-/** deck.gl layerFilter: a panel's copy of a layer draws in its panel only. */
-export const panel_layer_filter = ({ layer, viewport }) => {
-  const match = PANEL_LAYER_ID.exec(layer.id);
-  return !match || viewport.id === `${PANEL_VIEW_PREFIX}${match[1]}`;
-};
+/**
+ * deck.gl layerFilter for the panels (deck.gl passes each root layer): a
+ * panel's copy of a layer draws in its panel only (attributes); a panel draws
+ * its own dataset's layers only (datasets), the focused dataset's being every
+ * layer but the other datasets'.
+ */
+export const make_panel_layer_filter =
+  (viz_state) =>
+  ({ layer, viewport }) => {
+    const panel = panel_index(viewport?.id);
+    if (panel < 0) return true;
+    if (attribute_panels(viz_state)) {
+      const match = PANEL_LAYER_ID.exec(layer.id);
+      return !match || Number(match[1]) === panel;
+    }
+    // Each panel is titled with its dataset's name instead.
+    if (layer.id === 'dataset-labels') return false;
+    const match = DATASET_LAYER_ID.exec(layer.id);
+    const dataset = match ? Number(match[1]) : active_dataset(viz_state);
+    return dataset === panel;
+  };
 
 /**
  * The panels' frames and titles, over the map (`root`, positioned): thin lines
@@ -300,7 +375,7 @@ export const make_panel_frames = (root, viz_state) => {
     zIndex: '5',
   });
   const { cols, rows } = panels.grid;
-  panels.titles = panels.attrs.map((attr, index) => {
+  panels.titles = panels.labels.map((label, index) => {
     const col = index % cols;
     const row = Math.floor(index / cols);
     const frame = document.createElement('div');
@@ -327,12 +402,13 @@ export const make_panel_frames = (root, viz_state) => {
       lineHeight: '1.4',
       whiteSpace: 'nowrap',
     });
-    title.textContent = attr;
+    title.textContent = label;
     frame.appendChild(title);
     overlay.appendChild(frame);
     return title;
   });
   root.appendChild(overlay);
+  update_panel_titles(viz_state, []);
   return overlay;
 };
 
@@ -343,7 +419,7 @@ export const make_panel_frames = (root, viz_state) => {
  * share category names (e.g. Leiden clusters '0', '1', ...).
  */
 export const panel_of_categories = (viz_state, names = []) => {
-  if (!viz_state.panels) return -1;
+  if (!attribute_panels(viz_state)) return -1;
   const wanted = (names || [])
     .filter((name) => name !== undefined && name !== null)
     .map(String);
@@ -366,14 +442,18 @@ export const panel_of_categories = (viz_state, names = []) => {
 
 /** Whether `name` (an attribute) is one the panels show. */
 export const is_panel_attribute = (viz_state, name) =>
-  Boolean(viz_state.panels?.attrs?.includes(String(name ?? '')));
+  Boolean(attribute_panels(viz_state)?.attrs?.includes(String(name ?? '')));
 
 /**
  * Tooltip lines for a cell in the panels: each panel's attribute and the cell's
  * category in it, the hovered panel's in bold.
  */
 export const panel_tooltip_html = (viz_state, cell_index, view_id, escape) => {
-  if (!viz_state.panels || cell_index === undefined || cell_index < 0)
+  if (
+    !attribute_panels(viz_state) ||
+    cell_index === undefined ||
+    cell_index < 0
+  )
     return '';
   const hovered = panel_index(view_id);
   return panel_info(viz_state)

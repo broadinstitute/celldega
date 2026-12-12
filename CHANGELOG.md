@@ -121,6 +121,10 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Changed
 
+- **anndata 0.12.7 or later** is required. Earlier 0.12 releases install
+  beside pandas 3 but cannot write its strings, so in an environment that
+  already had pandas 3, writing an AnnData, MuData or Zarr store failed;
+  anndata 0.12.7 keeps pandas below 3.
 - **Clustergram clicks replace a linked Yearbook's query** instead of adding to
   it: a cluster's column shows a random sample of its cells, a gene's row the
   cells expressing it most, and a tile (now outlined in blue until the next

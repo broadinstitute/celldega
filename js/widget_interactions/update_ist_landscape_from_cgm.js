@@ -194,6 +194,15 @@ export const update_ist_landscape_from_cgm = async (
   if (!click_type) {
     return;
   }
+  // What the click selects, kept with the names it describes for a Yearbook's
+  // portraits (panel_selections, in viz/yearbook_panels.js): the category
+  // values of its rows or columns (e.g. the consensus neighborhoods of a group
+  // of domains) and the sources the Clustergram compares (null: not sent).
+  viz_state.cats.clicked_selection = {
+    names: clicked_names(click_type, click_info.value).map(String),
+    categories: click_info.value?.categories || {},
+    sources: click_info.value?.sources ?? null,
+  };
   // Clustergram clicks are about its clusters: show the attribute they are
   // categories of (a panel's) or the clusters, not another per-cell attribute.
   show_clicked_attribute(viz_state, click_type, click_info.value);

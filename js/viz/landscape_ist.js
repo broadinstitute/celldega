@@ -1612,8 +1612,8 @@ export const landscape_ist = async (
     schedule_timeout(() => viz_state.refresh_viewport(), 0);
   }
 
-  // The ▾ beside CELL: show cells by their clusters, another per-cell attribute
-  // or a label set (see ui/cell_attribute_controls.js).
+  // The attribute menu under CELL: show cells by their clusters, another
+  // per-cell attribute or a label set (see ui/cell_attribute_controls.js).
   if (!viz_state.nbhd_cloud?.is_nbhd_cloud && viz_state.buttons.buttons.cell) {
     setup_cell_attribute_controls(
       viz_state,
@@ -1621,7 +1621,6 @@ export const landscape_ist = async (
         cell_button:
           viz_state.buttons.buttons.cell.node?.() ??
           viz_state.buttons.buttons.cell,
-        slider: viz_state.sliders?.cell,
         compact: !is_orbit_technology(currentTechnology),
         refresh_colors: () => {
           refresh_cell_layer();

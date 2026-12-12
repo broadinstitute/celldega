@@ -81,6 +81,8 @@ const layer_shims = `
   const refresh_row_label_visibility = () => {};
   const refresh_composition_dendro = () => {};
   const toggle_dendro_layer_visibility = () => {};
+  const selected_categories = () => ({});
+  const set_sources = () => [];
 `;
 
 const make_viz_state = (overrides = {}) => ({

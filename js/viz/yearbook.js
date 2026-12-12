@@ -1174,8 +1174,9 @@ export const yearbook = async (
     query_ui.update_status(`Found ${viz_state.yearbook.cells.length} cells`);
   }
 
-  // The ▾ beside CELL: show cells by their clusters, another per-cell attribute
-  // or a label set, as in the Landscape (ui/cell_attribute_controls.js).
+  // The attribute menu under CELL: show cells by their clusters, another
+  // per-cell attribute or a label set, as in the Landscape
+  // (ui/cell_attribute_controls.js).
   if (viz_state.buttons?.buttons?.cell) {
     const attribute_cleanups = [];
     setup_cell_attribute_controls(
@@ -1184,7 +1185,6 @@ export const yearbook = async (
         cell_button:
           viz_state.buttons.buttons.cell.node?.() ??
           viz_state.buttons.buttons.cell,
-        slider: viz_state.sliders?.cell,
         // Repaint as a selection change does (below).
         refresh_colors: () => {
           const id = `cell-layer-${viz_state.cats.selected_cats.join('-')}-sel-${viz_state.selection_token}`;

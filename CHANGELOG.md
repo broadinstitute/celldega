@@ -98,16 +98,21 @@ All notable changes to Celldega are documented here. This project follows
   another reference set, or with none. `adata.obs["dispute"]` gets categories
   such as `"3/8"` (sources disputing out of those voting), colored from no
   dispute to the most dispute found (viridis), for a Yearbook portrait or the
-  Landscape's menu beside CELL.
+  Landscape's attribute menu under CELL.
 - **Consensus sets across Yearbook portraits:** a linked Clustergram selection
   that spans the portraits' attributes shows each portrait its own categories,
   so a branch of a domain-by-domain overlap Clustergram shows each method's
   member domains in that method's portrait. Sets named `<source>::<set>`, as
   `celldega.set.concat_sets` names them, go to their source's portrait
   (`graphst::3` to the portrait of `graphst` or `domain_graphst`), so methods
-  that reuse domain ids work too. The clusters' portrait keeps all its cells
-  when the sets are all elsewhere: the reference, such as consensus sets left
-  out of the Clustergram.
+  that reuse domain ids work too. A portrait none of the sets belong to, such as
+  the consensus neighborhoods' (left out of the Clustergram because they are
+  made from the domains in it), shows the neighborhoods the selected domains are
+  paired with, one or several, from the Clustergram category track named after
+  its attribute (the `key_added` of `match_colors`). Without such a track, a
+  portrait of an attribute the Clustergram doesn't compare keeps all its cells,
+  for reference, while the portraits of the sources it compares (such as
+  clusterings at several resolutions) show only their own selected sets.
 - **Matching colors:** `dega.set.match_colors(sets, reference, adata=adata)`
   colors sets so that the sets that match across sources look alike, in every
   portrait of a Yearbook and in a Clustergram, for example the domains of
@@ -125,6 +130,10 @@ All notable changes to Celldega are documented here. This project follows
   beside pandas 3 but cannot write its strings, so in an environment that
   already had pandas 3, writing an AnnData, MuData or Zarr store failed;
   anndata 0.12.7 keeps pandas below 3.
+- **The attribute the cells are shown by is named under CELL**, in small text
+  above the cell bars, with a ▾ to pick another, in the Landscape and the
+  Yearbook. It replaces the ▾ beside the CELL button, and shows only when there
+  is more than one attribute to pick from.
 - **Clustergram clicks replace a linked Yearbook's query** instead of adding to
   it: a cluster's column shows a random sample of its cells, a gene's row the
   cells expressing it most, and a tile (now outlined in blue until the next

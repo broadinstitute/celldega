@@ -150,7 +150,7 @@ export const make_tooltip = (viz_state, info) => {
       inst_cat = viz_state.cats.dict_cell_cats?.[inst_name];
       cellIndex = viz_state.cats.cell_name_to_index_map?.get(String(inst_name));
     }
-    // The attribute cells are shown by (the ▾ beside CELL), then the cluster.
+    // The attribute cells are shown by (the menu under CELL), then the cluster.
     let shown_html = '';
     const { attribute, attribute_kind } = viz_state.cats;
     if (attribute && attribute_kind === 'cell') {

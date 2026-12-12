@@ -25,6 +25,10 @@ import {
   buildColAxisSlice,
   emitMatrixSliceRequest,
 } from '../../matrix/matrix_axis_slice';
+import {
+  selected_categories,
+  set_sources,
+} from '../../matrix/selected_categories';
 import { deselect_reorder_buttons } from '../../ui/text_buttons';
 
 import {
@@ -582,6 +586,8 @@ const apply_row_label_single_click = (label, viz_state) => {
   viz_state.click.value = {
     name,
     index: rowMatrixIndex,
+    categories: selected_categories(viz_state, 'row', [name]),
+    sources: set_sources(viz_state, 'row'),
     entity: viz_state.row_entity.entity,
     attr: viz_state.row_entity.attr,
     row_entity: viz_state.row_entity.entity,
@@ -613,6 +619,8 @@ const apply_col_label_single_click = (label, viz_state) => {
   viz_state.click.value = {
     name,
     index: colMatrixIndex,
+    categories: selected_categories(viz_state, 'col', [name]),
+    sources: set_sources(viz_state, 'col'),
     entity: viz_state.col_entity.entity,
     attr: viz_state.col_entity.attr,
     col_entity: viz_state.col_entity.entity,
@@ -679,6 +687,8 @@ const apply_label_shift_click = (
   viz_state.click.value = {
     name: null,
     selected_names: names,
+    categories: selected_categories(viz_state, axis, names),
+    sources: set_sources(viz_state, axis),
     is_unselecting: names.length === 0,
     entity: (axis === 'row' ? viz_state.row_entity : viz_state.col_entity)
       .entity,

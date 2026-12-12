@@ -21,7 +21,7 @@
  * copy in its panel.
  *
  * With attributes, a selection works as in a single view, on the attribute
- * cells are shown by (the ▾ beside CELL): clicking a cell, a boundary or a
+ * cells are shown by (the menu under CELL): clicking a cell, a boundary or a
  * category there shows
  * that panel's attribute first (show_panel_attribute, in
  * global_variables/cell_attributes.js), and a linked
@@ -194,6 +194,60 @@ const panel_categories = (infos, names) => {
 };
 
 /**
+ * What a Clustergram click sent with the selection it made
+ * (update_ist_landscape_from_cgm.js): its category values by track and the
+ * sources it compares; nothing once the selection has changed since.
+ *
+ * @returns {{categories?: Object<string, string[]>, sources?: string[]|null}}
+ */
+const clicked_selection = (cats, wanted) => {
+  const clicked = cats.clicked_selection;
+  if (!clicked) return {};
+  const names = new Set(clicked.names || []);
+  const same =
+    names.size === wanted.length && wanted.every((name) => names.has(name));
+  return same ? clicked : {};
+};
+
+/**
+ * Which panels show a source the Clustergram compares, or null when a click
+ * did not say (an older or hand-made click).
+ *
+ * @returns {boolean[]|null}
+ */
+const compared_panels = (infos, sources) => {
+  if (!Array.isArray(sources)) return null;
+  const attrs = infos.map(({ attr }) => attr);
+  const compared = infos.map(() => false);
+  sources.forEach((source) => {
+    const index = attribute_of_source(attrs, source);
+    if (index >= 0) compared[index] = true;
+  });
+  return compared;
+};
+
+/**
+ * The categories each panel has of a category track named after its attribute
+ * (matched as a set's source names its panel: attribute_of_source), e.g. a
+ * `neighborhood` track's neighborhoods in the neighborhood panel.
+ *
+ * @returns {Array<Set<string>>} A set per panel, empty for none.
+ */
+const tracked_categories = (infos, categories) => {
+  const attrs = infos.map(({ attr }) => attr);
+  const tracked = infos.map(() => new Set());
+  Object.entries(categories).forEach(([track, values]) => {
+    const index = attribute_of_source(attrs, track);
+    if (index < 0) return;
+    const known = new Set(infos[index].counts.map(({ name }) => String(name)));
+    (values || []).forEach((value) => {
+      if (known.has(String(value))) tracked[index].add(String(value));
+    });
+  });
+  return tracked;
+};
+
+/**
  * Each panel's own selected categories when the selection spans attributes:
  * several panels have some of the selected names and none has them all (e.g.
  * a consensus domain's L1-2, L2-5, L3-7 and L4-3), or the names are sets of
@@ -202,10 +256,15 @@ const panel_categories = (infos, names) => {
  * '0', '1', ...): every panel then shows the selected cells. Null too with
  * genes selected or cells highlighted by name.
  *
- * The clusters' panel, when a selection of sets has none of its categories,
- * keeps all its cells: it is the reference the other panels are compared with,
- * such as consensus sets left out of the Clustergram because they are made from
- * the sets in it.
+ * A panel with none of a selection of sets' categories shows those a category
+ * track of the Clustergram has for them, when the track is named after its
+ * attribute (as a source names its panel): e.g. the consensus neighborhoods the
+ * selected domains are paired with, one or several (tracked_categories).
+ * Otherwise a panel of a source the Clustergram compares shows none of its
+ * cells, and a panel of another attribute keeps them all: it is the reference
+ * the others are compared with, such as consensus sets left out of the
+ * Clustergram because they are made from the sets in it. A click that does not
+ * say which sources it compares keeps the clusters' panel whole.
  *
  * @returns {Array<Set<string>>|null} A set per panel, or null.
  */
@@ -222,11 +281,19 @@ export const panel_selections = (viz_state, infos = panel_info(viz_state)) => {
   }
   const { sets, sourced } = panel_categories(infos, wanted);
   if (sourced) {
-    return sets.map((set, index) =>
-      set.size === 0 && !normalize_cell_attribute(viz_state, infos[index].attr)
+    const { categories = {}, sources = null } = clicked_selection(cats, wanted);
+    const tracked = tracked_categories(infos, categories);
+    const compared = compared_panels(infos, sources);
+    return sets.map((set, index) => {
+      if (set.size > 0) return set;
+      if (tracked[index].size > 0) return tracked[index];
+      const reference = compared
+        ? !compared[index]
+        : !normalize_cell_attribute(viz_state, infos[index].attr);
+      return reference
         ? new Set(infos[index].counts.map(({ name }) => String(name)))
-        : set
-    );
+        : set;
+    });
   }
   const spans =
     sets.filter((set) => set.size > 0).length > 1 &&

@@ -111,7 +111,10 @@ def concat_sets(
     A Clustergram of that overlap links to a ``Yearbook`` with a portrait per
     source column (``color=[...]``): a selected ``spagcn::3`` shows set 3 in
     the portrait of the ``spagcn`` (or ``domain_spagcn``) column, so a group of
-    sets shows each source's members in its own portrait.
+    sets shows each source's members in its own portrait. A portrait none of
+    the sets belong to, such as the consensus sets', shows those that a
+    Clustergram category bar named after its column has for the group: the
+    ``key_added`` of :func:`match_colors`.
 
     Args:
         collections: Per-algorithm set collections sharing an element namespace.
@@ -455,7 +458,10 @@ def match_colors(
             no partner. Defaults to Scanpy's ``default_20`` and more.
         key_added: The ``sets.obs`` column for the reference set each set is
             paired with (missing for sets with none): for example a Clustergram
-            category bar.
+            category bar. Named after the reference's column (such as
+            ``"neighborhood"``), the bar also picks, in a linked Yearbook's
+            portrait of that column, the reference sets a selection of sets is
+            paired with.
         weights: Membership modality to compare on.
 
     Returns:

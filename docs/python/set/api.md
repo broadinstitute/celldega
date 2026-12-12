@@ -169,6 +169,13 @@ mat = dega.clust.Matrix(
 )
 ```
 
+Named after the consensus column, the `consensus` bar also links the consensus
+portrait. With `"consensus"` among the Yearbook's `color` columns, selecting a
+dendrogram group shows each method's member sets in that method's portrait, and
+the consensus sets they are paired with in the consensus portrait: one for a
+group within a consensus set, several for a higher group. The bar matches the
+portrait by its name, as a source does.
+
 Without a reference, the first source is the reference; a source's name, such
 as `reference="leiden"`, picks another. The same works for clusterings at
 several resolutions: with sources such as `leiden_0.5`, `leiden_1` and

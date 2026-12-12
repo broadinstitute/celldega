@@ -204,7 +204,7 @@ def spatial_clustergram(
         attr = cluster_attr or _clustergram_col_attr(mat)
         _link_clustergram_to_yearbook(mat, spatial, attr)
         if _columns_are_clusters(mat):
-            _link_clustergram_labels(mat, spatial)  # its cell types (CELL ▾)
+            _link_clustergram_labels(mat, spatial)  # its cell types (menu under CELL)
 
         mat.layout = Layout(width=width)
         spatial.layout = Layout(width="100%", height=height)
@@ -514,7 +514,7 @@ def landscape_yearbook(
 def _link_clustergram_labels(cgm: Clustergram, widget) -> None:
     """Offer a Clustergram's column categories (e.g. cell types named in its
     category editor, or Clerk's) to a Landscape or Yearbook as label sets, so the
-    ▾ beside its CELL can show cells by them. Kept up to date as they're edited;
+    attribute menu under its CELL can show cells by them. Kept up to date as they're edited;
     linking the same pair again does nothing.
     """
     linked = getattr(widget, "_label_clustergrams", None)

@@ -49,7 +49,7 @@ outfits, or different subjects in the same outfit:
 
 | | One dataset, several analyses: different outfits | Several datasets, one analysis: the same outfit |
 | --- | --- | --- |
-| **Landscape**, a group photo | One view of the dataset. Give the analyses as `cell_attr` and switch between them with the **▾** beside **CELL**. | The datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
+| **Landscape**, a group photo | One view of the dataset. Give the analyses as `cell_attr` and switch between them with the attribute menu under **CELL**. | The datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
 | **Yearbook**, portraits | A portrait per analysis (`color=[...]`), each of the same cells. | A portrait per dataset (a list of `base_url`). |
 
 Portraits of datasets share one camera: pan or zoom one and the others follow.
@@ -143,7 +143,7 @@ RNA image channels.*
 | | Control | What it does |
 | --- | --- | --- |
 | 1 | View and image | The view menu switches between tissue (**SPATIAL**), embedding (**UMAP**, when the data include one), and two-gene (**XY**) views: it shows the current view, and its **▾** lists the others. **IMG** shows or hides the image; each channel button toggles that channel, and its slider sets the channel's brightness. **SNAP** saves a [Snapshot with a memo](#snapshots), and **PINS** shows [pinned Snapshots](#pins-points-of-interest) on the tissue (it appears when there are pins). |
-| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. |
+| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. With more than one cell attribute (`cell_attr`, or cell types named in a linked Clustergram), the attribute the cells are shown by is named above the bars: click it to pick another. |
 | 3 | **TRX** | Transcripts and gene expression. Zoomed in, TRX shows or hides individual transcripts and the slider sets their size; zoomed out, the slider sets how strongly cells are colored by a selected gene. The bars rank genes: click one to color cells by its expression. |
 | 4 | **NBHD** | Neighborhoods: shows supplied tissue regions, or lets you draw your own. Appears only when neighborhoods are supplied or drawing is turned on. |
 | 5 | Gene search | Type one or more gene names, separated by commas, to color cells by expression; clear the box to return to cluster colors. The box below describes the selected gene, from UniProt. |

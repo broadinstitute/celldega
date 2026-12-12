@@ -1139,7 +1139,7 @@ class _StateSnapshots(_StateGetter):
 
 
 class _CellAttributes(traitlets.HasTraits):
-    """Mixin: what a spatial widget's cells are shown by (the ▾ beside CELL).
+    """Mixin: what a spatial widget's cells are shown by (the menu under CELL).
 
     Their clusters, another per-cell ``cell_attr`` column, or a label set that
     names the clusters (Landscape and Yearbook).
@@ -1150,14 +1150,14 @@ class _CellAttributes(traitlets.HasTraits):
     cell_attr_colors = traitlets.Dict({}).tag(sync=True)
     #: Named labelings of the clusters, ``{name: {"labels": {cluster: label},
     #: "colors": {label: hex}}}``, e.g. Clustergram cell types or Clerk's proposed
-    #: ones (set with :meth:`set_labels`). The ▾ beside CELL shows cells by one.
+    #: ones (set with :meth:`set_labels`). The menu under CELL shows cells by one.
     label_sets = traitlets.Dict({}).tag(sync=True)
     #: What cells are shown by: ``""`` (their clusters), another ``cell_attr``
-    #: column, or a label set's name. The ▾ beside CELL sets it too.
+    #: column, or a label set's name. The menu under CELL sets it too.
     cell_attribute = traitlets.Unicode("").tag(sync=True)
 
     def set_labels(self, name: str, labels: dict | None, colors: dict | None = None) -> None:
-        """Name the clusters, as a label set the ▾ beside CELL can show cells by.
+        """Name the clusters, as a label set the menu under CELL can show cells by.
 
         For example ``landscape.set_labels("cell_type", {"4": "Goblet cells", "7":
         "Goblet cells"})``. Shown by it, each labeled cluster takes its label's color
@@ -3342,7 +3342,7 @@ class Clerk(CelldegaWidget):
     # Recorded cell types label the linked Clustergram's columns (its manual
     # category, the same one the scientist edits, so the scientist's own labels win)
     # and mark the marker genes Clerk relied on (rows) with the same label. A linked
-    # Landscape shows that category too (the ▾ beside its CELL). True labels right
+    # Landscape shows that category too (the menu under its CELL). True labels right
     # away; "ask" offers it as a button under the recorded types; False never labels.
     label_clustergram: "bool | Literal['ask']" = True
     # Attributes used when the Clustergram has no manual category set up on an axis.
@@ -3880,7 +3880,7 @@ class Clerk(CelldegaWidget):
 
     def _share_cell_types(self) -> None:
         """Offer the proposed cell types to a linked Landscape and Yearbook when no
-        Clustergram is linked, as a label set (the ▾ beside their CELL can show
+        Clustergram is linked, as a label set (the menu under their CELL can show
         cells by them).
 
         With a Clustergram they go into its manual column category instead (see

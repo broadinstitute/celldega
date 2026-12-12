@@ -756,6 +756,89 @@ describe('sets from several sources (celldega.set.concat_sets)', () => {
     ]);
   });
 
+  it('shows the consensus sets a Clustergram track has for the selected sets', () => {
+    const viz_state = make_reused_ids_state();
+    const infos = [
+      { attr: 'domain_a', counts: [{ name: '0' }, { name: '1' }] },
+      { attr: 'domain_b', counts: [{ name: '1' }, { name: '2' }] },
+      {
+        attr: 'neighborhood',
+        counts: [{ name: 'nbhd_1' }, { name: 'nbhd_2' }, { name: 'mixed' }],
+      },
+    ];
+    // A dendrogram group of domains of two methods, paired with two
+    // neighborhoods (and one with none, "Unknown" in the track).
+    const names = ['a::0', 'b::1', 'b::2'];
+    viz_state.cats.selected_cats = names;
+    viz_state.cats.clicked_selection = {
+      names,
+      categories: {
+        method: ['b', 'a'],
+        neighborhood: ['nbhd_1', 'Unknown', 'nbhd_2'],
+      },
+    };
+    // Each method its own domains, the neighborhoods' panel all of theirs.
+    expect(panel_selections(viz_state, infos)).toEqual([
+      new Set(['0']),
+      new Set(['1', '2']),
+      new Set(['nbhd_1', 'nbhd_2']),
+    ]);
+
+    // The clusters' panel too, which keeps all its cells without a track.
+    viz_state.cats.inst_cell_attr = 'neighborhood';
+    expect(panel_selections(viz_state, infos)[2]).toEqual(
+      new Set(['nbhd_1', 'nbhd_2'])
+    );
+    viz_state.cats.clicked_selection = null;
+    expect(panel_selections(viz_state, infos)[2]).toEqual(
+      new Set(['nbhd_1', 'nbhd_2', 'mixed'])
+    );
+
+    // A track describes the selection it came with only.
+    viz_state.cats.inst_cell_attr = 'L1';
+    viz_state.cats.clicked_selection = {
+      names,
+      categories: { neighborhood: ['nbhd_1'] },
+    };
+    viz_state.cats.selected_cats = ['a::0'];
+    expect(panel_selections(viz_state, infos)[2]).toEqual(new Set());
+  });
+
+  it('keeps whole only the panels of attributes the Clustergram does not compare', () => {
+    // Clusterings at several resolutions, all in the Clustergram: a group of
+    // sets from two of them leaves the others' panels empty, the clusters'
+    // panel (the first resolution) too.
+    const viz_state = make_reused_ids_state();
+    viz_state.cats.inst_cell_attr = 'r1';
+    const infos = [
+      { attr: 'r1', counts: [{ name: '0' }, { name: '1' }] },
+      { attr: 'r2', counts: [{ name: '0' }, { name: '1' }] },
+      { attr: 'r3', counts: [{ name: '0' }, { name: '1' }, { name: '2' }] },
+      { attr: 'cell_type', counts: [{ name: 'B' }, { name: 'T' }] },
+    ];
+    const names = ['r2::1', 'r3::2'];
+    viz_state.cats.selected_cats = names;
+    viz_state.cats.clicked_selection = {
+      names,
+      categories: {},
+      sources: ['r1', 'r2', 'r3'],
+    };
+    expect(panel_selections(viz_state, infos)).toEqual([
+      new Set(),
+      new Set(['1']),
+      new Set(['2']),
+      new Set(['B', 'T']), // not compared: the reference
+    ]);
+    // A click that does not say keeps the clusters' panel whole, as before.
+    viz_state.cats.clicked_selection.sources = null;
+    expect(panel_selections(viz_state, infos)).toEqual([
+      new Set(['0', '1']),
+      new Set(['1']),
+      new Set(['2']),
+      new Set(),
+    ]);
+  });
+
   it("highlights the shown attribute's bars for its sets only", () => {
     const viz_state = make_reused_ids_state();
     const selected = ['L1::0', 'L2::2', 'L2::1'];

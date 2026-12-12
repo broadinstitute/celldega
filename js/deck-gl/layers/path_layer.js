@@ -1,9 +1,11 @@
 import { PathLayer } from 'deck.gl';
 
 import { update_selected_cats, update_cat } from '../../global_variables/cat';
+import { show_panel_attribute } from '../../global_variables/cell_attributes';
 import { update_selected_genes } from '../../global_variables/selected_genes';
 import { getModelMatrixProps } from '../../utils/rotation';
 import { grab_cell_tiles_in_view } from '../../vector_tile/polygons/grab_cell_tiles_in_view';
+import { panel_index } from '../core/views';
 
 import { is_cluster_color_mode } from './cell_color';
 import { create_segmentation_error_handler } from './segmentation_recovery';
@@ -86,6 +88,8 @@ const path_layer_onclick = async (
   layers_obj,
   viz_state
 ) => {
+  // In a panel (array), the cell's category in that panel's attribute.
+  show_panel_attribute(viz_state, panel_index(info.viewport?.id));
   const inst_cell_id = viz_state.cats.polygon_cell_names[info.index];
   const inst_cat = viz_state.cats.dict_cell_cats[inst_cell_id];
 

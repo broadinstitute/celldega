@@ -11,9 +11,22 @@ to another's? Each answer is a feature space over the sets, and the spaces are
 most useful side by side.
 
 A set is defined by its members, so `SetCollection` keeps membership, exactly
-which cells belong to each set, as its defining modality and derives the other
-feature spaces from it. Like Celldega's other collections, it is a thin wrapper
-around MuData; see [Collections](../collection/api.md) for the shared model.
+which cells belong to each set, as its defining modality, and the other feature
+spaces are derived from it. Like Celldega's other collections, it is a thin
+wrapper around MuData; see [Collections](../collection/api.md) for the shared
+model.
+
+As with AnnData and Scanpy, the data and the logic are separate. A
+`SetCollection` holds the data, and the functions of `celldega.set` compute on
+it and add their results to it, the way `sc.tl.leiden(adata)` adds a column to
+an AnnData:
+
+| Function | Adds |
+| --- | --- |
+| `calc_signature(sets, adata, modality_name=...)` | a sets × genes (or proteins) signature modality |
+| `calc_population(sets, adata, category=...)` | a sets × populations composition modality |
+| `calc_overlap(sets)` / `calc_overlap(sets, other)` | set-to-set overlap: a relation, or a sets × other sets modality |
+| `concat_sets([sets_a, sets_b, ...])` | returns one collection with every set, named `<source>::<set>` |
 
 ## Demo notebooks
 
@@ -48,7 +61,8 @@ clust = dega.SetCollection(adata, set_col="leiden", name="leiden")
 # Per-set expression signature (pseudobulk), with fraction expressing stored on
 # the same set × gene modality for a Clustergram size channel. modality_name is
 # always required; feature_type is only required for MuData.
-clust.calc_signature(
+dega.set.calc_signature(
+    clust,
     adata,
     modality_name="expression",
     layer="counts",
@@ -58,7 +72,7 @@ clust.calc_signature(
     rank_genes_groups=True,
     rank_genes_groups_layer="X",  # rank log-normalized X, not the counts layer
 )
-clust.calc_signature(mdata, modality_name="protein", feature_type="protein")   # protein modality of a MuData
+dega.set.calc_signature(clust, mdata, modality_name="protein", feature_type="protein")  # protein modality of a MuData
 
 # The compact signature layout is one modality with two quantitative channels:
 expression = clust.mod["expression"]
@@ -76,18 +90,18 @@ mat = dega.clust.Matrix(
 mat.cluster(view="rank_genes_groups")
 
 # Per-set cell-type composition (sets x populations)
-clust.calc_population(adata, category="cell_type")
+dega.set.calc_population(clust, adata, category="cell_type")
 
 # Cross-algorithm comparison: membership IoU between two SetCollections that
 # share the same cells (different obs). Rectangular modality on `clust`.
 clust_b = dega.SetCollection(adata, set_col="spagcn", name="spagcn")
-clust.calc_overlap(clust_b)
+dega.set.calc_overlap(clust, clust_b)
 
 # Consensus across algorithms: concatenate, self-overlap (square relation),
 # make it a clusterable modality, then cut the dendrogram via the Matrix.
-combined = dega.concat_sets([clust, clust_b])
-combined.calc_overlap()                        # -> combined.relations["overlap"]
-combined.add_relation_modality("overlap")      # -> combined.mod["overlap_relation"]
+combined = dega.set.concat_sets([clust, clust_b])  # set ids "leiden::0", "spagcn::3", ...
+dega.set.calc_overlap(combined)                    # -> combined.relations["overlap"]
+combined.add_relation_modality("overlap")          # -> combined.mod["overlap_relation"]
 
 clust.write("clusters.h5mu")
 loaded = dega.SetCollection.read("clusters.h5mu")
@@ -98,6 +112,29 @@ Hierarchical clustering of any modality is done with the `Matrix` /
 with `Matrix.cut_tree` / `Clustergram.to_cluster` (e.g. to define consensus
 domains or meta-clusters), which you then attach back to the collection's `obs`.
 
+## Consensus sets across a grid of Landscape panels
+
+The `<source>::<set>` ids of `concat_sets` let a Clustergram of the overlap
+drive a `Landscape` that tiles the source columns with `grid=True`: selecting a
+dendrogram group shows each source's member sets in that source's own panel. A
+source matches the panel of the column with its name, or ending in `_<source>`
+(`spagcn` matches `domain_spagcn`):
+
+```python
+columns = ["domain_spagcn", "domain_graphst", "domain_gaston"]
+domains = dega.set.concat_sets(
+    [dega.SetCollection(adata, set_col=col, name=col.removeprefix("domain_")) for col in columns]
+)
+dega.set.calc_overlap(domains)
+overlap = domains.add_relation_modality("overlap")
+
+mat = dega.clust.Matrix(overlap, row_entity="cell_cluster", col_entity="cell_cluster")
+mat.cluster()
+cgm = dega.viz.Clustergram(matrix=mat)
+landscape = dega.viz.Landscape(base_url=degafiles_url, adata=adata, cell_attr=columns, grid=True)
+dega.viz.spatial_clustergram(landscape, cgm)
+```
+
 ## Signature expression sources and persistence
 
 `layer` selects the untransformed source used to aggregate a per-set signature.
@@ -107,7 +144,8 @@ expressing to come from `layers["counts"]`, while differential expression uses
 log-normalized `X`:
 
 ```python
-clust.calc_signature(
+dega.set.calc_signature(
+    clust,
     adata,
     modality_name="expression",
     layer="counts",

@@ -5,6 +5,8 @@ import {
   gene_info_tooltip_html,
   refresh_gene_tooltip_async,
 } from '../../ui/gene_info';
+import { dataset_tooltip_html } from '../../viz/landscape_datasets';
+import { panel_tooltip_html } from '../../viz/landscape_panels';
 import { is_cluster_color_mode } from '../layers/cell_color';
 import { pin_card_html } from '../layers/pin_layer';
 
@@ -153,11 +155,21 @@ export const make_tooltip = (viz_state, info) => {
         label ? escape_html(label) : '<i>unlabeled</i>'
       }</div>`;
     }
-    inst_html = `<div>cell: ${escape_html(inst_name)}</div>${shown_html}<div>cluster: ${escape_html(
-      inst_cat
-    )}</div>${cell_expression_html(viz_state.cats, cellIndex)}`;
+    // Panels (array): the cell's category in every panel's attribute.
+    const categories_html = viz_state.panels
+      ? panel_tooltip_html(viz_state, cellIndex, info.viewport?.id, escape_html)
+      : `${shown_html}<div>cluster: ${escape_html(inst_cat)}</div>`;
+    inst_html = `<div>cell: ${escape_html(inst_name)}</div>${categories_html}${cell_expression_html(
+      viz_state.cats,
+      cellIndex
+    )}`;
 
     viz_state.tooltip_cat_cell = inst_cat;
+  }
+  // Another dataset's cells (array): name, dataset and category
+  else if (info.layer.id.startsWith('dataset-cells-')) {
+    inst_html = dataset_tooltip_html(viz_state, info, escape_html);
+    if (!inst_html) return null;
   }
   // Handle transcript layer tooltips
   else if (info.layer.id.startsWith('trx-layer')) {

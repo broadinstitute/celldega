@@ -14,7 +14,7 @@ import {
   set_get_tooltip,
   set_views_prop,
 } from '../deck-gl/core/deck_ist';
-import { set_views } from '../deck-gl/core/views';
+import { set_views, view_size } from '../deck-gl/core/views';
 import {
   landscape_zoom_limits,
   zoom_extent,
@@ -73,6 +73,7 @@ import { get_layers_list } from '../deck-gl/utils/layers_ist';
 import { ini_cache } from '../global_variables/cache';
 import { update_cat, update_selected_cats } from '../global_variables/cat';
 import { update_cell_exp_array } from '../global_variables/cell_exp_array';
+import { has_dataset_rows } from '../global_variables/dataset_cells';
 import { options, set_options } from '../global_variables/fetch_options';
 import { set_global_base_url } from '../global_variables/global_base_url';
 import { set_dimensions } from '../global_variables/image_dimensions';
@@ -111,6 +112,7 @@ import { initialize_nbhd_editor } from '../ui/nbhd_editor';
 import { add_pic_button } from '../ui/pic_button';
 import { add_pins_control } from '../ui/pins';
 import { toggle_slider, set_image_layer_sliders } from '../ui/sliders';
+import { switch_dataset } from '../ui/switch_dataset';
 import { get_img_layer_visible } from '../ui/text_buttons';
 import { sync_trx_button } from '../ui/trx_handle';
 import { make_ist_ui_container } from '../ui/ui_containers';
@@ -133,6 +135,19 @@ import {
   update_ist_landscape_from_cgm,
 } from '../widget_interactions/update_ist_landscape_from_cgm';
 
+import {
+  dataset_grid_extent,
+  dataset_grid_view,
+  ini_dataset_grid,
+  on_dataset_grid_view,
+  refocus_dataset_grid,
+} from './landscape_datasets';
+import {
+  ini_panels,
+  is_panel_attribute,
+  make_panel_frames,
+  panel_layer_filter,
+} from './landscape_panels';
 import {
   apply_landscape_state,
   get_landscape_state,
@@ -284,7 +299,12 @@ export const landscape_ist = async (
   cell_size = 10,
   // An AnnData Zarr source (read_zarr/anndata_zarr.js) replaces the DegaFiles
   // manifest, gene metadata, cell list, and per-gene expression.
-  single_cell_source = null
+  single_cell_source = null,
+  // Each dataset's cell metadata, UMAP positions and centroids, when one
+  // AnnData covers several datasets (global_variables/dataset_cells.js):
+  // `{meta_cell, umap, centroids}`, each an array indexed by dataset (or null).
+  // meta_cell, umap and centroids above are then the first dataset's.
+  cells_by_dataset = null
 ) => {
   if (width === 0) {
     width = '100%';
@@ -378,6 +398,7 @@ export const landscape_ist = async (
   // Store multi-dataset configuration
   viz_state.base_urls = base_urls;
   viz_state.cell_name_prefix = cell_name_prefix;
+  viz_state.cells_by_dataset = cells_by_dataset;
 
   viz_state.close_up = false;
   viz_state.model = ini_model;
@@ -523,16 +544,17 @@ export const landscape_ist = async (
   viz_state.cats.meta_cluster_attr = meta_cluster_attr;
   viz_state.cats.inst_cluster_attr = meta_cluster_attr[0] || 'N.A.';
 
+  // With rows grouped by dataset, any dataset's UMAP or centroids count: the
+  // dataset on screen first may have none of them.
   viz_state.umap = {};
-  if (Object.keys(umap).length === 0) {
-    viz_state.umap.has_umap = false;
-  } else {
-    viz_state.umap.has_umap = true;
-  }
+  viz_state.umap.has_umap =
+    Object.keys(umap).length > 0 || has_dataset_rows(cells_by_dataset?.umap);
   viz_state.umap.umap = umap;
 
   viz_state.centroids3d = {
-    has_centroids: Object.keys(centroids).length > 0,
+    has_centroids:
+      Object.keys(centroids).length > 0 ||
+      has_dataset_rows(cells_by_dataset?.centroids),
     centroids,
     requested: use_adata_3d_centroids,
   };
@@ -754,11 +776,29 @@ export const landscape_ist = async (
       await fetch_available_gene_scatter(base_url, viz_state.aws);
   }
 
-  viz_state.views = set_views(tech);
+  // grid with one dataset: a tile (panel) per cell_attr column in a grid of
+  // grid_shape, sharing one camera (viz/landscape_panels.js). Null otherwise.
+  viz_state.panels = ini_panels(
+    model_option('grid_cell_attr'),
+    model_option('grid_shape'),
+    tech
+  );
+  // grid with several datasets: the datasets side by side, a small gap apart,
+  // under one camera (viz/landscape_datasets.js). Null otherwise.
+  viz_state.dataset_grid = viz_state.panels
+    ? null
+    : await ini_dataset_grid(viz_state, model_option('grid_shape'));
+  viz_state.views = set_views(tech, null, viz_state.panels);
 
-  const deck_ist = await ini_deck(root, width, height, tech);
+  const deck_ist = await ini_deck(root, width, height, tech, {
+    per_view_controllers: Boolean(viz_state.panels),
+  });
   // set_initial_view_state(deck_ist, ini_x, ini_y, ini_z, ini_zoom)
   set_views_prop(deck_ist, viz_state.views);
+  if (viz_state.panels) {
+    deck_ist.setProps({ layerFilter: panel_layer_filter });
+    make_panel_frames(root, viz_state);
+  }
 
   // initialize cell and trx caches
   viz_state.cache = {};
@@ -983,6 +1023,62 @@ export const landscape_ist = async (
     set_nbhd_cloud_shapes_layer_onclick(layers_obj, viz_state);
   }
 
+  if (viz_state.dataset_grid) {
+    const datasets = viz_state.dataset_grid;
+    // Another dataset's cells or expression arrived.
+    datasets.redraw = () => {
+      if (viz_state.disposed || viz_state.obs_store.dataset_switching.get())
+        return;
+      deck_ist.setProps({
+        layers: get_layers_list(
+          viz_state.layers_obj || layers_obj,
+          viz_state.close_up,
+          viz_state
+        ),
+      });
+    };
+    // Bring a dataset into focus, as the dataset menu does.
+    datasets.focus = async (index) => {
+      if (
+        viz_state.obs_store.dataset_switching.get() ||
+        index === viz_state.obs_store.current_dataset_index.get()
+      )
+        return;
+      await switch_dataset(index, viz_state, deck_ist, layers_obj);
+      viz_state.refresh_viewport?.();
+    };
+    datasets.view_changed = (view_state) =>
+      on_dataset_grid_view(
+        viz_state,
+        view_state,
+        deck_ist.width,
+        deck_ist.height
+      );
+    // The focus changed (switch_dataset): the camera moves with the layout.
+    viz_state.on_dataset_focus = () => {
+      const [dx, dy] = refocus_dataset_grid(viz_state);
+      if (!dx && !dy) return;
+      const shift = (view) =>
+        view?.target
+          ? {
+              ...view,
+              target: [
+                view.target[0] + dx,
+                view.target[1] + dy,
+                view.target[2] ?? 0,
+              ],
+            }
+          : view;
+      viz_state.initial_view_state = shift(viz_state.initial_view_state);
+      viz_state.last_viewport_params = shift(viz_state.last_viewport_params);
+      const view = shift(
+        viz_state.current_view_state || viz_state.initial_view_state
+      );
+      viz_state.current_view_state = view;
+      deck_ist.setProps({ initialViewState: view });
+    };
+  }
+
   subscribe(viz_state.obs_store.deck_ready, (ready) => {
     if (ready) {
       const list = get_layers_list(
@@ -1099,25 +1195,54 @@ export const landscape_ist = async (
     rotation_orbit,
     rotation_x
   );
+  // Datasets side by side (grid): start framing all of them.
+  if (
+    viz_state.dataset_grid &&
+    viz_state.obs_store.umap_state.get() !== true &&
+    !ini_x &&
+    !ini_y &&
+    !ini_zoom
+  ) {
+    const view = dataset_grid_view(
+      viz_state.dataset_grid,
+      deck_ist.width || root.clientWidth || width,
+      deck_ist.height || height
+    );
+    deck_ist.setProps({ initialViewState: view });
+    viz_state.initial_view_state = view;
+    viz_state.current_view_state = view;
+    if (viz_state.scale_bar) {
+      viz_state.obs_store.scale_bar_view_state.set(view);
+    }
+  }
 
   // Zoom limits follow the tissue (or, in UMAP and XY, the embedding) and the
   // map's size: set now, and again when the map is resized, the view switches,
   // or the dataset changes (switch_dataset). Until the map is laid out, the
   // widget's width stands in for its own.
   viz_state.update_zoom_limits = ({
-    canvas_width = deck_ist.width ||
+    canvas_width: full_width = deck_ist.width ||
       root.clientWidth ||
       viz_state.root?.clientWidth,
-    canvas_height = deck_ist.height || root.clientHeight || height,
+    canvas_height: full_height = deck_ist.height || root.clientHeight || height,
   } = {}) => {
     const { technology } = viz_state.img.landscape_parameters;
     if (is_orbit_technology(technology)) return;
-
-    const { data_width, data_height } = zoom_extent(
-      viz_state.obs_store.landscape_view.get(),
-      viz_state.spatial,
-      umap_world_size(viz_state)
+    // With panels, the camera frames one panel.
+    const { width: canvas_width, height: canvas_height } = view_size(
+      viz_state,
+      full_width,
+      full_height
     );
+
+    // Datasets side by side (grid): every dataset stays reachable.
+    const { data_width, data_height } =
+      dataset_grid_extent(viz_state) ??
+      zoom_extent(
+        viz_state.obs_store.landscape_view.get(),
+        viz_state.spatial,
+        umap_world_size(viz_state)
+      );
     const limits = landscape_zoom_limits({
       fit_zoom: zoom_to_fit(
         canvas_width,
@@ -1142,7 +1267,7 @@ export const landscape_ist = async (
       return;
     }
     viz_state.zoom_limits = limits;
-    viz_state.views = set_views(technology, limits);
+    viz_state.views = set_views(technology, limits, viz_state.panels);
     set_views_prop(deck_ist, viz_state.views);
   };
   viz_state.update_zoom_limits();
@@ -1176,8 +1301,7 @@ export const landscape_ist = async (
     set_trx_zone_for_view(
       {
         ...viz_state.initial_view_state,
-        width: deck_ist.width,
-        height: deck_ist.height,
+        ...view_size(viz_state, deck_ist.width, deck_ist.height),
       },
       layers_obj,
       viz_state
@@ -1239,10 +1363,12 @@ export const landscape_ist = async (
   const publish_selected_clusters = () => {
     const { model } = viz_state;
     if (typeof model?.set !== 'function') return;
-    // Another per-cell attribute's values aren't clusters.
+    // Another per-cell attribute's values aren't clusters, unless the panels
+    // tile it (a Clustergram's columns may be every panel's clusters).
     const clusters =
       viz_state.cats?.cat === 'cluster' &&
-      viz_state.cats.attribute_kind !== 'cell'
+      (viz_state.cats.attribute_kind !== 'cell' ||
+        is_panel_attribute(viz_state, viz_state.cats.attribute))
         ? (viz_state.obs_store.selected_cats.get() || []).map(String)
         : [];
     const now = model.get('selected_clusters') || [];
@@ -1663,10 +1789,12 @@ export const landscape_ist = async (
               deck: deck_ist,
               layers_obj,
               update_view_state: landscape.update_view_state,
-              size: {
-                width: canvas?.clientWidth || width || 800,
-                height: canvas?.clientHeight || height || 600,
-              },
+              // With panels, a view is framed in one panel.
+              size: view_size(
+                viz_state,
+                canvas?.clientWidth || width || 800,
+                canvas?.clientHeight || height || 600
+              ),
             },
             changes
           ),
@@ -1729,11 +1857,14 @@ export const landscape_ist = async (
       get_replay_state: landscape.get_replay_state,
       identity: () => landscape_identity(viz_state),
       source: () => landscape_source(viz_state),
-      // CSS pixels: the camera framing depends on them, not on the device pixel ratio.
-      viewport: () => ({
-        width: deck_ist.getCanvas().clientWidth,
-        height: deck_ist.getCanvas().clientHeight,
-      }),
+      // CSS pixels: the camera framing depends on them, not on the device pixel
+      // ratio. With panels, the camera frames one panel.
+      viewport: () =>
+        view_size(
+          viz_state,
+          deck_ist.getCanvas().clientWidth,
+          deck_ist.getCanvas().clientHeight
+        ),
     })
   );
 

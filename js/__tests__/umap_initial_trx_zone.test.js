@@ -20,6 +20,7 @@ new Function(
   'sync_trx_button',
   `const trx_zone = (count) => count;
    const trx_force_tile_factor = () => 9;
+   const view_size = (_viz_state, width, height) => ({ width, height });
    ${source}
    module.exports = { set_trx_zone_for_view, calc_viewport };`
 )(module_, visibleTiles, sync_trx_button);

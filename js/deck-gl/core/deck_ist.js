@@ -9,6 +9,7 @@ import {
   setup_point_cloud_pickability_events,
 } from './interaction_pickability';
 import { on_view_state_change } from './on_view_state_change';
+import { link_panel_views } from './views';
 
 const getCursor = ({ isDragging }) => {
   if (isDragging) {
@@ -65,6 +66,10 @@ export const set_deck_on_view_state_change = (
 ) => {
   deck_ist.setProps({
     onViewStateChange: (params) => {
+      // Panels (grid) share one camera: a move in one moves them all.
+      if (viz_state.panels) link_panel_views(deck_ist, params);
+      // Datasets side by side (grid): the one zoomed in on takes focus.
+      viz_state.dataset_grid?.view_changed?.(params.viewState);
       // Track the latest view state (synchronously, before the debounced handler) so
       // raster capture can record the exact zoom/pan for reproducibility.
       viz_state.current_view_state = params.viewState;

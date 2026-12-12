@@ -2,14 +2,22 @@
 
 ``SetCollection`` builds one row per set from a cell-level label column, and
 keeps a sparse ``sets x cells`` ``membership`` modality recording exactly which
-cells are in each set. From it, ``calc_signature`` (gene or protein signatures),
-``calc_population`` (composition) and ``calc_overlap`` (set-to-set overlap)
-derive further feature spaces. ``concat_sets`` stacks collections from several
-clusterings or algorithms to compare them. See ``celldega.collection`` for the
-shared collection model.
+cells are in each set. Like an ``AnnData``, it only holds data: the functions
+here compute on it, as Scanpy's tools compute on an ``AnnData``, and add their
+results to it.
+
+- ``calc_signature`` (gene or protein signatures) and ``calc_population``
+  (composition) summarize each set's cells (``celldega.set.aggregate``).
+- ``concat_sets`` stacks the collections of several clusterings or algorithms,
+  and ``calc_overlap`` measures set-to-set overlap within or between
+  collections (``celldega.set.compare``).
+
+See ``celldega.collection`` for the shared collection model.
 """
 
-from celldega.set.collection import SetCollection, concat_sets
+from celldega.set.aggregate import calc_population, calc_signature
+from celldega.set.collection import SetCollection
+from celldega.set.compare import calc_overlap, concat_sets
 
 
 SetCollection.__module__ = __name__
@@ -17,5 +25,8 @@ SetCollection.__module__ = __name__
 
 __all__ = [
     "SetCollection",
+    "calc_overlap",
+    "calc_population",
+    "calc_signature",
     "concat_sets",
 ]

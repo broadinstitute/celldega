@@ -1,3 +1,4 @@
+import { has_dataset_rows } from './global_variables/dataset_cells';
 import { is_orbit_technology } from './global_variables/image_info';
 import {
   buildCellSlice,
@@ -78,9 +79,15 @@ const render_landscape_ist = async ({ model, el }) => {
     );
   }
 
+  // With several datasets and one AnnData whose obs names carry each dataset's
+  // name (cell_name_prefix), each dataset's rows come grouped
+  // (global_variables/dataset_cells.js); `result` is the first dataset's.
+  let umap_groups = null;
   const umapBytes = model.get('umap_parquet');
   if (umapBytes && umapBytes.byteLength > 0) {
-    umap_data = (await objects_from_parquet(umapBytes, 'cell_id')).result;
+    const umap_parsed = await objects_from_parquet(umapBytes, 'cell_id');
+    umap_data = umap_parsed.result;
+    umap_groups = umap_parsed.groups ?? null;
   }
 
   // Single-cell data from an AnnData Zarr store instead of DegaFiles. Metadata
@@ -115,31 +122,41 @@ const render_landscape_ist = async ({ model, el }) => {
   }
 
   let centroids_data = {};
+  let centroid_groups = null;
   const use_adata_3d_centroids = model.get('use_adata_3d_centroids') || false;
   const centroidsUrl = model.get('centroids_url') || '';
+  let centroidsBytes = model.get('centroids_parquet');
   if (centroidsUrl) {
     // Millions of per-cell centroids don't fit through the widget comm
     // channel, so they're served as a plain file (same as cell_metadata.parquet)
     // instead of synced through model state — see `centroids_url` in widget.py.
     const response = await fetch(centroidsUrl);
-    const centroidsBytes = new Uint8Array(await response.arrayBuffer());
-    centroids_data = (await objects_from_parquet(centroidsBytes, 'cell_id'))
-      .result;
-  } else {
-    const centroidsBytes = model.get('centroids_parquet');
-    if (centroidsBytes && centroidsBytes.byteLength > 0) {
-      centroids_data = (await objects_from_parquet(centroidsBytes, 'cell_id'))
-        .result;
-    }
+    centroidsBytes = new Uint8Array(await response.arrayBuffer());
   }
+  if (centroidsBytes && centroidsBytes.byteLength > 0) {
+    const centroids_parsed = await objects_from_parquet(
+      centroidsBytes,
+      'cell_id'
+    );
+    centroids_data = centroids_parsed.result;
+    centroid_groups = centroids_parsed.groups ?? null;
+  }
+
+  const cells_by_dataset =
+    meta_cell_data.groups || umap_groups || centroid_groups
+      ? {
+          meta_cell: meta_cell_data.groups ?? null,
+          umap: umap_groups,
+          centroids: centroid_groups,
+        }
+      : null;
 
   const technology = model.get('technology');
   let landscape_state = model.get('landscape_state');
   if (technology === 'Chromium') {
-    landscape_state =
-      landscape_state === 'xy' || !Object.keys(umap_data).length
-        ? 'xy'
-        : 'umap';
+    const has_umap =
+      Object.keys(umap_data).length > 0 || has_dataset_rows(umap_groups);
+    landscape_state = landscape_state === 'xy' || !has_umap ? 'xy' : 'umap';
   } else if (is_orbit_technology(technology)) {
     landscape_state = 'spatial';
   }
@@ -179,7 +196,8 @@ const render_landscape_ist = async ({ model, el }) => {
     centroids_data,
     use_adata_3d_centroids,
     cell_size,
-    single_cell_source
+    single_cell_source,
+    cells_by_dataset
   );
 };
 

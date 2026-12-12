@@ -8,6 +8,8 @@ import contextlib
 from copy import deepcopy
 import importlib.metadata
 import json
+import math
+import numbers
 import os
 from pathlib import Path
 import re
@@ -154,6 +156,269 @@ def _obs_category_colors(adata, columns) -> dict:
             for category, color in zip(series.cat.categories, colors, strict=False)
         }
     return out
+
+
+def _is_orbit_technology(technology) -> bool:
+    """3D technologies, drawn with one orbiting camera (the front end's
+    ``is_orbit_technology``)."""
+    technology = str(technology or "")
+    return any(
+        technology == family or technology.startswith(f"{family}-")
+        for family in ("point-cloud", "neighborhood-cloud")
+    )
+
+
+def _grid_option(grid):
+    """A Landscape's ``grid`` as ``(rows, cols)``, ``None`` in a dimension
+    for as many as needed; ``None`` when off.
+
+    Raises:
+        ValueError: For anything but True, False or a ``(rows, cols)`` shape of
+            positive integers and ``None``.
+    """
+    if grid is None or grid is False:
+        return None
+    if grid is True:
+        return (None, None)
+    shape = tuple(grid) if isinstance(grid, (tuple, list)) else ()
+    if len(shape) != 2 or not all(
+        n is None or (isinstance(n, numbers.Integral) and not isinstance(n, bool) and n > 0)
+        for n in shape
+    ):
+        raise ValueError(
+            "grid takes True or a (rows, cols) shape of positive integers, where "
+            f"None means as many as needed, e.g. (2, 2) or (None, 3); not {grid!r}."
+        )
+    return tuple(None if n is None else int(n) for n in shape)
+
+
+def _grid_tiles(grid, cell_attr, technology, n_datasets, known=None):
+    """The ``cell_attr`` columns a Landscape's ``grid`` tiles (none with
+    several datasets: a tile per dataset) and the grid's ``[rows, cols]``.
+
+    Args:
+        grid: ``(rows, cols)`` from :func:`_grid_option`.
+        cell_attr: The columns asked for, in order.
+        technology: The Landscape's technology.
+        n_datasets: How many datasets the Landscape shows.
+        known: The columns available (``adata.obs`` or ``meta_cell``), or
+            None when unknown.
+
+    Raises:
+        ValueError: For a point-cloud view, when none of ``cell_attr`` is
+            available, or when the grid is too small for the tiles.
+    """
+    if _is_orbit_technology(technology):
+        raise ValueError("grid tiles 2D views; a point-cloud view orbits one 3D camera.")
+    if n_datasets > 1:
+        tiles, n_tiles, what = [], n_datasets, "datasets"
+    else:
+        tiles = list(cell_attr)
+        if known is not None:
+            missing = [name for name in tiles if name not in known]
+            if missing:
+                warnings.warn(
+                    f"grid: cell_attr {missing} not found in adata.obs; tiling the others.",
+                    stacklevel=3,
+                )
+            tiles = [name for name in tiles if name in known]
+        if not tiles:
+            raise ValueError(
+                "grid with one dataset tiles cell_attr columns of adata.obs (or "
+                f"meta_cell); none of {list(cell_attr)} is available."
+            )
+        n_tiles, what = len(tiles), "cell_attr columns"
+    rows, cols = grid
+    if rows is None and cols is None:
+        cols = math.ceil(math.sqrt(n_tiles))
+    if rows is None:
+        rows = math.ceil(n_tiles / cols)
+    elif cols is None:
+        cols = math.ceil(n_tiles / rows)
+    if rows * cols < n_tiles:
+        raise ValueError(
+            f"grid={grid!r} has room for {rows * cols} tiles, but there are {n_tiles} {what}."
+        )
+    return tiles, [rows, cols]
+
+
+# Column of the per-cell payloads (cell metadata, UMAP, centroids) holding each
+# row's dataset when one AnnData covers several datasets (see _CellNames). The
+# front end groups the rows by it (js/read_parquet/objects_from_parquet.js).
+_DATASET_INDEX_COLUMN = "__dataset_index__"
+
+
+def _dataset_names(base_urls, dataset_name: str = "") -> list[list[str]]:
+    """Each dataset's names an obs name prefix may use: a ``base_urls`` entry's
+    ``short_label`` (which ``dataset_names`` sets) and ``label``, and with a single
+    dataset the widget's ``dataset_name``."""
+    names = [
+        [str(entry.get(key) or "") for key in ("short_label", "label")]
+        if isinstance(entry, Mapping)
+        else []
+        for entry in base_urls or ()
+    ]
+    if len(names) <= 1 and dataset_name:
+        names = [[*(names[0] if names else []), str(dataset_name)]]
+    return [list(dict.fromkeys(name for name in each if name)) for each in names]
+
+
+def _match_dataset_prefixes(
+    names: pd.Series, candidates: list[list[str]]
+) -> tuple[np.ndarray, np.ndarray, list[str | None]]:
+    """Match each name to the dataset whose name, followed by ``_``, starts it.
+
+    Longer dataset names are tried first, so ``"a_b_cell1"`` belongs to a dataset
+    named ``"a_b"`` rather than one named ``"a"``. A name two datasets share
+    matches neither, and a prefix must be followed by a cell name.
+
+    Args:
+        names: The obs names, as strings.
+        candidates: Each dataset's names (:func:`_dataset_names`).
+
+    Returns:
+        Each name's dataset index (-1 for none), the name without its prefix
+        (None for none), and each dataset's most used prefix (None for none).
+    """
+    owner: dict[str, int | None] = {}
+    for index, prefixes in enumerate(candidates):
+        for prefix in prefixes:
+            owner[prefix] = index if owner.get(prefix, index) == index else None
+    by_length: dict[int, dict[str, int]] = {}
+    for prefix, index in owner.items():
+        if index is not None:
+            by_length.setdefault(len(prefix) + 1, {})[f"{prefix}_"] = index
+
+    dataset = np.full(len(names), -1, dtype=np.int64)
+    bare = np.full(len(names), None, dtype=object)
+    used: dict[str, int] = {}  # rows per prefix
+    for length in sorted(by_length, reverse=True):
+        open_rows = np.flatnonzero(dataset < 0)
+        heads = names.iloc[open_rows].str[:length].to_numpy(dtype=object)
+        found = pd.Series(heads).map(by_length[length]).to_numpy()
+        hit = ~pd.isna(found)
+        rests = names.iloc[open_rows[hit]].str[length:].to_numpy(dtype=object)
+        named = rests != ""
+        rows = open_rows[hit][named]
+        dataset[rows] = found[hit][named].astype(np.int64)
+        bare[rows] = rests[named]
+        for head, count in pd.Series(heads[hit][named]).value_counts().items():
+            used[head[:-1]] = used.get(head[:-1], 0) + int(count)
+
+    prefixes: list[str | None] = [None] * len(candidates)
+    for prefix, _count in sorted(used.items(), key=lambda item: -item[1]):
+        index = owner[prefix]
+        if index is not None and prefixes[index] is None:
+            prefixes[index] = prefix
+    return dataset, bare, prefixes
+
+
+class _CellNames:
+    """The cells an AnnData describes, named as its widget's datasets name them.
+
+    With ``cell_name_prefix=True`` each obs name is ``"<dataset>_<cell>"``:
+    ``<cell>`` is the cell's name in its dataset's DegaFiles and ``<dataset>`` is
+    that dataset's name in the widget (a ``dataset_names`` entry, or a
+    ``base_urls`` entry's ``short_label`` or ``label``; with one dataset, also
+    ``dataset_name``). Known dataset names are matched, longest first, rather than
+    cutting at the first ``_``, so dataset names may contain ``_`` and the rows of
+    datasets not shown are left out. With several datasets each row keeps its
+    dataset, since datasets may reuse cell names (IST DegaFiles name their cells
+    ``cell1``, ``cell2``, ... in every section). When no obs name starts with a
+    known dataset name, every name is cut at its first ``_`` as before; with
+    several datasets that warns, since reused cell names then collide.
+
+    Attributes:
+        rows: Positions of the obs rows kept, or None for all of them.
+        names: The kept rows' cell names in their DegaFiles.
+        dataset: The kept rows' dataset indices with several datasets, else None.
+        prefixes: Each dataset's prefix found in the obs names (None for none).
+    """
+
+    def __init__(self, obs_names, base_urls=(), dataset_name: str = "", enabled: bool = True):
+        obs_names = pd.Index(obs_names)
+        candidates = _dataset_names(base_urls, dataset_name)
+        self.rows: np.ndarray | None = None
+        self.dataset: np.ndarray | None = None
+        self.prefixes: list[str | None] = [None] * len(candidates)
+        self.names = obs_names
+        if not enabled:
+            return
+
+        values = pd.Series(obs_names.astype(str))
+        several = len(candidates) > 1
+        dataset, bare, prefixes = _match_dataset_prefixes(values, candidates)
+        kept = np.flatnonzero(dataset >= 0)
+        if len(kept):
+            self.rows = kept
+            self.names = pd.Index(bare[kept], name=obs_names.name)
+            self.dataset = dataset[kept].astype(np.int32) if several else None
+            self.prefixes = prefixes
+            missing = [index for index, prefix in enumerate(prefixes) if prefix is None]
+            if several and missing:
+                described = "; ".join(
+                    f"dataset {index + 1}: {_quote_prefixes(candidates[index])}"
+                    for index in missing
+                )
+                warnings.warn(
+                    "cell_name_prefix=True: no adata.obs_names start with the name of "
+                    f"{described}, so those cells show no AnnData metadata. Name each "
+                    "dataset as its cells' prefix, e.g. with dataset_names=[...].",
+                    stacklevel=3,
+                )
+            return
+
+        parts = values.str.partition("_")
+        self.names = pd.Index(np.where(parts[1] != "", parts[2], parts[0]), name=obs_names.name)
+        if several and len(values):
+            known = "; ".join(
+                f"dataset {index + 1}: {_quote_prefixes(each)}"
+                for index, each in enumerate(candidates)
+            )
+            warnings.warn(
+                "cell_name_prefix=True: no adata.obs_names start with a dataset's name "
+                f"followed by '_' ({known}; obs names such as {values.iloc[0]!r}), so "
+                "every dataset finds its cells by the text after the first '_', and "
+                "datasets that reuse cell names show each other's metadata. Name each "
+                "dataset as its cells' prefix, e.g. with dataset_names=[...].",
+                stacklevel=3,
+            )
+
+    def frame(self, df: pd.DataFrame) -> pd.DataFrame:
+        """``df`` (one row per obs row, in obs order): the rows kept, indexed by
+        their DegaFiles cell names."""
+        out = df.iloc[self.rows] if self.rows is not None else df.copy(deep=False)
+        out.index = pd.Index(self.names, name=df.index.name)
+        return out
+
+    def with_dataset(self, df: pd.DataFrame) -> pd.DataFrame:
+        """``df`` (the rows kept, in order) with each row's dataset index, when the
+        AnnData covers several datasets: the front end keeps them apart."""
+        if self.dataset is None:
+            return df
+        return df.assign(**{_DATASET_INDEX_COLUMN: self.dataset})
+
+    def counts(self, values: pd.Series) -> pd.Series:
+        """Rows per value of ``values`` (an obs column), counting the rows kept.
+        Every value of the whole column is listed, in its sorted order, so colors
+        stored per category stay aligned."""
+        counts = values.value_counts().sort_index()
+        if self.rows is None:
+            return counts
+        return values.iloc[self.rows].value_counts().reindex(counts.index, fill_value=0)
+
+    def record_prefixes(self, base_urls) -> None:
+        """Note each dataset's prefix in its ``base_urls`` entry
+        (``cell_name_prefix``): the front end keeps the cells a linked widget
+        names by obs name to those of the dataset on screen."""
+        for entry, prefix in zip(base_urls or (), self.prefixes, strict=False):
+            if prefix and isinstance(entry, dict):
+                entry["cell_name_prefix"] = prefix
+
+
+def _quote_prefixes(names: list[str]) -> str:
+    """``'a_' or 'b_'``: the prefixes a dataset's names give, for messages."""
+    return " or ".join(repr(f"{name}_") for name in names) or "no name"
 
 
 def _describe_anndata(adata) -> str:
@@ -899,6 +1164,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             composition bars. Default: "leiden".
         cell_attr (list of str, optional): Cell attributes to expose. The
             cluster_attr is always included. Default: ["leiden"].
+        grid (bool or tuple, optional): Show the Landscape as a grid of
+            tiles that share one camera. With one dataset, a tile per
+            ``cell_attr`` column, in order (an analysis comparison, e.g.
+            clusterings at several resolutions); the columns come from
+            ``adata.obs``. With several datasets (``base_url`` list), a tile per
+            dataset (a dataset comparison). ``True`` makes the grid as square as
+            fits; ``(rows, cols)`` sets it, e.g. ``(2, 2)`` or ``(1, 4)``, and
+            ``None`` in one dimension means as many as needed, e.g.
+            ``(None, 3)``. Not for point-cloud (3D) views. Default: False.
         landscape_state (str, optional): "spatial", "umap", or "xy", depending
             on the available data. Single-cell data defaults to UMAP when
             supplied, otherwise XY.
@@ -913,9 +1187,16 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         nbhd_edit (bool, optional): Enable neighborhood editing. Default: False.
         dataset_name (str, optional): The name of the dataset to visualize. This
             will show up in the user interface bar.
-        cell_name_prefix (bool, optional): If True, cell names in adata.obs.index
-            are assumed to have a dataset prefix (e.g., "dataset-name_cell-name")
-            that should be trimmed when mapping to DegaFiles. Default: False.
+        cell_name_prefix (bool, optional): If True, ``adata.obs_names`` are
+            ``"<dataset>_<cell>"``: ``<cell>`` is the cell's name in its
+            DegaFiles and ``<dataset>`` is its dataset's name (a
+            ``dataset_names`` entry, a ``base_urls`` entry's ``short_label`` or
+            ``label``, or with one dataset ``dataset_name``). One AnnData can then
+            describe several datasets whose DegaFiles reuse cell names: each
+            dataset in the dropdown shows its own cells' metadata, UMAP
+            positions and cluster counts. When no obs name starts with a
+            dataset's name and ``_``, names are cut at their first ``_`` instead.
+            Default: False.
         use_adata_3d_centroids (bool, optional): For ``technology="point-cloud"``
             views given an ``adata``, render that AnnData's
             ``obsm["spatial"]``/``obs[z_key]`` centroids instead of the geometry
@@ -1022,6 +1303,13 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
     # obs column driving the cluster color legend/meta_cluster_parquet key field
     cluster_attr = traitlets.Unicode("leiden").tag(sync=True)
+
+    #: ``[rows, cols]`` of the grid of tiles set by ``grid``, one per
+    #: ``grid_cell_attr`` column (one dataset) or one per dataset; empty
+    #: without ``grid``.
+    grid_shape = traitlets.List(trait=traitlets.Int(), default_value=[]).tag(sync=True)
+    #: The ``cell_attr`` columns tiled by ``grid`` with one dataset.
+    grid_cell_attr = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
 
     segmentation = traitlets.Unicode("default").tag(sync=True)
 
@@ -1296,8 +1584,13 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         use_adata_3d_centroids = kwargs.get("use_adata_3d_centroids", True)
         z_key = kwargs.pop("z_key", "Z")
         meta_cluster_df = None
-        # cell_attr = kwargs.pop("cell_attr", ["leiden"])
         cell_attr = list(kwargs.pop("cell_attr", ["leiden"]))
+        # (rows, cols), None in a dimension for as many as needed; None if off.
+        grid = _grid_option(kwargs.pop("grid", False))
+        grid_shape: list[int] = []
+        # With one dataset, grid tiles cell_attr as given (before the cluster
+        # attribute and "color" are added below).
+        grid_cell_attr = list(dict.fromkeys(map(str, cell_attr))) if grid else []
         # Attribute (obs column) that drives the cluster color legend. Defaults to
         # "leiden" for backward compatibility; set e.g. cluster_attr="cell_type" to
         # color by any categorical attribute.
@@ -1434,6 +1727,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
         # Get cell_name_prefix setting
         cell_name_prefix_setting = kwargs.get("cell_name_prefix", False)
+        # The AnnData-derived rows sent, with each row's dataset when one AnnData
+        # covers several datasets (_CellNames.with_dataset).
+        meta_cell_sent = None
+        umap_sent = None
 
         if adata is not None:
             # Never mutate the caller's AnnData. Derive cell metadata from a
@@ -1447,6 +1744,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             # reordered "cell__slice" form) it silently mismatches every cell,
             # so cluster coloring resolves to "N.A." and point-cloud cells cull.
             obs = adata.obs
+            # With cell_name_prefix, obs names are "<dataset>_<cell>": find each
+            # cell's dataset and DegaFiles name.
+            cell_names = _CellNames(
+                obs.index,
+                kwargs.get("base_urls"),
+                kwargs.get("dataset_name") or "",
+                enabled=cell_name_prefix_setting,
+            )
+            cell_names.record_prefixes(kwargs.get("base_urls"))
 
             if "color" in obs.columns and "color" not in cell_attr:
                 cell_attr.append("color")
@@ -1460,19 +1766,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             if meta_cell_df.index.name is None:
                 meta_cell_df.index.name = "cell_id"
 
-            # If cell_name_prefix is True, trim the prefix from cell names
-            # This allows mapping to DegaFiles which have short names
-            if cell_name_prefix_setting:
-                # Trim prefix before first underscore from index
-                new_index = meta_cell_df.index.map(
-                    lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                )
-                meta_cell_df.index = new_index
-
-            pq_meta_cell = _df_to_bytes(meta_cell_df)
+            # Keyed by DegaFiles cell name (the obs names without their dataset
+            # prefix, with cell_name_prefix); rows of datasets not shown left out.
+            meta_cell_df = cell_names.frame(meta_cell_df)
+            meta_cell_sent = cell_names.with_dataset(meta_cell_df)
 
             if cluster_attr in obs.columns:
-                cluster_counts = obs[cluster_attr].value_counts().sort_index()
+                # Cells per cluster among those shown (the front end recounts
+                # the dataset on screen when the AnnData covers several).
+                cluster_counts = cell_names.counts(obs[cluster_attr])
                 # Use the caller's stored palette if present, else a
                 # deterministic HSV fallback — no scanpy call, so adata is left
                 # untouched.
@@ -1492,18 +1794,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 pq_meta_cluster = _df_to_bytes(meta_cluster_df)
 
             if "X_umap" in adata.obsm:
-                umap_df = pd.DataFrame(adata.obsm["X_umap"], index=obs.index)
-
-                # If cell_name_prefix is True, trim the prefix from cell names
-                if cell_name_prefix_setting:
-                    umap_df.index = umap_df.index.map(
-                        lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                    )
-
+                umap_df = cell_names.frame(pd.DataFrame(adata.obsm["X_umap"], index=obs.index))
                 umap_df = umap_df.reset_index().rename(
                     columns={"index": "cell_id", 0: "umap_0", 1: "umap_1"}
                 )
-                pq_umap = _df_to_bytes(umap_df)
+                umap_sent = cell_names.with_dataset(umap_df)
 
             if use_adata_3d_centroids and "spatial" in adata.obsm:
                 spatial_xy = np.asarray(adata.obsm["spatial"])[:, :2]
@@ -1512,17 +1807,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                     if z_key in adata.obs.columns
                     else np.zeros(adata.n_obs)
                 )
-                centroid_df = pd.DataFrame(
-                    {"x": spatial_xy[:, 0], "y": spatial_xy[:, 1], "z": z_values},
-                    index=adata.obs.index,
-                )
-
-                if cell_name_prefix_setting:
-                    centroid_df.index = centroid_df.index.map(
-                        lambda x: x.split("_", 1)[1] if "_" in str(x) else x
+                centroid_df = cell_names.frame(
+                    pd.DataFrame(
+                        {"x": spatial_xy[:, 0], "y": spatial_xy[:, 1], "z": z_values},
+                        index=adata.obs.index,
                     )
-
-                centroid_df = centroid_df.reset_index().rename(columns={"index": "cell_id"})
+                )
+                centroid_df = cell_names.with_dataset(
+                    centroid_df.reset_index().rename(columns={"index": "cell_id"})
+                )
 
                 # Millions of per-cell centroids don't fit through the widget's
                 # comm channel (it silently fails to open above roughly tens of
@@ -1540,15 +1833,31 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 else:
                     pq_centroids = _df_to_bytes(centroid_df)
 
+        if grid:
+            if adata is not None:
+                known = cell_attr
+            elif isinstance(meta_cell_df, pd.DataFrame):
+                known = list(meta_cell_df.columns)
+            else:
+                known = None
+            grid_cell_attr, grid_shape = _grid_tiles(
+                grid,
+                grid_cell_attr,
+                kwargs.get("technology", self.technology),
+                n_datasets=len(base_urls_list),
+                known=known,
+            )
+
         if isinstance(meta_cell_df, pd.DataFrame):
-            pq_meta_cell = _df_to_bytes(_reset_index_for_parquet(meta_cell_df))
+            sent = meta_cell_df if meta_cell_sent is None else meta_cell_sent
+            pq_meta_cell = _df_to_bytes(_reset_index_for_parquet(sent))
 
         if isinstance(meta_cluster, pd.DataFrame):
             pq_meta_cluster = _df_to_bytes(_reset_index_for_parquet(meta_cluster))
             meta_cluster_df = meta_cluster
 
         if isinstance(umap_df, pd.DataFrame):
-            pq_umap = _df_to_bytes(umap_df)
+            pq_umap = _df_to_bytes(umap_df if umap_sent is None else umap_sent)
 
         if isinstance(meta_nbhd_df, pd.DataFrame):
             pq_meta_nbhd = _df_to_bytes(_reset_index_for_parquet(meta_nbhd_df))
@@ -1582,6 +1891,8 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         self.cluster_attr = cluster_attr
         if cell_attr_colors:
             self.cell_attr_colors = cell_attr_colors
+        self.grid_shape = grid_shape
+        self.grid_cell_attr = grid_cell_attr
         self.centroids_url = centroids_url
 
         # store DataFrames locally without syncing to the frontend
@@ -6318,19 +6629,16 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             if meta_cell_df.index.name is None:
                 meta_cell_df.index.name = "cell_id"
 
-            # If cell_name_prefix is True, trim the prefix from cell names
-            # This allows mapping to DegaFiles which have short names
-            if cell_name_prefix_setting:
-                # Trim prefix before first underscore from index
-                new_index = meta_cell_df.index.map(
-                    lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                )
-                meta_cell_df.index = new_index
-
-            pq_meta_cell = _df_to_bytes(meta_cell_df)
+            # Keyed by DegaFiles cell name. With cell_name_prefix, obs names are
+            # "<dataset>_<cell>"; an AnnData covering several datasets keeps the
+            # rows of this one when their prefix is dataset_name (as in Landscape).
+            cell_names = _CellNames(
+                obs.index, (), kwargs.get("dataset_name") or "", enabled=cell_name_prefix_setting
+            )
+            meta_cell_df = cell_names.frame(meta_cell_df)
 
             if cluster_attr in obs.columns:
-                cluster_counts = obs[cluster_attr].value_counts().sort_index()
+                cluster_counts = cell_names.counts(obs[cluster_attr])
                 colors = adata.uns.get(f"{cluster_attr}_colors")
 
                 # backup color definition (deterministic HSV; no scanpy call)

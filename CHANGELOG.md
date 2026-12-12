@@ -6,6 +6,17 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [0.30.0] - Unreleased
 
+### Breaking
+
+- **`celldega.set` follows AnnData and Scanpy:** a `SetCollection` only holds
+  data, and the functions of `celldega.set` compute on it and add their results
+  to it. `calc_signature(sets, adata, ...)`, `calc_population(sets, adata, ...)`
+  and `calc_overlap(sets, other=None, ...)` replace the methods of the same
+  names, with the same arguments and results: `clust.calc_signature(adata, ...)`
+  becomes `dega.set.calc_signature(clust, adata, ...)`. `concat_sets` now names a
+  collection without a `name` by its `set_col` (it was `set0`, `set1`, ...), and
+  raises an error when two collections would share a name.
+
 ### Added
 
 - **A Clustergram with several matrices:** `Clustergram(matrix={"Gene
@@ -51,6 +62,22 @@ All notable changes to Celldega are documented here. This project follows
   as Squidpy's neighborhood enrichment z-scores between a SetCollection's sets),
   matching rows and columns by name rather than position, which a tool's own
   order would otherwise silently mislabel.
+- **Landscape grids:** `Landscape(grid=True)`, or `grid=(rows, cols)` with
+  `None` for as many as needed, shows several views under one camera: pan or
+  zoom one and they all follow. With one dataset there is a panel per
+  `cell_attr` column, to compare analyses of the same cells, such as clusterings
+  at several resolutions or the domains of several spatial-domain methods. Each
+  panel is titled with its column and category count, and hovering a cell lists
+  its category in every panel. With several datasets (a list of `base_url`s) the
+  datasets are side by side; only the focused one loads transcripts and
+  boundaries, and zooming in on another, or clicking it, focuses it. The web page
+  API takes `landscape(el, {grid: [rows, cols]})`.
+- **Consensus sets across grid panels:** a linked Clustergram selection that
+  spans the panels' columns shows each panel its own categories, so a branch of
+  a domain-by-domain overlap Clustergram shows each method's member domains in
+  that method's panel. Sets named `<source>::<set>`, as `celldega.set.concat_sets`
+  names them, go to their source's panel (`graphst::3` to the panel of
+  `graphst` or `domain_graphst`), so methods that reuse domain ids work too.
 
 ### Changed
 
@@ -89,6 +116,24 @@ All notable changes to Celldega are documented here. This project follows
   widget; editable checkouts keep using their local build.
 
 ### Fixed
+
+- **A Landscape of several datasets with one AnnData (`cell_name_prefix=True`)**
+  shows each dataset's own cell categories, UMAP positions, centroids and
+  cluster counts, on first load and after switching datasets. Before, wherever
+  the datasets' DegaFiles reuse cell names (IST DegaFiles name theirs `cell1`,
+  `cell2`, ... in every section), every dataset showed the last one's. The
+  `"<dataset>_"` prefix of each obs name is now matched to a dataset's name
+  (`dataset_names`, or a `base_url` entry's `short_label` or `label`) instead of
+  cut at the first `_`, so dataset names may contain `_`, and cells a linked
+  Clustergram selects stay in the dataset on screen. When no obs name starts
+  with a dataset's name, names are still cut at the first `_`, with a warning if
+  there are several datasets. The Yearbook and CellCloud read the prefixes the
+  same way.
+
+- **Clustergram rows of cell clusters show their whole names:** set names such
+  as `graphst::3` (from `concat_sets`) read in full. Only rows of features hide a
+  stacked matrix's `::modality` suffix (`CDH1::rna` shows as `CDH1`); before,
+  every row of a domain-by-domain overlap read as its source (`graphst`).
 
 - **Saved views of a Clustergram's other matrices open again:** its matrices share
   the selected rows and columns, so a view of one (e.g. neighborhood enrichment)

@@ -181,8 +181,10 @@ group composition, see the [Composition guide](../visualizations/composition.md)
 `SetCollection` represents groups of cells without requiring spatial geometry.
 Its membership matrix records exactly which cells belong to each set. Use it to
 summarize cluster labels or algorithm-defined groups, compare their expression
-and composition, and quantify overlap between different groupings. `concat_sets`
-combines collections for cross-grouping comparisons.
+and composition, and quantify overlap between different groupings. The
+collection holds the data and the module's functions compute on it, as Scanpy's
+tools do on an AnnData: `calc_signature`, `calc_population`, `calc_overlap`, and
+`concat_sets`, which combines collections for cross-grouping comparisons.
 
 **Examples and reference:** [SetCollection membership, signatures, overlap, and
 persistence](set/api.md). Display its feature modalities with

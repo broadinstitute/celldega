@@ -2,6 +2,8 @@
 // in a plain web page behaves like `Landscape(...)` in a notebook.
 export const LANDSCAPE_DEFAULTS = {
   alignment: '',
+  grid_cell_attr: [],
+  grid_shape: [],
   base_url: '',
   base_urls: [],
   cell_attr: ['leiden'],
@@ -46,9 +48,35 @@ export const LANDSCAPE_DEFAULTS = {
 };
 
 /**
+ * `grid_cell_attr` and `grid_shape` for Python's `grid` option: `true` or
+ * `[rows, cols]` (0 or null in a dimension: as many as needed). One dataset tiles
+ * `cell_attr` as given; several datasets tile the datasets.
+ */
+const grid_values = ({ grid, base_urls }, cell_attr) => {
+  if (!grid) return {};
+  const datasets = Array.isArray(base_urls) ? base_urls.length : 0;
+  const tiles = datasets > 1 ? [] : [...new Set(cell_attr.map(String))];
+  const count = datasets > 1 ? datasets : tiles.length;
+  const size = (n) => (Number(n) > 0 ? Math.round(Number(n)) : 0);
+  const [rows_in, cols_in] = Array.isArray(grid) ? grid : [];
+  let rows = size(rows_in);
+  let cols = size(cols_in);
+  if (!rows && !cols) cols = Math.ceil(Math.sqrt(count));
+  if (!rows) rows = Math.ceil(count / cols);
+  if (!cols) cols = Math.ceil(count / rows);
+  if (rows * cols < count) {
+    throw new Error(
+      `[landscape] grid=[${rows}, ${cols}] has room for ${rows * cols} tiles, but there are ${count}.`
+    );
+  }
+  return { grid_cell_attr: tiles, grid_shape: [rows, cols] };
+};
+
+/**
  * Model values for `landscape(el, options)`, following the Python widget:
  * a `zarr_url` defaults to the Chromium technology and excludes `base_url`,
- * and `cluster_attr` is always one of the cell attributes.
+ * `cluster_attr` is always one of the cell attributes, and `grid` sets the
+ * tiles (`grid_cell_attr`, `grid_shape`).
  *
  * @param {object} options - Python Landscape arguments, e.g. `zarr_url`,
  *   `base_url`, `cluster_attr`, `cell_attr`, `ini_zoom`, `height`.
@@ -72,6 +100,7 @@ export const landscape_model_values = (options = {}) => {
   return {
     ...LANDSCAPE_DEFAULTS,
     ...options,
+    ...grid_values(options, cell_attr),
     technology,
     cluster_attr,
     cell_attr: [...new Set([...cell_attr, cluster_attr])],

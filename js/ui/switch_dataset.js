@@ -3,6 +3,7 @@ import {
   get_meta_cell_attrs,
   refresh_cell_layer_data,
   set_point_cloud_cell_position_buffers,
+  set_point_cloud_centroid_override,
   set_point_cloud_umap_positions_from_names,
   set_scatterplot_umap_positions_from_names,
   set_spatial_bounds_from_flat_coordinates,
@@ -23,6 +24,7 @@ import {
   set_indexed_cell_names_array,
 } from '../global_variables/cell_names_array';
 import { set_color_dict_gene } from '../global_variables/color_dict_gene';
+import { set_dataset_cells } from '../global_variables/dataset_cells';
 import { options } from '../global_variables/fetch_options';
 import { set_global_base_url } from '../global_variables/global_base_url';
 import { set_dimensions } from '../global_variables/image_dimensions';
@@ -335,6 +337,9 @@ export const switch_dataset = async (
     } else {
       set_cell_name_to_index_map(viz_state.cats);
     }
+    // One AnnData covering several datasets: this dataset's cell metadata, UMAP
+    // positions and centroids (datasets may reuse cell names).
+    set_dataset_cells(viz_state, new_index);
 
     // Load cluster data
     if (viz_state.cats.has_meta_cell) {
@@ -395,6 +400,8 @@ export const switch_dataset = async (
         dim,
         numRows
       );
+      // The first dataset's centroids would otherwise stay on screen.
+      set_point_cloud_centroid_override(viz_state, numRows);
     }
 
     // Build optional UMAP position buffers for cell rendering
@@ -507,6 +514,11 @@ export const switch_dataset = async (
       trx_data: true,
       path_data: true,
     });
+
+    // Datasets side by side (array): the newly focused dataset is drawn at its
+    // own coordinates, so the layout and the camera move with it, in the same
+    // frame as its layers.
+    viz_state.on_dataset_focus?.();
 
     // Force deck to update with new layers
     const layers_list = get_layers_list(

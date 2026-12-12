@@ -7,12 +7,17 @@ const normalizeAxis = (axis) => (axis === 'col' ? 'col' : 'row');
 const labelKeyForAxis = (axis) =>
   normalizeAxis(axis) === 'col' ? 'col_label_data' : 'row_label_data';
 
-const formatDisplayName = (name, manualValue, axis) => {
+// Feature labels, unlike cell/sample column labels, use ``::modality`` as a
+// display-only disambiguator in stacked matrices. Rows of cells or cell
+// clusters keep their whole name: sets of several clusterings are named
+// ``<source>::<set>`` (celldega.set.concat_sets), the set after the '::'.
+const hides_modality = (viz_state, axis) =>
+  axis === 'row' && viz_state?.row_entity?.entity !== 'cell';
+
+// Keep `name` untouched for search, selection, and categorical metadata lookups.
+const formatDisplayName = (name, manualValue, hide_modality) => {
   if (!name) return '';
-  // Feature labels, unlike cell/sample column labels, use ``::modality`` as
-  // a display-only disambiguator in stacked matrices. Keep `name` untouched
-  // for search, selection, and categorical metadata lookups.
-  const label = axis === 'row' ? base_display_label(name) : name;
+  const label = hide_modality ? base_display_label(name) : name;
   return manualValue ? `${label} (${manualValue})` : label;
 };
 
@@ -32,12 +37,13 @@ export const update_label_display_names = (viz_state, axis) => {
     flags[normalizedAxis]
   );
 
+  const hide_modality = hides_modality(viz_state, normalizedAxis);
   const updated = labels.map((entry) => {
     const manualValue =
       can_show && entry?.name ? store.getValueFor(entry.name) : null;
     return {
       ...entry,
-      display_name: formatDisplayName(entry?.name, manualValue, normalizedAxis),
+      display_name: formatDisplayName(entry?.name, manualValue, hide_modality),
     };
   });
 

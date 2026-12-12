@@ -31,6 +31,19 @@ def test_build_prompt_includes_evidence() -> None:
     assert "image" in prompt.lower()
 
 
+def test_build_prompt_names_the_attached_images_in_order() -> None:
+    both = clerk_llm.build_prompt("hi", has_image=True, has_yearbook_image=True)
+    assert "## Images" in both
+    landscape = both.index("the current Landscape view")
+    portraits = both.index("the Yearbook's portraits")
+    assert landscape < portraits
+    # Only the Yearbook's portraits (e.g. the Landscape is hidden behind it).
+    only = clerk_llm.build_prompt("hi", has_yearbook_image=True)
+    assert "## Image\nAttached: a screenshot of the Yearbook's portraits" in only
+    assert "Landscape view" not in only
+    assert "## Image" not in clerk_llm.build_prompt("hi")
+
+
 def test_build_prompt_minimal() -> None:
     prompt = clerk_llm.build_prompt("hi")
     assert "hi" in prompt
@@ -373,6 +386,33 @@ def test_clerk_request_records_unexpected_error(monkeypatch) -> None:
 
 
 # ---- images: full image Python-side only, preview synced -------------------
+def test_run_claude_attaches_the_landscape_then_the_yearbook(monkeypatch) -> None:
+    captured = {}
+    result_line = json.dumps(
+        {"type": "result", "subtype": "success", "is_error": False, "result": "Ok."}
+    )
+
+    def fake_run(cmd, input=None, **kwargs):
+        captured["cmd"] = cmd
+        captured["input"] = input
+        return _FakeCompleted(result_line)
+
+    monkeypatch.setattr(clerk_impl.shutil, "which", lambda _n: "/usr/bin/claude")
+    monkeypatch.setattr(clerk_impl.subprocess, "run", fake_run)
+
+    assert clerk_llm.run_claude("look", image_b64="TEFORA==", yearbook_image_b64="WUVBUg==")
+    blocks = json.loads(captured["input"])["message"]["content"]
+    images = [b["source"]["data"] for b in blocks if b["type"] == "image"]
+    assert images == ["TEFORA==", "WUVBUg=="]
+    assert blocks[-1] == {"type": "text", "text": "look"}
+
+    # The portraits alone still take the multimodal path.
+    clerk_llm.run_claude("look", yearbook_image_b64="WUVBUg==")
+    assert "stream-json" in captured["cmd"]
+    blocks = json.loads(captured["input"])["message"]["content"]
+    assert [b["source"]["data"] for b in blocks if b["type"] == "image"] == ["WUVBUg=="]
+
+
 def test_clerk_image_is_not_synced() -> None:
     w = Clerk()
     assert w.trait_metadata("image_b64", "sync") is None

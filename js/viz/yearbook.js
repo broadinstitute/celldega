@@ -1165,9 +1165,18 @@ export const yearbook = async (
     handle_page_change,
     handle_query_change
   );
+  // The query the Yearbook opened with, in its query box.
+  const opening_query = viz_state.yearbook.query || {};
+  if (viz_state.yearbook.query_ui && Object.keys(opening_query).length) {
+    const { query_ui } = viz_state.yearbook;
+    query_ui.cluster_input.value = opening_query.cluster?.value || '';
+    query_ui.gene_input.value = opening_query.gene || '';
+    query_ui.update_status(`Found ${viz_state.yearbook.cells.length} cells`);
+  }
 
-  // The ▾ beside CELL: show cells by their clusters, another per-cell attribute
-  // or a label set, as in the Landscape (ui/cell_attribute_controls.js).
+  // The attribute menu under CELL: show cells by their clusters, another
+  // per-cell attribute or a label set, as in the Landscape
+  // (ui/cell_attribute_controls.js).
   if (viz_state.buttons?.buttons?.cell) {
     const attribute_cleanups = [];
     setup_cell_attribute_controls(
@@ -1176,7 +1185,6 @@ export const yearbook = async (
         cell_button:
           viz_state.buttons.buttons.cell.node?.() ??
           viz_state.buttons.buttons.cell,
-        slider: viz_state.sliders?.cell,
         // Repaint as a selection change does (below).
         refresh_colors: () => {
           const id = `cell-layer-${viz_state.cats.selected_cats.join('-')}-sel-${viz_state.selection_token}`;

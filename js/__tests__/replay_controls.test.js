@@ -10,8 +10,9 @@ const {
   validate_replay_controls,
   restore_annotations,
   annotations_to_restore,
+  selection_on_axes,
 } = new Function(
-  `${source}; return { get_replay_controls, validate_replay_controls, restore_annotations, annotations_to_restore };`
+  `${source}; return { get_replay_controls, validate_replay_controls, restore_annotations, annotations_to_restore, selection_on_axes };`
 )();
 const fixture = () => {
   const names = Array.from({ length: 150 }, (_, i) => `g${i}`);
@@ -131,4 +132,28 @@ test('a dendrogram group can be selected by its members or by its name', () => {
     expect(() =>
       validate_replay_controls(state, { selection: { dendrogram } })
     ).toThrow();
+});
+
+test('a view records and restores only the selected names its matrix has', () => {
+  // One of several matrices (clusters by clusters), with the genes another selected.
+  const state = fixture();
+  state.row_nodes = [{ name: '3' }, { name: '7' }];
+  state.col_nodes = [{ name: '3' }, { name: '7' }];
+  const shared = { selected_rows: ['CD163', 'C1QC'], selected_cols: ['3'] };
+  state.model = { get: (key) => shared[key] || [] };
+
+  const saved = get_replay_controls(state).selection;
+  expect(saved.rows).toEqual([]);
+  expect(saved.cols).toEqual(['3']);
+
+  // A view saved with them before still opens, without them.
+  const stale = { rows: ['CD163', '7'], cols: ['3'], genes: ['C1QC'] };
+  expect(() => validate_replay_controls(state, { selection: stale })).toThrow(
+    'unknown rows names'
+  );
+  const kept = selection_on_axes(state, stale);
+  expect(kept).toEqual({ rows: ['7'], cols: ['3'], genes: ['C1QC'] });
+  expect(() =>
+    validate_replay_controls(state, { selection: kept })
+  ).not.toThrow();
 });

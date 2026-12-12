@@ -27,6 +27,7 @@ from .screenshots import Screenshots
 from .widget import (
     _WIDGET_ESM,
     Landscape,
+    _CellNames,
     _hsv_to_hex,
     _local_dir_for_url,
     _RasterCapture,
@@ -149,6 +150,10 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
         cell_name_prefix_setting = kwargs.get("cell_name_prefix", False)
 
         parquet_traits = {}
+        # The AnnData-derived rows sent, with each row's dataset when one AnnData
+        # covers several datasets (_CellNames.with_dataset).
+        meta_cell_sent = None
+        umap_sent = None
 
         # Subclass hook: consume non-trait kwargs (e.g. z_key) and register any
         # explicitly-passed binary payloads. Runs whether or not adata is given,
@@ -156,35 +161,43 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
         extra_payloads = dict(self._consume_extra_kwargs(kwargs))
 
         if adata is not None:
+            # With cell_name_prefix, obs names are "<dataset>_<cell>": find each
+            # cell's dataset and DegaFiles name (as in Landscape).
+            cell_names = _CellNames(
+                adata.obs_names,
+                kwargs.get("base_urls"),
+                kwargs.get("dataset_name") or "",
+                enabled=cell_name_prefix_setting,
+            )
+            cell_names.record_prefixes(kwargs.get("base_urls"))
             cell_attr, meta_cell_df, meta_cluster_df, umap_df = self._extract_from_adata(
-                adata, cell_attr, cluster_attr, cell_name_prefix_setting
+                adata, cell_attr, cluster_attr, cell_names
             )
             if meta_cell_df is not None:
-                pq_meta_cell = _df_to_bytes(meta_cell_df)
+                meta_cell_sent = cell_names.with_dataset(meta_cell_df)
             if meta_cluster_df is not None:
                 pq_meta_cluster = _df_to_bytes(meta_cluster_df)
             if umap_df is not None:
-                pq_umap = _df_to_bytes(umap_df)
+                umap_sent = cell_names.with_dataset(umap_df)
 
             # Adata-derived payloads (e.g. centroids). Explicit payloads from
             # _consume_extra_kwargs take precedence.
-            for name, payload in self._collect_adata_payloads(
-                adata, kwargs, cell_name_prefix_setting
-            ).items():
+            for name, payload in self._collect_adata_payloads(adata, kwargs, cell_names).items():
                 extra_payloads.setdefault(name, payload)
 
         for name, payload in extra_payloads.items():
             parquet_traits[name] = traitlets.Bytes(payload).tag(sync=True)
 
         if isinstance(meta_cell_df, pd.DataFrame):
-            pq_meta_cell = _df_to_bytes(_reset_index_for_parquet(meta_cell_df))
+            sent = meta_cell_df if meta_cell_sent is None else meta_cell_sent
+            pq_meta_cell = _df_to_bytes(_reset_index_for_parquet(sent))
 
         if isinstance(meta_cluster, pd.DataFrame):
             pq_meta_cluster = _df_to_bytes(_reset_index_for_parquet(meta_cluster))
             meta_cluster_df = meta_cluster
 
         if isinstance(umap_df, pd.DataFrame):
-            pq_umap = _df_to_bytes(umap_df)
+            pq_umap = _df_to_bytes(umap_df if umap_sent is None else umap_sent)
 
         if pq_meta_cell is not None:
             parquet_traits["meta_cell_parquet"] = traitlets.Bytes(pq_meta_cell).tag(sync=True)
@@ -255,14 +268,15 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
                 ]
             kwargs["base_urls"] = base_urls_list
 
-    def _extract_from_adata(self, adata, cell_attr, cluster_attr, cell_name_prefix_setting):
+    def _extract_from_adata(self, adata, cell_attr, cluster_attr, cell_names):
         """Derive (cell_attr, meta_cell_df, meta_cluster_df, umap_df) from ``adata``.
 
         Never mutates the caller's AnnData. Keys cell metadata by ``obs_names``
         (the canonical AnnData cell id that matches the DegaFiles cell_metadata
         ``name`` column) — never a ``cell_id`` obs *column*, which can silently
-        mismatch every cell. No scanpy plotting calls (those write
-        ``<attr>_colors`` back into ``adata.uns``).
+        mismatch every cell — as ``cell_names`` (a ``_CellNames``) names them in
+        the DegaFiles. No scanpy plotting calls (those write ``<attr>_colors``
+        back into ``adata.uns``).
         """
         obs = adata.obs
 
@@ -275,14 +289,11 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
         if meta_cell_df.index.name is None:
             meta_cell_df.index.name = "cell_id"
 
-        if cell_name_prefix_setting:
-            meta_cell_df.index = meta_cell_df.index.map(
-                lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-            )
+        meta_cell_df = cell_names.frame(meta_cell_df)
 
         meta_cluster_df = None
         if cluster_attr in obs.columns:
-            cluster_counts = obs[cluster_attr].value_counts().sort_index()
+            cluster_counts = cell_names.counts(obs[cluster_attr])
             colors = adata.uns.get(f"{cluster_attr}_colors")
             if colors is None:
                 n = len(cluster_counts)
@@ -298,11 +309,7 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
 
         umap_df = None
         if "X_umap" in adata.obsm:
-            umap_df = pd.DataFrame(adata.obsm["X_umap"], index=obs.index)
-            if cell_name_prefix_setting:
-                umap_df.index = umap_df.index.map(
-                    lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                )
+            umap_df = cell_names.frame(pd.DataFrame(adata.obsm["X_umap"], index=obs.index))
             umap_df = umap_df.reset_index().rename(
                 columns={"index": "cell_id", 0: "umap_0", 1: "umap_1"}
             )
@@ -316,12 +323,13 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
         """
         return {}
 
-    def _collect_adata_payloads(self, adata, kwargs, cell_name_prefix_setting) -> dict:
+    def _collect_adata_payloads(self, adata, kwargs, cell_names) -> dict:
         """Hook: subclasses return ``{trait_name: parquet_bytes}`` derived from ``adata``.
 
-        Called with ``adata`` and the resolved ``kwargs`` (so ``base_url`` is
-        available) still in scope. May mutate ``kwargs`` to set string traits
-        (e.g. ``centroids_url``). Default: no extra payloads.
+        Called with ``adata``, the resolved ``kwargs`` (so ``base_url`` is
+        available) and ``cell_names`` (a ``_CellNames``: each obs row's DegaFiles
+        cell name and dataset) still in scope. May mutate ``kwargs`` to set
+        string traits (e.g. ``centroids_url``). Default: no extra payloads.
         """
         return {}
 
@@ -434,7 +442,7 @@ class CellCloud(_SpatialWidget):
         self._has_explicit_centroids = explicit is not None or bool(kwargs.get("centroids_url"))
         return {"centroids_parquet": explicit} if explicit is not None else {}
 
-    def _collect_adata_payloads(self, adata, kwargs, cell_name_prefix_setting) -> dict:
+    def _collect_adata_payloads(self, adata, kwargs, cell_names) -> dict:
         """Derive per-cell centroids from ``adata.obsm['spatial']`` + ``obs[z_key]``.
 
         Writes a sidecar parquet next to a local ``base_url`` and sets
@@ -453,15 +461,15 @@ class CellCloud(_SpatialWidget):
             if z_key in adata.obs.columns
             else np.zeros(adata.n_obs)
         )
-        centroid_df = pd.DataFrame(
-            {"x": spatial_xy[:, 0], "y": spatial_xy[:, 1], "z": z_values},
-            index=adata.obs.index,
-        )
-        if cell_name_prefix_setting:
-            centroid_df.index = centroid_df.index.map(
-                lambda x: x.split("_", 1)[1] if "_" in str(x) else x
+        centroid_df = cell_names.frame(
+            pd.DataFrame(
+                {"x": spatial_xy[:, 0], "y": spatial_xy[:, 1], "z": z_values},
+                index=adata.obs.index,
             )
-        centroid_df = centroid_df.reset_index().rename(columns={"index": "cell_id"})
+        )
+        centroid_df = cell_names.with_dataset(
+            centroid_df.reset_index().rename(columns={"index": "cell_id"})
+        )
 
         # Millions of per-cell centroids don't fit through the widget comm
         # channel (it silently fails above roughly tens of MB) — when base_url is

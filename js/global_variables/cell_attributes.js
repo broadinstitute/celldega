@@ -18,6 +18,8 @@ import * as d3 from 'd3';
 
 import { hexToRgb } from '../utils/hexToRgb';
 
+import { attribute_of_source, split_set_name } from './set_names';
+
 const meta_cell_attrs = (name, meta_cell, cell_name_prefix) => {
   if (meta_cell[name] !== undefined) return meta_cell[name];
   if (cell_name_prefix && typeof name === 'string') {
@@ -101,6 +103,21 @@ export const normalize_cell_attribute = (viz_state, name) => {
   return value === base_attribute(viz_state.cats) ? '' : value;
 };
 
+/**
+ * Show cells by panel `index`'s attribute (a Yearbook's portraits by
+ * attribute, see viz/yearbook_panels.js), so a click there picks that attribute's
+ * categories. Returns whether the attribute shown changed.
+ */
+export const show_panel_attribute = (viz_state, index) => {
+  const attr = viz_state.panels?.attrs?.[index];
+  if (attr === undefined || typeof viz_state.show_cell_attribute !== 'function')
+    return false;
+  const value = normalize_cell_attribute(viz_state, attr);
+  if (value === (viz_state.cats.attribute || '')) return false;
+  viz_state.show_cell_attribute(attr);
+  return true;
+};
+
 /** `{cluster: label}` of the label set shown, or null. */
 export const active_labels = (viz_state) => {
   const { cats } = viz_state;
@@ -138,10 +155,27 @@ export const clusters_of_bar = (viz_state, name) => {
   );
 };
 
-/** Bars to highlight for the selected clusters. */
-export const selected_bar_names = (viz_state, selected = []) => [
-  ...new Set(selected.map((cluster) => bar_name_of(viz_state, cluster))),
-];
+/**
+ * Bars to highlight for the selected clusters. With a Yearbook's portraits by
+ * attribute, a set named `<source>::<set>` (celldega.set.concat_sets) is its
+ * set's bar when its source is the attribute shown, and no bar when it is
+ * another portrait's.
+ */
+export const selected_bar_names = (viz_state, selected = []) => {
+  const attrs = viz_state.panels?.attrs || [];
+  const shown = viz_state.cats.attribute || '';
+  const names = [];
+  selected.forEach((cluster) => {
+    const set_name = attrs.length > 0 ? split_set_name(cluster) : null;
+    const index = set_name ? attribute_of_source(attrs, set_name.source) : -1;
+    if (index < 0) {
+      names.push(bar_name_of(viz_state, cluster));
+    } else if (normalize_cell_attribute(viz_state, attrs[index]) === shown) {
+      names.push(bar_name_of(viz_state, set_name.category));
+    }
+  });
+  return [...new Set(names)];
+};
 
 const count_categories = (cell_cats) => {
   const counts = new Map();
@@ -152,6 +186,51 @@ const count_categories = (cell_cats) => {
   return [...counts]
     .map(([name, value]) => ({ name, value }))
     .sort((a, b) => b.value - a.value);
+};
+
+// The cells' categories by a per-cell `cell_attr` column, their counts (largest
+// first) and colors (`cell_attr_colors`, else evenly spaced hues by count).
+const per_cell_attribute = (viz_state, value) => {
+  const { cats } = viz_state;
+  const index = (cats.meta_cell_attr || []).indexOf(value);
+  const prefix = viz_state.cell_name_prefix || false;
+  const cell_cats = (cats.cell_names_array || []).map((cell) => {
+    const attrs = meta_cell_attrs(cell, cats.meta_cell || {}, prefix);
+    const cat = index < 0 ? undefined : attrs?.[index];
+    return cat == null || cat === 'nan' ? 'N.A.' : String(cat);
+  });
+  const counts = count_categories(cell_cats);
+  const given = viz_state.model?.get?.('cell_attr_colors')?.[value] || {};
+  const colors = {};
+  counts.forEach(({ name: cat }, i, all) => {
+    colors[cat] = to_rgb(given[cat]) || palette_color(i, all.length);
+  });
+  return { cell_cats, counts, colors };
+};
+
+/**
+ * The cells' categories, counts and colors by one attribute, without showing it:
+ * the clusters (`name` '' or the clusters' attribute) or a per-cell `cell_attr`
+ * column. A Yearbook's `panels` show several at once (viz/yearbook_panels.js).
+ *
+ * @returns {{cell_cats: string[], counts: Array<{name: string, value: number}>,
+ *   colors: Object<string, number[]>}} The colors are a copy.
+ */
+export const attribute_categories = (viz_state, name) => {
+  const { cats } = viz_state;
+  const value = normalize_cell_attribute(viz_state, name);
+  if (value) return per_cell_attribute(viz_state, value);
+  // The clusters: kept aside while another attribute is shown.
+  const source = cats.base ?? {
+    cell_cats: cats.cell_cats,
+    colors: cats.color_dict_cluster,
+    cluster_counts: cats.cluster_counts,
+  };
+  return {
+    cell_cats: source.cell_cats || [],
+    counts: source.cluster_counts || [],
+    colors: { ...(source.colors || {}) },
+  };
 };
 
 /**
@@ -184,20 +263,11 @@ export const set_cell_attribute = (viz_state, name) => {
   const colors = { ...base.colors };
 
   if (option.kind === 'cell') {
-    const index = cats.meta_cell_attr.indexOf(value);
-    const prefix = viz_state.cell_name_prefix || false;
-    cats.cell_cats = cats.cell_names_array.map((cell) => {
-      const attrs = meta_cell_attrs(cell, cats.meta_cell, prefix);
-      const cat = attrs?.[index];
-      return cat == null || cat === 'nan' ? 'N.A.' : String(cat);
-    });
+    const shown = per_cell_attribute(viz_state, value);
+    cats.cell_cats = shown.cell_cats;
     cats.inst_cell_attr = value;
-    cats.cluster_counts = count_categories(cats.cell_cats);
-    const given = viz_state.model?.get?.('cell_attr_colors')?.[value] || {};
-    replace_in_place(colors, {});
-    cats.cluster_counts.forEach(({ name: cat }, i, all) => {
-      colors[cat] = to_rgb(given[cat]) || palette_color(i, all.length);
-    });
+    cats.cluster_counts = shown.counts;
+    replace_in_place(colors, shown.colors);
   } else if (option.kind === 'labels') {
     const set = get_label_sets(viz_state)[value] || {};
     const labels = set.labels || {};

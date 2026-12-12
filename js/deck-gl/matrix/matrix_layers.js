@@ -1,6 +1,9 @@
+import { PathLayer } from 'deck.gl';
+
 import {
   crop_fade_signature,
   crop_filter_signature,
+  get_axis_edge_positions,
 } from '../../matrix/crop_filter';
 
 const SNAP_ANNOTATION_LAYER_IDS = new Set([
@@ -74,6 +77,56 @@ export const col_label_color_triggers = (viz_state) => [
   viz_state.order?.current?.row,
 ];
 
+// The blue of highlighted labels (label_layers.js), for the clicked tile.
+const SELECTED_TILE_COLOR = [47, 116, 255, 255];
+const SELECTED_TILE_LAYER_ID = 'selected-tile-layer';
+
+// Each Clustergram's state, by its layer registry, so its list of layers can
+// draw the clicked tile where that tile is now (reorders and crops move it).
+const tile_states = new WeakMap();
+
+/** Let `get_mat_layers_list(layers_mat)` outline this Clustergram's clicked tile. */
+export const track_selected_tile = (layers_mat, viz_state) => {
+  tile_states.set(layers_mat, viz_state);
+};
+
+/**
+ * The outline of the tile clicked last (`viz_state.mat.selected_tile`: its row
+ * and column, by matrix index), or null when there is none or a crop hides it.
+ * Reused while the tile stays put, so redrawing (e.g. on every pan) is cheap.
+ */
+export const selected_tile_layer = (viz_state) => {
+  const tile = viz_state?.mat?.selected_tile;
+  if (!tile) return null;
+  const rows = get_axis_edge_positions(viz_state, 'row', tile.row);
+  const cols = get_axis_edge_positions(viz_state, 'col', tile.col);
+  if (!rows || !cols) return null;
+  const [x0, x1] = cols;
+  const [y0, y1] = rows;
+  const key = [x0, x1, y0, y1].join(',');
+  const cached = viz_state.mat._selected_tile_cache;
+  if (cached?.key === key) return cached.layer;
+  const layer = new PathLayer({
+    id: SELECTED_TILE_LAYER_ID,
+    data: [
+      [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+        [x0, y0],
+      ],
+    ],
+    getPath: (path) => path,
+    getColor: SELECTED_TILE_COLOR,
+    getWidth: 2,
+    widthUnits: 'pixels',
+    pickable: false,
+  });
+  viz_state.mat._selected_tile_cache = { key, layer };
+  return layer;
+};
+
 export const get_mat_layers_list = (layers_mat, options = {}) => {
   const { snap_annotations = false } = options;
   const layers_list = [
@@ -110,6 +163,12 @@ export const get_mat_layers_list = (layers_mat, options = {}) => {
     layers_list.push(layers_mat.col_cat_outline_layer);
   }
 
+  // Blue outline around the clicked tile (above the tiles).
+  const tile_layer = selected_tile_layer(tile_states.get(layers_mat));
+  if (tile_layer) {
+    layers_list.push(tile_layer);
+  }
+
   // Bold overlay for the focused row label (drawn above the base labels)
   if (layers_mat.row_label_focus_layer) {
     layers_list.push(layers_mat.row_label_focus_layer);
@@ -136,6 +195,8 @@ export const get_mat_layers_list = (layers_mat, options = {}) => {
 
 export const layer_filter = ({ layer, viewport }) => {
   if (viewport.id === 'matrix' && layer.id.includes('mat-layer')) {
+    return true;
+  } else if (viewport.id === 'matrix' && layer.id === SELECTED_TILE_LAYER_ID) {
     return true;
   } else if (viewport.id === 'rows' && layer.id === 'row-layer') {
     return true;
@@ -193,4 +254,25 @@ export const layer_filter = ({ layer, viewport }) => {
   }
 
   return false;
+};
+
+const redraw_matrix = (viz_state) =>
+  viz_state.deck_mat?.setProps?.({
+    layers: get_mat_layers_list(viz_state.layers_mat),
+  });
+
+/**
+ * Outline a clicked tile, by its row and column (matrix indices). Linked views
+ * show that tile (e.g. a Yearbook shows the cluster's cells, ranked by the gene).
+ */
+export const select_tile = (viz_state, row, col) => {
+  viz_state.mat.selected_tile = { row, col };
+  redraw_matrix(viz_state);
+};
+
+/** Drop the clicked tile's outline: another click replaced what it showed. */
+export const clear_selected_tile = (viz_state) => {
+  if (!viz_state?.mat?.selected_tile) return;
+  viz_state.mat.selected_tile = null;
+  redraw_matrix(viz_state);
 };

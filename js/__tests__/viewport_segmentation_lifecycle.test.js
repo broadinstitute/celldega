@@ -61,7 +61,8 @@ describe.each([false, true])('viewport ordering (forced: %s)', (forced) => {
       'update_trx_layer_data',
       'sync_trx_slider_range',
       'is_cluster_color_mode',
-      `${trxSource}\n${source}\nreturn calc_viewport;`
+      `const view_size = (_viz_state, width, height) => ({ width, height });
+      ${trxSource}\n${source}\nreturn calc_viewport;`
     )(
       () => false,
       (a, b) => JSON.stringify(a) === JSON.stringify(b),

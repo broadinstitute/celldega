@@ -6,6 +6,11 @@ ask where a cell type sits in the tissue, which cells express a gene, and which
 cells neighbor each other. The same cells can also be shown in a
 low dimensional embedding, such as a UMAP.
 
+A Landscape is a group photo: one view, under one camera, of one dataset or of
+several side by side. A [Yearbook](../yearbook.md) gives each dataset, or each
+analysis of one dataset, a portrait of its own; see
+[Group photos and portraits](../index.md#group-photos-and-portraits).
+
 Spatial Landscapes read [DegaFiles](../../getting-started/file_formats.md#degafiles),
 loading the image, cell, and transcript tiles needed for the current view. This
 page covers the spatial view. [UMAP and XY](umap-xy.md) covers embeddings and
@@ -291,6 +296,46 @@ landscape = dega.viz.Landscape(
 ```
 
 Each item can also be a dictionary with `url`, `label`, and `short_label`.
+
+Datasets kept in one folder can be given by name instead: `base_url` is the
+folder, and each dataset's DegaFiles are in the folder named after it. The
+names label the datasets. For DegaFiles kept deeper, `{dataset}` in `base_url`
+marks where each name goes:
+
+```python
+landscape = dega.viz.Landscape(
+    base_url="https://host/cohort",  # https://host/cohort/sample_a, ...
+    datasets=["sample_a", "sample_b"],
+)
+landscape = dega.viz.Landscape(
+    base_url="https://host/cohort/{dataset}/degafiles",
+    datasets=["sample_a", "sample_b"],
+)
+```
+
+### Several datasets in one view
+
+To see the datasets together, lay them out side by side with `grid`: a group
+photo, under one camera. Zoom in on a dataset, or click one of its cells, to
+bring it into focus. Only the dataset in focus loads transcripts and cell
+boundaries, and the dropdown follows the focus. `grid=True` makes the grid as
+square as fits; `grid=(rows, cols)` sets it, with `None` for as many as needed,
+such as `(None, 3)`. Here one AnnData covering every dataset colors them all by
+one analysis; its obs names start with each dataset's name:
+
+```python
+landscape = dega.viz.Landscape(
+    base_url=cohort_url,
+    datasets=["section_1", "section_2", "section_3"],
+    adata=adata,
+    cluster_attr="cell_type",
+    cell_name_prefix=True,
+    grid=True,
+)
+```
+
+To give each dataset a view of its own instead, with the cameras in step, use a
+Yearbook's [portraits of datasets](../yearbook.md#portraits-of-datasets).
 
 ## Linking to other visualizations
 

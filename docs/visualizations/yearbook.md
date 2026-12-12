@@ -3,7 +3,12 @@
 `Yearbook` shows a grid of cell **portraits**: small, zoomed-in views of the
 tissue, each centered on one cell. Use it to compare many individual cells side
 by side, such as the cells with the highest expression of a gene or a sample of
-a cluster, and to mark cells for review.
+a cluster, and to mark cells for review. Its portraits can also show whole
+datasets, to compare analyses of one dataset or the datasets of a cohort; see
+[Portraits of datasets](#portraits-of-datasets). Where a
+[Landscape](landscape/index.md) is a group photo, one view under one camera, a
+Yearbook is a page of portraits; see
+[Group photos and portraits](index.md#group-photos-and-portraits).
 
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
@@ -102,7 +107,10 @@ yb.selected_cells = []
 A Yearbook linked to a Clustergram with
 [`dega.viz.spatial_clustergram`](../python/viz/api.md), or to a Landscape with
 `dega.viz.landscape_yearbook`, updates its query through Python, so these links
-need a running kernel.
+need a running kernel. Each Clustergram click replaces the query: a cluster's column
+shows a random sample of its cells, a gene's row the cells expressing it most, and a
+tile (outlined in blue) the cluster's cells ranked by the gene; the query's other
+settings, such as `max_cells`, stay.
 
 ## Choosing which cells to show
 
@@ -141,6 +149,64 @@ example, `genes=["EMCN", "NPHS2"]` shows an endothelial marker beside a podocyte
 marker found in endothelial cells.
 
 For constructor arguments, see the [Viz Module API reference](../python/viz/api.md).
+
+## Portraits of datasets
+
+With `entity="dataset"`, each portrait shows a whole dataset rather than a
+cell, so the Yearbook compares one of two things:
+
+- **One dataset in several colors**, in different outfits: pass several cell
+  attributes (`adata.obs` columns) as `color`, such as clusterings at several
+  resolutions or the domains of several spatial-domain methods. Each portrait
+  shows the same cells colored by one attribute and is titled with the
+  attribute and its number of categories. Hovering a cell lists its category
+  in every portrait.
+- **Several datasets in one color**, in the same outfit: pass the datasets'
+  names as `datasets` and the folder that holds them as `base_url`, or a list
+  of `base_url`, such as the sections of a cohort. Each portrait shows one
+  dataset, titled with its name.
+
+Several colors or several datasets make portraits of datasets on their own, so
+`entity` rarely needs to be given. A Yearbook compares one thing at a time: not
+several datasets in several colors, and not cells in several colors.
+
+The portraits share one camera: pan or zoom one and every portrait follows, each
+on its own dataset. Each portrait works like a [Landscape](landscape/index.md),
+with the same control panel, gene search, and bars. With several datasets, only
+the dataset in focus (its title in bold) loads transcripts and cell boundaries;
+zoom in on another, or click one of its cells, to bring it into focus. The grid
+is as square as fits unless `rows` or `cols` set it, and it is not paged.
+
+```python
+import celldega as dega
+
+# Clusterings at three resolutions, colored alike where their clusters match.
+resolutions = ["leiden_0.5", "leiden_1", "leiden_2"]
+clusterings = dega.set.concat_sets(
+    [dega.SetCollection(adata, set_col=column) for column in resolutions]
+)
+dega.set.match_colors(clusterings, reference="leiden_1", adata=adata)
+yb = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, color=resolutions)
+
+# The sections of a cohort, each in a folder of cohort_url named after it, and
+# one AnnData whose obs names start with each section's name (cell_name_prefix).
+yb = dega.viz.Yearbook(
+    base_url=cohort_url,
+    datasets=["section_1", "section_2", "section_3"],
+    adata=adata,
+    color="cell_type",
+    cell_name_prefix=True,
+)
+```
+
+A Clustergram linked with [`dega.viz.spatial_clustergram`](../python/viz/api.md)
+works as it does with a Landscape, in the browser without a kernel. Its clusters
+show in every portrait. In a Clustergram of the overlaps of several methods'
+domains, a group of domains shows each method's domains in that method's
+portrait (see [consensus sets](../python/set/api.md#consensus-sets-across-yearbook-portraits)).
+To lay several datasets out side by side in one view instead, a group photo
+under a single camera, use a Landscape's
+[`grid`](landscape/index.md#several-datasets-in-one-view).
 
 ## Examples
 

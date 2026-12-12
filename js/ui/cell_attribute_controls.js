@@ -1,5 +1,6 @@
 /**
- * The ▾ beside CELL and what it drives, shared by the Landscape and the Yearbook:
+ * The attribute menu under CELL (ui/cell_attribute_menu.js) and what it drives,
+ * shared by the Landscape and the Yearbook:
  * show cells by their clusters, another per-cell attribute or a label set (see
  * global_variables/cell_attributes.js), kept in step with the model's
  * `cell_attribute` and `label_sets`.
@@ -25,7 +26,6 @@ import { make_cell_attribute_menu } from './cell_attribute_menu';
  * @param {object} viz_state
  * @param {object} widget
  * @param {HTMLElement} widget.cell_button - The CELL button.
- * @param {HTMLElement} [widget.slider] - The CELL slider (narrowed beside ▾).
  * @param {boolean} [widget.compact] - Rebuild the per-cell compact data (the
  *   bar counts' source) when a per-cell attribute replaces the categories.
  * @param {() => void} widget.refresh_colors
@@ -35,14 +35,7 @@ import { make_cell_attribute_menu } from './cell_attribute_menu';
  */
 export const setup_cell_attribute_controls = (
   viz_state,
-  {
-    cell_button,
-    slider = null,
-    compact = true,
-    refresh_colors,
-    recount_bars,
-    redraw_bars,
-  },
+  { cell_button, compact = true, refresh_colors, recount_bars, redraw_bars },
   cleanups = []
 ) => {
   let menu = null;
@@ -80,11 +73,8 @@ export const setup_cell_attribute_controls = (
   viz_state.show_clusters_attribute = () => {
     if (viz_state.cats.attribute_kind === 'cell') show_cell_attribute('');
   };
-  menu = make_cell_attribute_menu(
-    viz_state,
-    cell_button,
-    (name) => show_cell_attribute(name),
-    { slider }
+  menu = make_cell_attribute_menu(viz_state, cell_button, (name) =>
+    show_cell_attribute(name)
   );
   viz_state.cell_attribute_menu = menu;
 

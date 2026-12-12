@@ -42,9 +42,10 @@ import celldega as dega
 # One row per sample, with patient metadata carried over from the cells.
 dset = dega.DatasetCollection(adata, dataset_col="sample_id", obs_columns=["patient_id"])
 
-# The same samples in two feature spaces.
-dset.calc_population(adata, category="cell_type")                  # cell-type population space
-dset.calc_signature(adata, category="cell_type", value="B cells")  # B cell expression signature space
+# The same samples in two feature spaces. The collection holds the data, and
+# the module's functions compute on it, as Scanpy's tools do on an AnnData.
+dega.dataset.calc_population(dset, adata, category="cell_type")                  # cell-type population space
+dega.dataset.calc_signature(dset, adata, category="cell_type", value="B cells")  # B cell expression signature space
 
 dset.mod["population"]          # samples x cell types
 dset.mod["b_cells_signature"]   # samples x genes, from each sample's B cells

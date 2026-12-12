@@ -12,3 +12,14 @@ export const visibleTiles = (min_x, max_x, min_y, max_y, tileSize) => {
   }
   return tiles;
 };
+
+/** The `tiles` inside a `width` x `height` image of `tileSize` tiles. */
+export const tiles_in_extent = (tiles, width, height, tileSize) => {
+  if (!(width > 0 && height > 0 && tileSize > 0)) return tiles;
+  const max_x = Math.ceil(width / tileSize);
+  const max_y = Math.ceil(height / tileSize);
+  return tiles.filter(
+    ({ tileX, tileY }) =>
+      tileX >= 0 && tileY >= 0 && tileX < max_x && tileY < max_y
+  );
+};

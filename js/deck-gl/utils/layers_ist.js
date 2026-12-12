@@ -2,6 +2,11 @@ import {
   is_active_image_source,
   is_orbit_technology,
 } from '../../global_variables/image_info';
+import { dataset_grid_layers } from '../../viz/landscape_datasets';
+import {
+  panel_cell_layers,
+  panel_path_layers,
+} from '../../viz/yearbook_panels';
 
 export const get_layers_list = (layers_obj, close_up, viz_state) => {
   // Omit the inactive source so TileLayer does not fetch its hidden tiles.
@@ -22,16 +27,36 @@ export const get_layers_list = (layers_obj, close_up, viz_state) => {
     return close_up ? layer : layer.clone({ visible: false });
   };
 
+  // Portraits by attribute (a Yearbook's panels): a copy of the cells and
+  // their boundaries per panel, colored by its attribute (viz/yearbook_panels.js).
+  const panels = Boolean(viz_state?.panels);
+  const path_layers = panels
+    ? panel_path_layers(layers_obj.path_layer, viz_state)
+    : [layers_obj.path_layer];
+  const cell_layers = panels
+    ? panel_cell_layers(layers_obj.cell_layer, viz_state)
+    : [layers_obj.cell_layer];
+
+  // Datasets side by side (grid): the other datasets' images and cells
+  // (viz/landscape_datasets.js).
+  const datasets = viz_state?.dataset_grid
+    ? dataset_grid_layers(viz_state, layers_obj)
+    : { backgrounds: [], images: [], cells: [], labels: null };
+
   return [
     layers_obj.background_layer,
+    ...datasets.backgrounds,
     ...image_layers,
-    close_up_layer(layers_obj.path_layer),
-    layers_obj.cell_layer,
+    ...datasets.images,
+    ...path_layers.map(close_up_layer),
+    ...datasets.cells,
+    ...cell_layers,
     close_up_layer(layers_obj.trx_layer),
     layers_obj.nbhd_layer,
     layers_obj.nbhd_cloud_shapes_layer,
     layers_obj.nbhd_cloud_cell_layer,
     layers_obj.edit_layer,
+    datasets.labels,
     // Pins (points of interest from Snapshots) stay on top.
     layers_obj.pin_layer,
   ].filter(Boolean);

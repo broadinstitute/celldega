@@ -14,8 +14,13 @@ import {
   calc_dendro_triangles,
   calc_dendro_polygons,
 } from '../../matrix/dendro';
+import {
+  selected_categories,
+  set_sources,
+} from '../../matrix/selected_categories';
 
 import {
+  clear_selected_tile,
   get_layer_update_triggers,
   get_mat_layers_list,
 } from './matrix_layers';
@@ -665,6 +670,10 @@ const build_click_value = (viz_state, axis, polygon_props, selected_names) => {
   return {
     name: polygon_props.name,
     selected_names,
+    // E.g. the consensus neighborhoods of a group of domains, which a linked
+    // Yearbook shows in the portrait of the attribute a track is named after.
+    categories: selected_categories(viz_state, axis, selected_names),
+    sources: set_sources(viz_state, axis),
     entity: axis_entity.entity,
     attr: axis_entity.attr,
     row_entity: viz_state.row_entity.entity,
@@ -768,6 +777,7 @@ const apply_single_click_selection = (
   const current_selection =
     viz_state.obs_store?.dendro_selection?.get?.() || selected[axis] || null;
 
+  clear_selected_tile(viz_state);
   viz_state.click.type = `${axis}_dendro`;
   viz_state.click.value = build_click_value(
     viz_state,
@@ -818,6 +828,7 @@ const apply_single_click_selection = (
 
   if (is_unselecting) {
     viz_state.click.value.selected_names = [];
+    viz_state.click.value.categories = {};
     viz_state.click.value.is_unselecting = true;
     viz_state.attr?.editor?.close?.();
     clear_dendro_selection(deck_mat, layers_mat, viz_state);

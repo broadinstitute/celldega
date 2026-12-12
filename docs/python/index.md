@@ -100,7 +100,8 @@ Preparing DegaFiles is separate from clustering an AnnData for analysis.
 ## viz: explore and connect results
 
 `viz` creates the interactive notebook widgets. Landscape shows tissue data or
-low dimensional embedding landscapes (UMAP/XY); Yearbook compares cell portraits;
+low dimensional embedding landscapes (UMAP/XY); Yearbook compares portraits of
+cells or of whole datasets;
 CellCloud and NeighborhoodCloud show 3D spatial data. Clustergram compares
 expression and other measurements, Composition compares category proportions or
 counts, and Enrich interprets a gene set.
@@ -167,10 +168,11 @@ relationship in a `NeighborhoodCollection`.
 ## dataset: summarize samples and cohorts
 
 `DatasetCollection` makes samples or datasets the observations. Build it from
-cell-level metadata, retain sample annotations such as patient and condition,
-and calculate population composition or expression signatures for comparison
-across samples. Store the feature spaces as modalities and persist the collection
-as MuData.
+cell-level metadata and retain sample annotations such as patient and condition.
+As with `SetCollection`, the collection holds the data and the module's
+functions compute on it: `calc_population` and `calc_signature` add population
+composition and expression signatures, as modalities, for comparison across
+samples. Persist the collection as MuData.
 
 **Examples and reference:** [DatasetCollection construction, population summaries,
 signatures, and persistence](dataset/api.md). For interactive comparisons of
@@ -181,8 +183,10 @@ group composition, see the [Composition guide](../visualizations/composition.md)
 `SetCollection` represents groups of cells without requiring spatial geometry.
 Its membership matrix records exactly which cells belong to each set. Use it to
 summarize cluster labels or algorithm-defined groups, compare their expression
-and composition, and quantify overlap between different groupings. `concat_sets`
-combines collections for cross-grouping comparisons.
+and composition, and quantify overlap between different groupings. The
+collection holds the data and the module's functions compute on it, as Scanpy's
+tools do on an AnnData: `calc_signature`, `calc_population`, `calc_overlap`, and
+`concat_sets`, which combines collections for cross-grouping comparisons.
 
 **Examples and reference:** [SetCollection membership, signatures, overlap, and
 persistence](set/api.md). Display its feature modalities with

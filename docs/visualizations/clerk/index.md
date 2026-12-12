@@ -180,12 +180,14 @@ A conversation runs in one CLI session. The first question sends all the evidenc
 Each later call resumes the session and sends only what is new:
 
 - **A follow-up round** (after a lookup, or a view change Clerk asked to see) sends
-  the lookup results, any view that changed, and a screenshot only if the view moved.
+  the lookup results, any view that changed, a screenshot only if the view moved, and
+  the Yearbook's portraits only if it shows other cells.
 - **A new question** sends only the linked views whose state changed since Clerk last
   saw them, and names the others as unchanged. It also sends what happened in the
   panel in between, such as labels applied or an analysis that ran. The Landscape's
-  screenshot goes only with a changed Landscape. "Sent with" under your question marks
-  the views that weren't resent "(unchanged)".
+  screenshot goes only with a changed Landscape, and the Yearbook's portraits only with
+  a changed Yearbook. "Sent with" under your question marks the views that weren't
+  resent "(unchanged)".
 
 The API caches the conversation so far, so each later call re-reads it at about a
 tenth of the price. In a test with a 34k-token prompt, a follow-up cost $0.008 instead
@@ -239,6 +241,80 @@ clerk = dega.viz.Clerk()
 dega.viz.link_clerk(clerk, landscape=landscape, clustergram=cgm)
 ```
 
+### Several matrices
+
+A Clustergram can hold several matrices about the same clusters, for example their
+gene expression and how often they are spatial neighbors (such as Squidpy's
+`nhood_enrichment` z-scores). Give each Matrix a `description` saying what its values
+are and how to read them, then pass them as a dictionary:
+
+```python
+expression = dega.clust.Matrix(adata, groupby="leiden", description="Mean expression ...")
+enrichment = dega.clust.Matrix(
+    zscores, row_entity="cluster", col_entity="cluster",
+    description="Squidpy neighborhood enrichment z-scores: positive when two clusters ...",
+)
+cgm = dega.viz.Clustergram(
+    matrix={"Gene expression": expression, "Neighborhood enrichment": enrichment},
+    manual_col_cat="cell_type",
+)
+clerk = dega.viz.Clerk(landscape=landscape, clustergram=cgm)
+```
+
+The MAT dropdown switches matrices, and so do Clerk's links. With each question Clerk
+gets the list of matrices with their descriptions, the one on screen as usual, and the
+others summarized (a clusters by clusters matrix whole, with its dendrogram groups).
+Clerk's cited views can name the matrix they rest on, so clicking one shows it; a gene
+link shows the expression matrix, and marker lookups work whichever matrix is shown.
+Cell-type labels stay with the clusters in every matrix.
+
+### Captions
+
+A caption is Clerk without the conversation: one Markdown paragraph, under a figure,
+whose links change the figure. Gene names and "cluster N" become links as in Clerk's
+answers, and `[text](view:ID)` links a view, given as settings (like Clerk's cited
+views, including a Clustergram `matrix`) or as a Snapshot:
+
+```python
+dega.viz.caption(
+    "Cluster 20 cells express PODXL and [sit with the podocytes of cluster "
+    "16](view:glom).",
+    {"glom": {"landscape": {"zoom_to": {"clusters": ["16"]}, "clusters": ["16", "20"]},
+              "clustergram": {"matrix": "Neighborhood enrichment"}}},
+    landscape=landscape,
+    clustergram=cgm,
+)
+```
+
+No AI is involved, and the links work in saved notebooks and web pages too.
+
+### Stacks
+
+To keep a notebook readable, put views that take turns in one place with
+`dega.viz.stack`: for example the Landscape and the Yearbook, or Clerk and Enrich. A
+small switch, labeled with the widgets' names, shows one at a time; the others stay
+rendered. A view comes forward when one of Clerk's links (or a pin or Snapshot) opens
+something in it, or when Clerk changes it: a gene link shows the Landscape even while
+the Yearbook is in its place, and **Return** shows the Yearbook again. Clerk notes that a
+hidden view isn't in its evidence:
+
+```python
+spatial = dega.viz.stack([landscape, yearbook])  # LANDSCAPE | YEARBOOK
+information = dega.viz.stack([clerk, enrich])  # CLERK | ENRICH
+widgets.HBox([spatial, cgm, information])
+```
+
+Link the views first (`spatial_clustergram`, `link_clerk`), then make the stacks. Give
+the widgets that share a stack one width, so the row doesn't shift when the switch
+does: for example `width="518px"` for the Landscape (where its controls end) and
+`widgets.Layout(width="518px")` for the Yearbook, whose query box and pages then lead
+its controls. Beside a sidecar Clerk, `spatial_clustergram` makes Enrich take the same
+room, so a stack of the two fills what the row leaves (240 to 480 px). To line the row
+up, make the Clustergram's `height` (its canvas; its controls and dendrogram add about
+200 px) about 200 px less than the stacks, which are their widgets' height plus 15 px
+for the switch. To label the switch yourself, pass a dict: `stack({"Tissue": landscape,
+"Cells": yearbook})`.
+
 ### Sidecar or wide
 
 To lay Clerk out with the views, linked, pass it to `spatial_clustergram`. By default it
@@ -253,8 +329,9 @@ dega.viz.spatial_clustergram(landscape, cgm, clerk=clerk, clerk_layout="wide")
 ```
 
 `clerk=True` creates a Clerk (pass its options as `clerk_kwargs`), or pass one you made.
-A sidecar sizes itself: it takes the room the row leaves, between 240 and 300 px, and
-the Landscape, Clustergram and Enrich keep their full widths. A row wider than the
+A sidecar sizes itself: it takes the room the row leaves, between 240 and 480 px
+(shared with an Enrich that `spatial_clustergram` made beside it), and the Landscape
+and Clustergram keep their full widths. A row wider than the
 notebook scrolls sideways, with room under it for the scrollbar. A Clerk with its own
 `width` keeps it. When the panel is narrow, the question box takes its own line, with
 the model and effort pickers below.
@@ -354,9 +431,11 @@ it's still answering:
   gave it; click to highlight it in the Landscape, shift-click to add more.
 - **Gene lists** in Clerk's work log ("Looked up 16 genes"): hover to list them, click
   to show them in the Landscape (up to 20).
-- **Cited views** ("[Fig 1A]"): for a point that needs a particular view (a zoom, genes
-  together, a marker level, a dendrogram group), Clerk defines the view and links it
-  like a figure. Hover for its caption and what it shows; click to apply it to the
+- **Cited views** ("[Clerk-Fig 1A]"): for a point that needs a particular view (a zoom,
+  genes together, a marker level, a dendrogram group), Clerk defines the view and links
+  it like a figure, labeled "Clerk-Fig" so it isn't taken for one of your own figures
+  (conversations saved before 0.30.0, which said "Fig 1A", show the new label). Hover
+  for its caption and what it shows; click to apply it to the
   Landscape and Clustergram. Nothing changes until you click. Genes and clusters named
   inside a cited view's link are still links of their own.
 - **Dendrogram groups**: when Clerk discusses a group ("group 39"), it can cite a view
@@ -368,7 +447,7 @@ Before the first link, Clerk saves the supported Landscape and Clustergram setti
 and Landscape layers, channels and sliders. See the remaining
 [replay limitations](../../javascript/viz-api.md#replaying-supported-settings). In an exported
 report, each cited view becomes a numbered figure under the answer with the
-`apply_state` code that applies its settings, and the "[Fig 1A]" link jumps to it.
+`apply_state` code that applies its settings, and the "[Clerk-Fig 1A]" link jumps to it.
 Cited views do not yet get their own rendered images on export.
 
 Back now validates the saved view's data fingerprint and waits for browser completion.
@@ -448,8 +527,12 @@ clusters without a proposal with `Unassigned`, and records the labels used in
 ## Looking at single cells in a Yearbook
 
 Link a [Yearbook](../yearbook.md) and each question also sends Clerk its portraits: the
-query, page, the cells on screen and an image of them, shown under your question. Clerk
-can choose which cells the Yearbook shows, in one of two ways:
+query, page, the cells on screen and an image of them, shown under your question. The
+image goes to Claude with the Landscape's screenshot (on its own when the Yearbook stands
+in the Landscape's place in a [stack](#stacks)), so Clerk can judge the cells' shape and
+size and where each gene's transcripts sit: through a cell, or at an edge it shares with
+a neighbor. A hidden Yearbook sends nothing. Clerk can choose which cells the Yearbook
+shows, in one of two ways:
 
 - **The Yearbook's own query**: a cluster's cells, ranked by a gene's expression. The
   Yearbook runs it in the browser, so no AnnData is needed.
@@ -675,7 +758,7 @@ clerk.load_conversation(saved)          # or the panel's Open button
 ```
 
 Reading a saved conversation needs no Claude, so it shows what a session looked like:
-click through the genes, clusters and cited views (`[Fig 1A]`) and they change the linked
+click through the genes, clusters and cited views (`[Clerk-Fig 1A]`) and they change the linked
 widgets, as they did when Clerk answered. The links need the same data loaded in those
 widgets. A new question continues the conversation, with the loaded one as its history.
 

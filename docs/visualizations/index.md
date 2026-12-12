@@ -32,11 +32,67 @@ landscape (UMAP/XY).
   neighborhoods over tissue, or switch to UMAP and gene-expression XY views.
 - **[Yearbook](yearbook.md)**: What do individual cells look like? Compare a
   grid of cell portraits, each centered on one cell from the same spatial
-  dataset, and mark cells for review.
+  dataset, and mark cells for review. Portraits of whole datasets compare
+  analyses of one dataset, such as clusterings or spatial domains, or the
+  datasets of a cohort.
 - **[CellCloud](cell-cloud.md)**: How are cells arranged in 3D? Explore thick
   tissue and aligned serial sections.
 - **[NeighborhoodCloud](neighborhood-cloud.md)**: How do tissue neighborhoods
   extend across slices? Explore neighborhoods and their cells in 3D.
+
+### Group photos and portraits {#group-photos-and-portraits}
+
+Landscape and Yearbook borrow from a school yearbook. A **Landscape** is a group
+photo: one view, under one camera. A **Yearbook** is a page of portraits: a view
+for each subject, side by side. Either one can show one subject in different
+outfits, or different subjects in the same outfit:
+
+| | One dataset, several analyses: different outfits | Several datasets, one analysis: the same outfit |
+| --- | --- | --- |
+| **Landscape**, a group photo | One view of the dataset. Give the analyses as `cell_attr` and switch between them with the attribute menu under **CELL**. | The datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
+| **Yearbook**, portraits | A portrait per analysis (`color=[...]`), each of the same cells. | A portrait per dataset (a list of `base_url`). |
+
+Portraits of datasets share one camera: pan or zoom one and the others follow.
+The Yearbook's original portraits are of cells: different cells of one dataset in
+the same outfit, each portrait centered on its own cell.
+
+Working with a cohort takes the same two steps as comparing analyses of one
+dataset. First, compare outfits on one dataset of the cohort: run several
+spatial-domain methods on it, for example, and decide which works best, which
+ones agree, and what consensus to define from them. Then dress the whole cohort
+in the outfit you chose: run that analysis on every dataset, and compare niches,
+cell-type composition, or gene expression across the cohort.
+
+```python
+import celldega as dega
+
+# 1. Different outfits: the domains of three methods on one section.
+yb = dega.viz.Yearbook(
+    base_url=section_url,
+    adata=section,
+    color=["domain_a", "domain_b", "domain_c"],
+)
+
+# 2. The same outfit: neighborhoods on every section of the cohort, each in a
+#    folder of cohort_url named after it, from one AnnData whose obs names
+#    start with each section's name.
+sections = ["section_1", "section_2", "section_3"]
+landscape = dega.viz.Landscape(  # a group photo
+    base_url=cohort_url,
+    datasets=sections,
+    adata=adata,
+    cluster_attr="neighborhood",
+    cell_name_prefix=True,
+    grid=True,
+)
+yb = dega.viz.Yearbook(  # a portrait per section
+    base_url=cohort_url,
+    datasets=sections,
+    adata=adata,
+    color="neighborhood",
+    cell_name_prefix=True,
+)
+```
 
 ## Data visualizations {#data}
 
@@ -87,7 +143,7 @@ RNA image channels.*
 | | Control | What it does |
 | --- | --- | --- |
 | 1 | View and image | The view menu switches between tissue (**SPATIAL**), embedding (**UMAP**, when the data include one), and two-gene (**XY**) views: it shows the current view, and its **▾** lists the others. **IMG** shows or hides the image; each channel button toggles that channel, and its slider sets the channel's brightness. **SNAP** saves a [Snapshot with a memo](#snapshots), and **PINS** shows [pinned Snapshots](#pins-points-of-interest) on the tissue (it appears when there are pins). |
-| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. |
+| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. With more than one cell attribute (`cell_attr`, or cell types named in a linked Clustergram), the attribute the cells are shown by is named above the bars: click it to pick another. |
 | 3 | **TRX** | Transcripts and gene expression. Zoomed in, TRX shows or hides individual transcripts and the slider sets their size; zoomed out, the slider sets how strongly cells are colored by a selected gene. The bars rank genes: click one to color cells by its expression. |
 | 4 | **NBHD** | Neighborhoods: shows supplied tissue regions, or lets you draw your own. Appears only when neighborhoods are supplied or drawing is turned on. |
 | 5 | Gene search | Type one or more gene names, separated by commas, to color cells by expression; clear the box to return to cluster colors. The box below describes the selected gene, from UniProt. |

@@ -13,6 +13,7 @@ import {
 
 import { CustomMatrixLayer } from './custom_matrix_layer';
 import {
+  clear_selected_tile,
   get_layer_update_triggers,
   get_mat_layers_list,
 } from './matrix_layers';
@@ -93,6 +94,7 @@ const cat_layer_onclick = (event, viz_state, axis) => {
     axis === 'row' ? viz_state.row_entity : viz_state.col_entity;
 
   // Set click info
+  clear_selected_tile(viz_state);
   viz_state.click.type = 'cat_value';
   viz_state.click.value = {
     axis,

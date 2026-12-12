@@ -51,6 +51,9 @@ describe('update_ist_landscape_from_cgm routes neighborhood-cloud clicks to its 
       };
       const handleAsyncError = (error) => { throw error; };
       const refresh_layer = (_viz_state, _layers_obj, name) => { calls.refreshed.push(name); };
+      // No panels (array) here.
+      const panel_of_categories = () => -1;
+      const show_panel_attribute = () => false;
 
       const set_nbhd_cloud_cluster_selection = (clusterIds, viz_state) => {
         viz_state.nbhd_cloud.selected_cluster_ids = new Set(clusterIds);

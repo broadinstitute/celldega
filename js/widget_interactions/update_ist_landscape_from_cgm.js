@@ -3,7 +3,9 @@ import {
   update_cat,
   update_selected_cats,
 } from '../global_variables/cat';
+import { show_panel_attribute } from '../global_variables/cell_attributes';
 import { update_cell_exp_array } from '../global_variables/cell_exp_array';
+import { dataset_cell_names } from '../global_variables/dataset_cells';
 import {
   is_current_gene_load,
   select_genes,
@@ -15,32 +17,13 @@ import {
 import { handleAsyncError } from '../temp_utils/errorHandler';
 import { set_nbhd_button_color } from '../ui/nbhd_button';
 import { refresh_layer } from '../utils/refresh_layer';
+import { panel_of_categories } from '../viz/yearbook_panels';
 
 import {
   select_nbhd_cloud_cluster_from_link,
   select_nbhd_cloud_clusters_from_link,
   select_nbhd_cloud_gene_from_link,
 } from './nbhd_cloud_link';
-
-/**
- * Strip cell name prefix if cell_name_prefix is enabled.
- * When cell_name_prefix is true, cell names have format "prefix_name"
- * and we need to strip the prefix to match Landscape cell names.
- */
-const strip_cell_prefix = (name, viz_state) => {
-  if (!viz_state.cell_name_prefix) return name;
-  if (typeof name !== 'string') return name;
-  const idx = name.indexOf('_');
-  return idx >= 0 ? name.substring(idx + 1) : name;
-};
-
-/**
- * Strip prefixes from an array of cell names.
- */
-const strip_cell_prefixes = (names, viz_state) => {
-  if (!viz_state.cell_name_prefix) return names;
-  return names.map((n) => strip_cell_prefix(n, viz_state));
-};
 
 const clear_selected_cells_if_needed = (viz_state) => {
   if ((viz_state.obs_store.selected_cells.get()?.length ?? 0) > 0) {
@@ -148,6 +131,47 @@ export const sync_focused_gene_to_landscape = (model) => {
   return true;
 };
 
+/** The category names a Clustergram click names (clusters, genes, ...). */
+const clicked_names = (click_type, value) => {
+  if (!value) return [];
+  switch (click_type) {
+    case 'row_label':
+    case 'col_label':
+      return [value.name];
+    case 'row_dendro':
+    case 'row_crop':
+    case 'col_dendro':
+      return value.selected_names || [];
+    case 'cat_value':
+      return [value.value];
+    case 'mat_value':
+      return [value.row?.name, value.col?.name];
+    default:
+      return [];
+  }
+};
+
+/**
+ * Show the attribute a Clustergram click is about. With panels (array)
+ * that is the panel whose attribute has the clicked clusters (e.g. 'L3-7' in
+ * the panel of 'L3'); otherwise the clusters rather than another per-cell
+ * attribute.
+ *
+ * @returns {number} The panel shown, or -1.
+ */
+export const show_clicked_attribute = (viz_state, click_type, value) => {
+  const index = panel_of_categories(
+    viz_state,
+    clicked_names(click_type, value)
+  );
+  if (index >= 0) {
+    show_panel_attribute(viz_state, index);
+    return index;
+  }
+  viz_state.show_clusters_attribute?.();
+  return -1;
+};
+
 export const update_ist_landscape_from_cgm = async (
   deck_ist,
   layers_obj,
@@ -170,8 +194,18 @@ export const update_ist_landscape_from_cgm = async (
   if (!click_type) {
     return;
   }
-  // Clustergram clicks are about its clusters: leave another per-cell attribute.
-  viz_state.show_clusters_attribute?.();
+  // What the click selects, kept with the names it describes for a Yearbook's
+  // portraits (panel_selections, in viz/yearbook_panels.js): the category
+  // values of its rows or columns (e.g. the consensus neighborhoods of a group
+  // of domains) and the sources the Clustergram compares (null: not sent).
+  viz_state.cats.clicked_selection = {
+    names: clicked_names(click_type, click_info.value).map(String),
+    categories: click_info.value?.categories || {},
+    sources: click_info.value?.sources ?? null,
+  };
+  // Clustergram clicks are about its clusters: show the attribute they are
+  // categories of (a panel's) or the clusters, not another per-cell attribute.
+  show_clicked_attribute(viz_state, click_type, click_info.value);
 
   let inst_gene;
   let new_cat;
@@ -362,9 +396,11 @@ export const update_ist_landscape_from_cgm = async (
         refresh_layer(viz_state, layers_obj, 'cell_layer');
         refresh_layer(viz_state, layers_obj, 'trx_layer');
       } else if (is_cell(click_info.value)) {
-        // Individual cell selection - highlight in landscape
-        const cell_name = strip_cell_prefix(click_info.value.name, viz_state);
-        viz_state.obs_store.selected_cells.set([cell_name]);
+        // Individual cell selection - highlight in landscape (nothing when
+        // the cell belongs to another dataset than the one on screen)
+        viz_state.obs_store.selected_cells.set(
+          dataset_cell_names(viz_state, [click_info.value.name])
+        );
 
         viz_state.obs_store.viz_nbhd_layer.set(false);
         set_nbhd_button_color(viz_state, 'gray');
@@ -441,8 +477,9 @@ export const update_ist_landscape_from_cgm = async (
         }
       } else if (is_cell(col_entity_full)) {
         // Individual cells selected via dendrogram - highlight in landscape
-        const stripped_cells = strip_cell_prefixes(new_cats, viz_state);
-        viz_state.obs_store.selected_cells.set(stripped_cells);
+        viz_state.obs_store.selected_cells.set(
+          dataset_cell_names(viz_state, new_cats)
+        );
 
         viz_state.obs_store.viz_nbhd_layer.set(false);
         set_nbhd_button_color(viz_state, 'gray');
@@ -571,9 +608,10 @@ export const update_ist_landscape_from_cgm = async (
 
       // If columns are cells and we clicked a category on the column axis
       if (axis === 'col' && is_cell(col_entity_full)) {
-        // node_names contains all cells in this category - strip prefixes if needed
-        const stripped_cells = strip_cell_prefixes(node_names || [], viz_state);
-        viz_state.obs_store.selected_cells.set(stripped_cells);
+        // node_names contains all cells in this category (AnnData obs names)
+        viz_state.obs_store.selected_cells.set(
+          dataset_cell_names(viz_state, node_names || [])
+        );
 
         viz_state.obs_store.viz_nbhd_layer.set(false);
         set_nbhd_button_color(viz_state, 'gray');

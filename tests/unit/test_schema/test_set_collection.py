@@ -1,4 +1,4 @@
-"""Tests for the set-level SetCollection and its derived modalities."""
+"""Tests for the set-level SetCollection and the celldega.set functions that compute on it."""
 
 from anndata import AnnData
 from mudata import MuData
@@ -6,7 +6,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from celldega.set import SetCollection, concat_sets
+from celldega.set import (
+    SetCollection,
+    calc_dispute,
+    calc_overlap,
+    calc_population,
+    calc_signature,
+    concat_sets,
+    match_colors,
+)
 
 
 def _adata(seed=0, n=60, g=8):
@@ -42,7 +50,7 @@ def test_membership_modality_shape_and_coords():
 def test_calc_signature_gene_default_and_protein_mudata():
     adata = _adata()
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    clust.calc_signature(adata, modality_name="expression")
+    calc_signature(clust, adata, modality_name="expression")
     expression = clust.mod["expression"]
     assert expression.n_obs == clust.obs.shape[0]
     assert expression.n_vars == adata.n_vars
@@ -54,7 +62,7 @@ def test_calc_signature_gene_default_and_protein_mudata():
         var=pd.DataFrame(index=[f"p{j}" for j in range(4)]),
     )
     mdata = MuData({"rna": adata.copy(), "protein": prot})
-    clust.calc_signature(mdata, modality_name="protein", feature_type="protein")
+    calc_signature(clust, mdata, modality_name="protein", feature_type="protein")
     assert clust.mod["protein"].n_vars == 4
     assert clust.mod["protein"].var["entity_type"].iloc[0] == "protein"
 
@@ -62,7 +70,8 @@ def test_calc_signature_gene_default_and_protein_mudata():
 def test_calc_signature_stores_fraction_expressing_as_a_layer():
     adata = _adata()
     combined = SetCollection(adata, set_col="leiden", name="leiden")
-    combined.calc_signature(
+    calc_signature(
+        combined,
         adata,
         modality_name="expression",
         aggregate="sum",
@@ -71,7 +80,8 @@ def test_calc_signature_stores_fraction_expressing_as_a_layer():
     )
 
     reference = SetCollection(adata, set_col="leiden", name="leiden")
-    reference.calc_signature(
+    calc_signature(
+        reference,
         adata,
         modality_name="fraction_expressing",
         aggregate="fraction",
@@ -87,7 +97,8 @@ def test_calc_signature_stores_fraction_expressing_as_a_layer():
     )
 
     with pytest.raises(ValueError, match="only valid with aggregate"):
-        combined.calc_signature(
+        calc_signature(
+            combined,
             adata,
             modality_name="invalid",
             aggregate="fraction",
@@ -109,7 +120,7 @@ def test_obs_color_stored_from_category_colors():
     assert all(clust.obs.loc[s, "color"] == expected[s] for s in clust.obs.index)
 
     # color travels into the signature modality so Matrix can auto-color the Clustergram
-    clust.calc_signature(adata, modality_name="expression", normalization=None)
+    calc_signature(clust, adata, modality_name="expression", normalization=None)
     assert "color" in clust.mod["expression"].obs.columns
 
 
@@ -122,7 +133,7 @@ def test_obs_has_no_color_without_palette():
 def test_calc_signature_stamps_axis_entities_for_landscape_linking():
     adata = _adata()
     clust = SetCollection(adata, set_col="cell_type", name="rctd")
-    clust.calc_signature(adata, modality_name="expression", normalization=None)
+    calc_signature(clust, adata, modality_name="expression", normalization=None)
     axis = clust.mod["expression"].uns.get("axis_entities")
     assert axis is not None
     assert axis["row_entity"] == {"entity": "gene", "attr": "name"}
@@ -140,13 +151,13 @@ def test_calc_signature_requires_feature_type_for_mudata():
     clust = SetCollection(adata, set_col="leiden", name="leiden")
     mdata = MuData({"rna": adata.copy()})
     with pytest.raises(ValueError, match="feature_type is required"):
-        clust.calc_signature(mdata, modality_name="expression")
+        calc_signature(clust, mdata, modality_name="expression")
 
 
 def test_calc_population_proportions_sum_to_one():
     adata = _adata()
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    clust.calc_population(adata, category="cell_type")
+    calc_population(clust, adata, category="cell_type")
     population = clust.mod["population"]
     assert population.n_vars == adata.obs["cell_type"].nunique()
     row_sums = np.asarray(population.X).sum(axis=1)
@@ -156,7 +167,7 @@ def test_calc_population_proportions_sum_to_one():
 def test_calc_overlap_self_is_square_relation():
     adata = _adata()
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    overlap = clust.calc_overlap()
+    overlap = calc_overlap(clust)
     n = clust.obs.shape[0]
     assert overlap.shape == (n, n)
     assert "overlap" in clust.relations
@@ -168,7 +179,7 @@ def test_calc_overlap_cross_collection_is_rectangular_modality():
     adata = _adata()
     a = SetCollection(adata, set_col="leiden", name="leiden")
     b = SetCollection(adata, set_col="spagcn", name="spagcn")
-    overlap = a.calc_overlap(b)
+    overlap = calc_overlap(a, b)
     assert overlap.shape == (a.obs.shape[0], b.obs.shape[0])
     assert "spagcn_overlap" in a.mod
 
@@ -182,8 +193,224 @@ def test_concat_sets_prefixes_ids_and_unions_cells():
     assert all("::" in idx for idx in combined.obs.index)
     assert combined.mod["membership"].n_vars == adata.n_obs
     # self-overlap on the combined collection is square over all sets
-    rel = combined.calc_overlap()
+    rel = calc_overlap(combined)
     assert rel.shape == (combined.obs.shape[0], combined.obs.shape[0])
+
+
+def test_concat_sets_names_unnamed_collections_by_their_column():
+    """`<column>::<set>` ids are what a Landscape grid matches to its panels."""
+    adata = _adata()
+    combined = concat_sets(
+        [SetCollection(adata, set_col="leiden"), SetCollection(adata, set_col="spagcn")]
+    )
+    sources = {idx.split("::")[0] for idx in combined.obs.index}
+    assert sources == {"leiden", "spagcn"}
+    assert set(combined.obs["set_source"]) == {"leiden", "spagcn"}
+
+
+def test_concat_sets_rejects_repeated_names():
+    adata = _adata()
+    a = SetCollection(adata, set_col="leiden")
+    with pytest.raises(ValueError, match="distinct names"):
+        concat_sets([a, SetCollection(adata, set_col="leiden")])
+    combined = concat_sets([a, SetCollection(adata, set_col="leiden")], names=["one", "two"])
+    assert {idx.split("::")[0] for idx in combined.obs.index} == {"one", "two"}
+
+
+def _bands(n=300, seed=0):
+    """Cells along x in three bands, labeled differently by three 'methods'.
+
+    ``a`` and ``b`` find the bands under unrelated ids, ``c`` splits the middle
+    band in two, and ``neighborhood`` is the bands with the cells of the last
+    one called ``mixed`` (where methods disagree).
+    """
+    rng = np.random.default_rng(seed)
+    x = np.sort(rng.uniform(0, 3, n))
+    band = np.floor(x).astype(int)
+    obs = pd.DataFrame(
+        {
+            "a": band.astype(str),
+            "b": np.array(["9", "8", "7"])[band],
+            "c": np.where(band == 1, np.where(x < 1.5, "m1", "m2"), np.where(band == 0, "l", "r")),
+            "neighborhood": np.array(["nbhd_1", "nbhd_2", "mixed"])[band],
+        },
+        index=[f"cell{i}" for i in range(n)],
+    ).astype("category")
+    return AnnData(obs=obs)
+
+
+def _neighborhoods(adata):
+    """The neighborhoods as sets, leaving the mixed cells out."""
+    return SetCollection(adata[adata.obs["neighborhood"] != "mixed"], set_col="neighborhood")
+
+
+def test_match_colors_pairs_sets_across_sources_by_overlap():
+    adata = _bands()
+    adata.uns["neighborhood_colors"] = ["#000001", "#000002", "#000003"]  # mixed, nbhd_1, nbhd_2
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+
+    colors = match_colors(domains, _neighborhoods(adata), adata=adata, key_added="neighborhood")
+
+    assert colors == {"nbhd_1": "#000002", "nbhd_2": "#000003"}
+    matched = domains.obs["neighborhood"]
+    assert matched["a::0"] == matched["b::9"] == "nbhd_1"
+    assert matched["a::1"] == matched["b::8"] == "nbhd_2"
+    assert domains.obs.loc["a::0", "color"] == domains.obs.loc["b::9", "color"] == "#000002"
+    # The band no neighborhood covers: unpaired in both, so one color it shares.
+    assert pd.isna(matched["a::2"]) and pd.isna(matched["b::7"])
+    spare = domains.obs.loc["a::2", "color"]
+    assert spare == domains.obs.loc["b::7", "color"]
+    assert spare not in colors.values()
+
+    # Written where the Landscape and Scanpy read them, in category order.
+    by_category = {
+        col: dict(zip(adata.obs[col].cat.categories, adata.uns[f"{col}_colors"], strict=True))
+        for col in ("a", "b", "neighborhood")
+    }
+    assert by_category["a"] == {"0": "#000002", "1": "#000003", "2": spare}
+    assert by_category["b"] == {"9": "#000002", "8": "#000003", "7": spare}
+    # mixed is in no set: it keeps its color.
+    assert by_category["neighborhood"] == {
+        "mixed": "#000001",
+        "nbhd_1": "#000002",
+        "nbhd_2": "#000003",
+    }
+    assert domains.uns["match_colors"]["reference"] == "neighborhood"
+
+
+def test_match_colors_keeps_a_sources_own_sets_apart():
+    """One reference color per source: a split's second half gets its own."""
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col="c")])
+
+    match_colors(domains, _neighborhoods(adata), adata=adata)
+
+    color = domains.obs["color"]
+    assert color.nunique() == len(color)
+    middle = domains.obs.loc[["c::m1", "c::m2"], "match"]
+    assert middle.notna().sum() == 1
+    assert domains.obs.loc["c::l", "match"] == "nbhd_1"
+    assert {"#d3d3d3"} & set(adata.uns["c_colors"]) == set()
+
+
+def test_match_colors_reference_by_source_name():
+    adata = _bands()
+    adata.uns["b_colors"] = ["#00000a", "#00000b", "#00000c"]  # 7, 8, 9
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+
+    colors = match_colors(domains, "b", adata=adata)
+
+    assert colors == {"7": "#00000a", "8": "#00000b", "9": "#00000c"}
+    assert domains.obs.loc["a::0", "color"] == "#00000c"  # band 0 is b's 9
+    assert domains.obs.loc["a::0", "match"] == "9"
+    assert domains.obs.loc["b::9", "match"] == "9"
+    assert list(adata.uns["a_colors"]) == ["#00000c", "#00000b", "#00000a"]
+
+
+def test_match_colors_defaults_to_the_first_source_and_the_palette():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+
+    colors = match_colors(domains)
+
+    # No stored colors: the palette's, in the order of the reference's ids.
+    assert list(colors) == ["0", "1", "2"]
+    assert len(set(colors.values())) == 3
+    assert domains.obs.loc["b::7", "color"] == colors["2"]
+
+
+def test_match_colors_rejects_an_unknown_reference():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+    with pytest.raises(ValueError, match="no source"):
+        match_colors(domains, "spagcn")
+
+
+def test_calc_dispute_counts_the_sources_that_put_a_cell_elsewhere():
+    """a and b agree with the neighborhoods; c splits nbhd_2, so half of it is disputed."""
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b", "c")])
+
+    dispute = calc_dispute(domains, _neighborhoods(adata), adata=adata)
+
+    band = np.floor(np.sort(np.random.default_rng(0).uniform(0, 3, 300))).astype(int)
+    assert (dispute[band == 0] == 0).all()
+    # c's larger half of the middle band pairs with nbhd_2, the other half with nothing.
+    middle = dispute[band == 1]
+    assert set(middle.round(3)) == {0.0, 0.333}
+    assert middle.eq(0).sum() >= middle.eq(1 / 3).sum()
+    assert dispute[band == 2].isna().all()  # the mixed cells have no neighborhood
+
+    written = adata.obs["dispute"]
+    assert list(written.cat.categories) == ["0/3", "1/3"]
+    assert written.cat.ordered
+    assert written[band == 2].isna().all()
+    # Viridis, from no dispute (dark purple) to the most dispute found (yellow).
+    assert list(adata.uns["dispute_colors"]) == ["#440154", "#fde725"]
+    assert domains.uns["calc_dispute"]["sources"] == ["a", "b", "c"]
+
+
+def test_calc_dispute_reference_by_source_name_does_not_vote():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b", "c")])
+
+    dispute = calc_dispute(domains, "a", adata=adata, key_added="dispute_a")
+
+    assert domains.uns["calc_dispute"]["sources"] == ["b", "c"]
+    assert dispute.notna().all()  # every cell is in one of a's sets
+    # b finds a's bands; c splits the middle one and its right band pairs with a's.
+    assert set(dispute.round(3)) == {0.0, 0.5}
+    assert set(adata.obs["dispute_a"].cat.categories) == {"0/2", "1/2"}
+
+
+def test_calc_dispute_leaves_out_the_references_own_column():
+    """Consensus sets stacked with the methods would vote for themselves."""
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b", "neighborhood")])
+
+    calc_dispute(domains, _neighborhoods(adata), adata=adata)
+
+    assert domains.uns["calc_dispute"]["sources"] == ["a", "b"]
+    assert list(adata.obs["dispute"].cat.categories) == ["0/2"]
+
+
+def test_calc_dispute_needs_a_source_besides_the_reference():
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col="a")])
+    with pytest.raises(ValueError, match="no source but the reference"):
+        calc_dispute(domains, "a")
+    with pytest.raises(ValueError, match="no source"):
+        calc_dispute(domains, "spagcn")
+
+
+def test_concat_sets_and_match_colors_metadata_round_trips(tmp_path):
+    adata = _bands()
+    domains = concat_sets([SetCollection(adata, set_col=col) for col in ("a", "b")])
+    match_colors(domains)
+
+    path = tmp_path / "domains.h5mu"
+    domains.write(path)
+    loaded = SetCollection.read(path)
+
+    assert dict(loaded.uns["set_cols"]) == {"a": "a", "b": "b"}
+    assert loaded.uns["match_colors"]["reference"] == "a"
+    assert list(loaded.obs["color"]) == list(domains.obs["color"])
+
+
+def test_set_collection_holds_data_and_the_module_computes():
+    """Like AnnData and Scanpy: the collection stores, celldega.set functions compute."""
+    import celldega as dega
+
+    for name in (
+        "calc_signature",
+        "calc_population",
+        "calc_overlap",
+        "match_colors",
+        "calc_dispute",
+    ):
+        assert not hasattr(SetCollection, name)
+        assert callable(getattr(dega.set, name))
+    assert dega.concat_sets is dega.set.concat_sets
 
 
 def test_calc_signature_attaches_and_persists_rank_genes_groups(tmp_path):
@@ -192,7 +419,8 @@ def test_calc_signature_attaches_and_persists_rank_genes_groups(tmp_path):
 
     adata = _adata(n=200, g=20)
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="expression",
         normalization=None,
@@ -240,9 +468,10 @@ def test_calc_signature_log_normalizes_counts_for_marker_ranking(monkeypatch, ca
     def capture_marker_ranks(ranked_adata, groupby, kwargs):
         captured.update(adata=ranked_adata, groupby=groupby, kwargs=kwargs)
 
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", capture_marker_ranks)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", capture_marker_ranks)
 
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="counts_signature",
         layer="counts",
@@ -270,11 +499,11 @@ def test_calc_signature_ranks_an_already_normalized_source_as_is(monkeypatch):
     def capture_marker_ranks(ranked_adata, groupby, kwargs):
         captured.update(adata=ranked_adata, kwargs=kwargs)
 
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", capture_marker_ranks)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", capture_marker_ranks)
 
     with pytest.warns(UserWarning, match="does not look like raw counts"):
-        clust.calc_signature(
-            adata, modality_name="expression", rank_genes_groups=True, verbose=False
+        calc_signature(
+            clust, adata, modality_name="expression", rank_genes_groups=True, verbose=False
         )
 
     np.testing.assert_allclose(captured["adata"].X, adata.X)
@@ -285,10 +514,11 @@ def test_calc_signature_warns_when_an_explicit_marker_source_is_counts(monkeypat
     adata = _adata()
     adata.layers["counts"] = adata.X.copy()
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", lambda *_: None)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", lambda *_: None)
 
     with pytest.warns(UserWarning, match="looks like raw counts"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             modality_name="expression",
             layer="counts",
@@ -308,9 +538,10 @@ def test_calc_signature_accepts_an_alternate_marker_layer(monkeypatch):
     def capture_marker_ranks(_adata, groupby, kwargs):
         captured.append((groupby, kwargs))
 
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", capture_marker_ranks)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", capture_marker_ranks)
 
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="counts_rank_x",
         layer="counts",
@@ -318,7 +549,8 @@ def test_calc_signature_accepts_an_alternate_marker_layer(monkeypatch):
         rank_genes_groups=True,
         rank_genes_groups_layer="X",
     )
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="counts_rank_normalized",
         layer="counts",
@@ -340,7 +572,8 @@ def test_calc_signature_validates_marker_expression_source():
     clust = SetCollection(adata, set_col="leiden", name="leiden")
 
     with pytest.raises(ValueError, match="must match"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             modality_name="conflicting_layers",
             layer="counts",
@@ -351,7 +584,8 @@ def test_calc_signature_validates_marker_expression_source():
         )
 
     with pytest.raises(ValueError, match=r"cannot be combined with use_raw=True"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             modality_name="raw_conflict",
             layer="counts",
@@ -362,7 +596,8 @@ def test_calc_signature_validates_marker_expression_source():
         )
 
     with pytest.raises(ValueError, match="missing requested marker layer"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             modality_name="missing_layer",
             layer="counts",
@@ -377,7 +612,7 @@ def test_calc_signature_rank_genes_groups_needs_a_set_col():
     clust = SetCollection(adata, set_col="leiden", name="leiden")
     clust.set_col = None
     with pytest.raises(ValueError, match="needs a set_col"):
-        clust.calc_signature(adata, modality_name="expression", rank_genes_groups=True)
+        calc_signature(clust, adata, modality_name="expression", rank_genes_groups=True)
 
 
 def test_calc_signature_reports_expression_sources(monkeypatch, capsys):
@@ -385,9 +620,10 @@ def test_calc_signature_reports_expression_sources(monkeypatch, capsys):
     adata.layers["counts"] = adata.X.copy()
     adata.X = np.log1p(adata.X)
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", lambda *_: None)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", lambda *_: None)
 
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="expression",
         layer="counts",
@@ -405,7 +641,7 @@ def test_calc_signature_reports_expression_sources(monkeypatch, capsys):
     )
     assert "uns['rank_genes_groups']: t-test on adata.X, grouped by 'leiden'" in out
 
-    clust.calc_signature(adata, modality_name="quiet", layer="counts", verbose=False)
+    calc_signature(clust, adata, modality_name="quiet", layer="counts", verbose=False)
     assert capsys.readouterr().out == ""
 
 
@@ -415,7 +651,8 @@ def test_calc_signature_warns_when_aggregating_non_count_data():
     clust = SetCollection(adata, set_col="leiden", name="leiden")
 
     with pytest.warns(UserWarning, match=r"from adata\.X, which has non-integer values"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             modality_name="expression",
             fraction_expressing_layer="fraction_expressing",
@@ -428,8 +665,8 @@ def test_calc_signature_warns_when_marker_layer_is_ignored():
     clust = SetCollection(adata, set_col="leiden", name="leiden")
 
     with pytest.warns(UserWarning, match="rank_genes_groups_layer is ignored"):
-        clust.calc_signature(
-            adata, modality_name="expression", rank_genes_groups_layer="X", verbose=False
+        calc_signature(
+            clust, adata, modality_name="expression", rank_genes_groups_layer="X", verbose=False
         )
 
 
@@ -442,7 +679,8 @@ def test_calc_signature_assigns_each_gene_its_best_scoring_set(tmp_path):
     adata.X[(adata.obs["leiden"] == "0").to_numpy(), 0] += 20
     adata.X[(adata.obs["leiden"] == "1").to_numpy(), 1] += 20
     clust = SetCollection(adata, set_col="leiden", name="leiden")
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="expression",
         rank_genes_groups=True,
@@ -481,9 +719,10 @@ def test_calc_signature_use_raw_ranks_adata_raw_while_aggregating_a_layer(monkey
     def capture_marker_ranks(ranked_adata, groupby, kwargs):
         captured.update(adata=ranked_adata, kwargs=kwargs)
 
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", capture_marker_ranks)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", capture_marker_ranks)
 
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="expression",
         layer="counts",
@@ -505,14 +744,16 @@ def test_calc_signature_rejects_explicit_layers_combined_with_use_raw():
     common = {"modality_name": "expression", "layer": "counts", "rank_genes_groups": True}
 
     with pytest.raises(ValueError, match="cannot combine a layer with use_raw=True"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             **common,
             rank_genes_groups_kwargs={"layer": "counts", "use_raw": True},
             verbose=False,
         )
     with pytest.raises(ValueError, match="cannot combine a layer with use_raw=True"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             **common,
             rank_genes_groups_layer="counts",
@@ -525,7 +766,8 @@ def test_calc_signature_use_raw_requires_adata_raw():
     adata = _adata()
     clust = SetCollection(adata, set_col="leiden", name="leiden")
     with pytest.raises(ValueError, match=r"adata\.raw is None"):
-        clust.calc_signature(
+        calc_signature(
+            clust,
             adata,
             modality_name="expression",
             rank_genes_groups=True,
@@ -544,9 +786,10 @@ def test_calc_signature_log_normalized_ranking_keeps_var_metadata(monkeypatch):
     def capture_marker_ranks(ranked_adata, groupby, kwargs):
         captured.update(adata=ranked_adata, kwargs=kwargs)
 
-    monkeypatch.setattr("celldega.set.collection.compute_marker_ranks", capture_marker_ranks)
+    monkeypatch.setattr("celldega.set.aggregate.compute_marker_ranks", capture_marker_ranks)
 
-    clust.calc_signature(
+    calc_signature(
+        clust,
         adata,
         modality_name="expression",
         rank_genes_groups=True,
@@ -561,3 +804,38 @@ def test_calc_signature_log_normalized_ranking_keeps_var_metadata(monkeypatch):
     assert list(ranked.var_names) == list(adata.var_names)
     assert list(ranked.var["highly_variable"]) == [True, False, True]
     assert captured["kwargs"]["mask_var"] == "highly_variable"
+
+
+def test_add_relation_matches_sets_by_name_not_position():
+    from scipy import sparse
+
+    clust = SetCollection(_adata(), set_col="leiden", name="leiden")
+    sets = list(clust.obs.index)
+    # A tool's result in its own order (here reversed), e.g. Squidpy's categories.
+    order = sets[::-1]
+    values = np.arange(len(order) ** 2, dtype=float).reshape(len(order), len(order))
+    stored = clust.add_relation("z", values, labels=order)
+    for i, a in enumerate(sets):
+        for j, b in enumerate(sets):
+            assert stored[i, j] == values[order.index(a), order.index(b)]
+
+    frame = pd.DataFrame(values, index=order, columns=order)
+    assert np.array_equal(clust.add_relation("z_frame", frame), stored)
+    as_sparse = clust.add_relation("z_sparse", sparse.csr_matrix(values), labels=order)
+    assert np.array_equal(as_sparse.toarray(), stored)
+    # The modality built from it is labeled consistently.
+    mod = clust.add_relation_modality("z", key="z_mod")
+    assert mod.X[sets.index(order[0]), sets.index(order[1])] == values[0, 1]
+
+
+def test_add_relation_refuses_unnamed_or_mismatched_values():
+    clust = SetCollection(_adata(), set_col="leiden", name="leiden")
+    n = len(clust.obs)
+    with pytest.raises(ValueError, match="labels="):
+        clust.add_relation("z", np.zeros((n, n)))
+    with pytest.raises(ValueError, match="exactly"):
+        clust.add_relation("z", np.zeros((n, n)), labels=[f"x{i}" for i in range(n)])
+    with pytest.raises(ValueError, match="square"):
+        clust.add_relation("z", np.zeros((n, n + 1)), labels=list(clust.obs.index))
+    with pytest.raises(ValueError, match="unique"):
+        clust.add_relation("z", np.zeros((2, 2)), labels=["a", "a"])

@@ -138,6 +138,34 @@ const canvas_size = (value) => ({
   height: Math.round(Number(value?.height) || 0),
 });
 
+const has_size = (viewport) => {
+  const { width, height } = canvas_size(viewport());
+  return width > 0 && height > 0;
+};
+
+/**
+ * Whether the canvas has a size, waiting up to `timeout_ms` for one. A widget a
+ * stack just brought forward is laid out within a frame or two; one still hidden
+ * (another widget shown in its place) has no size: nothing to capture, and no
+ * canvas to match a saved view's.
+ * @returns {Promise<boolean>}
+ */
+export const wait_for_size = (viewport, timeout_ms = 3000) =>
+  new Promise((resolve) => {
+    const deadline = Date.now() + timeout_ms;
+    const check = () => {
+      if (has_size(viewport)) return resolve(true);
+      if (Date.now() >= deadline) return resolve(false);
+      return setTimeout(check, 16);
+    };
+    check();
+  });
+
+const hidden = (kind) =>
+  new Error(
+    `The ${kind.charAt(0).toUpperCase()}${kind.slice(1)} is hidden (another view is shown in its place); show it first`
+  );
+
 /**
  * Saved views for a visualization: `snapshot()` and `restore_snapshot()`.
  *
@@ -153,6 +181,11 @@ const canvas_size = (value) => ({
  * @param {() => object} [api.source] - Where the data came from (URLs, name).
  * @param {() => {width: number, height: number}} api.viewport - Canvas size in
  *   CSS pixels (what the camera framing depends on).
+ * @param {string[]} [api.layout_identity] - Parts of the identity that describe
+ *   the layout rather than the data (e.g. a Yearbook's portrait grid): like the
+ *   canvas size, `allow_resize` accepts a difference, and `apply_state` gets the
+ *   saved ones (in the replay settings, under the same keys) to fit the view to
+ *   this layout.
  * @param {() => Promise<void>} [api.ready]
  * @param {() => (() => void)} [api.busy] - Shows that a saved view is loading
  *   (e.g. dims the visualization under the Celldega mark); returns its remover.
@@ -168,6 +201,7 @@ export const create_snapshot_api = ({
   identity,
   source,
   viewport,
+  layout_identity = [],
   ready,
   busy,
   settled,
@@ -179,6 +213,8 @@ export const create_snapshot_api = ({
         throw new Error(`${key} must be a string`);
     }
     if (ready) await ready();
+    if (!has_size(viewport) && !(await wait_for_size(viewport)))
+      throw hidden(kind);
     const image = capture_raster(options);
     if (!image?.png) throw new Error('No canvas to capture');
     return {
@@ -232,6 +268,14 @@ export const create_snapshot_api = ({
       throw new Error('Saved view has no data identity');
     snapshot = copy(snapshot);
     if (ready) await ready();
+    // Still hidden: a view that may take another canvas size is applied anyway
+    // (it shows when the widget does); one that must match it can't be checked.
+    if (
+      !has_size(viewport) &&
+      !(await wait_for_size(viewport)) &&
+      !allow_resize
+    )
+      throw hidden(kind);
     if (!allow_resize) {
       const saved = canvas_size(snapshot.viewport);
       const now = canvas_size(viewport());
@@ -240,15 +284,25 @@ export const create_snapshot_api = ({
           `Saved view canvas size (${saved.width}x${saved.height}) differs from this one (${now.width}x${now.height}); match it, or use allow_resize`
         );
     }
-    const differences = identity_differences(snapshot.identity, identity());
+    const compared = Object.fromEntries(
+      Object.entries(snapshot.identity).filter(
+        ([key]) => !(allow_resize && layout_identity.includes(key))
+      )
+    );
+    const differences = identity_differences(compared, identity());
     if (differences.length)
       throw new Error(
         `Saved view does not match the loaded data: ${differences.join(', ')} differ`
       );
+    const replay = copy(snapshot.state);
+    layout_identity.forEach((key) => {
+      if (!(key in replay) && key in snapshot.identity)
+        replay[key] = copy(snapshot.identity[key]);
+    });
     // No mutation, including model traits, until every compatibility check passes.
     const stop_busy = busy?.();
     try {
-      const done = await apply_state(copy(snapshot.state));
+      const done = await apply_state(replay);
       // Still loading the restored view: keep showing it, but never fail on it.
       if (settled) await settled().catch(() => {});
       return done;

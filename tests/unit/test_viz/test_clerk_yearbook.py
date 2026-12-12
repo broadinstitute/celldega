@@ -177,6 +177,15 @@ def test_yearbook_state_reads_as_text() -> None:
         "Selected by the scientist: c3",
         "Colored by: GENE1",
     ]
+    # With each gene's transcript color (to read the portraits' dots).
+    colored = clerk_llm.format_yearbook_state(
+        {
+            "cells": ["c1"],
+            "display": {"genes": ["GENE1", "GENE2"]},
+            "gene_colors": {"GENE1": "#ffd700"},
+        }
+    )
+    assert "Colored by: GENE1 (transcripts #ffd700), GENE2" in colored
     query = {"op": "eq", "attr": {"type": "obs", "name": "leiden"}, "value": "2"}
     chosen = clerk_llm.format_yearbook_state(
         {"query": {}, "cells": ["c1"], "selection": {"query": query, "sampler": None}}
@@ -263,6 +272,37 @@ def _fake_cli(monkeypatch, replies=None):
 def _ask(clerk, question, n):
     clerk.request = {"id": str(n), "question": question}
     assert clerk.wait(timeout=5)
+
+
+def test_a_shown_yearbook_sends_its_portraits(monkeypatch) -> None:
+    sent = []
+
+    def run_claude(prompt, image_b64=None, session=None, **kwargs):
+        sent.append({"prompt": prompt, "portraits": kwargs.get("yearbook_image_b64")})
+        session.calls += 1
+        session.usage.append({"input_tokens": 10, "output_tokens": 2, "cost_usd": 0.01})
+        return f"Answer {len(sent)}."
+
+    monkeypatch.setattr(clerk_llm.llm, "run_claude", run_claude)
+    clerk, yearbook = _linked()
+    yearbook.cells = ["c1", "c2"]
+    yearbook.send = _fake_browser(yearbook)
+
+    # The first question attaches the portraits and says what they are.
+    _ask(clerk, "What do these cells look like?", 1)
+    assert sent[-1]["portraits"] == "UE5H"
+    assert "Attached: a screenshot of the Yearbook's portraits" in sent[-1]["prompt"]
+
+    # Unchanged, the session already has them: not sent again.
+    _ask(clerk, "And their transcripts?", 2)
+    assert sent[-1]["portraits"] is None
+    assert "Yearbook's portraits" not in sent[-1]["prompt"]
+
+    # New cells: their portraits are sent with the changed Yearbook.
+    yearbook.cells = ["c3"]
+    _ask(clerk, "And these?", 3)
+    assert sent[-1]["portraits"] == "UE5H"
+    assert "a new screenshot of the Yearbook's portraits" in sent[-1]["prompt"]
 
 
 def test_later_questions_send_only_the_views_that_changed(monkeypatch) -> None:

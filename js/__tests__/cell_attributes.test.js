@@ -24,6 +24,8 @@ const SHIMS = `
   };
   const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16));
   const CONTROL_FONT_SIZE = '9px';
+  const BAR_BOX_HEIGHT = 72;
+  const BAR_BOX_HEIGHT_VARIABLE = '--celldega-bar-box-height';
 `;
 
 const api = new Function(
@@ -185,39 +187,74 @@ describe('per-cell attributes (cell_attr columns)', () => {
   });
 });
 
-describe('the ▾ menu beside CELL', () => {
+describe('the attribute menu under CELL', () => {
+  // A column: the row of the CELL button and slider, then the cell bars.
   const make_menu = (viz_state) => {
+    const column = document.createElement('div');
     const row = document.createElement('div');
     const cell = document.createElement('div');
     cell.textContent = 'CELL';
     row.appendChild(cell);
+    const bars = document.createElement('div');
+    column.append(row, bars);
     const picks = [];
     const menu = api.make_cell_attribute_menu(viz_state, cell, (name) =>
       picks.push(name)
     );
     return {
+      column,
       row,
-      cell,
+      bars,
       menu,
       picks,
+      label: menu.element.querySelector('.cell_attribute_label'),
       select: menu.element.querySelector('select'),
     };
   };
 
-  test('hidden with only the clusters; lists the choices once there are more', () => {
+  test('hidden with only the clusters; names the one shown once there are more', () => {
     const viz_state = make_viz_state();
-    const { cell, menu, select } = make_menu(viz_state);
-    expect(cell.nextSibling).toBe(menu.element);
+    const { row, bars, menu, label, select } = make_menu(viz_state);
+    // Under the CELL row, above the bars.
+    expect(row.nextSibling).toBe(menu.element);
+    expect(menu.element.nextSibling).toBe(bars);
     expect(menu.element.style.display).toBe('none');
     viz_state.model.set('label_sets', CELL_TYPES);
     menu.update();
-    expect(menu.element.style.display).toBe('inline-block');
+    expect(menu.element.style.display).toBe('flex');
     expect([...select.options].map((o) => o.textContent)).toEqual([
-      'CLUSTER',
-      'CELL_TYPE',
-      'CLERK_CELL_TYPE',
+      'cluster',
+      'cell_type',
+      'clerk_cell_type',
     ]);
-    expect(menu.element.firstChild.textContent).toBe('▾');
+    expect(label.textContent).toBe('cluster');
+    expect(label.nextSibling.textContent).toBe('▾');
+    api.set_cell_attribute(viz_state, 'cell_type');
+    menu.update();
+    expect(label.textContent).toBe('cell_type');
+  });
+
+  test('the cell bars give up its height while it shows', () => {
+    const viz_state = make_viz_state();
+    const { column, menu } = make_menu(viz_state);
+    const height = () =>
+      column.style.getPropertyValue('--celldega-bar-box-height');
+    expect(height()).toBe(''); // only the clusters: the bars' own height
+    viz_state.model.set('label_sets', CELL_TYPES);
+    menu.update();
+    expect(height()).toBe('60px');
+    viz_state.model.set('label_sets', {});
+    menu.update();
+    expect(height()).toBe('');
+  });
+
+  test('after the CELL button while its row is not yet in a column', () => {
+    const viz_state = make_viz_state();
+    const row = document.createElement('div');
+    const cell = document.createElement('div');
+    row.appendChild(cell);
+    const menu = api.make_cell_attribute_menu(viz_state, cell, () => {});
+    expect(cell.nextSibling).toBe(menu.element);
   });
 
   test('picking calls back and keeps showing the current choice', () => {
@@ -302,25 +339,6 @@ describe('clicking a label bar selects its clusters', () => {
   });
 });
 
-test('the CELL slider narrows while the caret shows', () => {
-  const viz_state = make_viz_state();
-  const cell = document.createElement('div');
-  document.createElement('div').appendChild(cell);
-  const slider = document.createElement('input');
-  slider.style.width = '75px';
-  const menu = api.make_cell_attribute_menu(viz_state, cell, () => {}, {
-    slider,
-  });
-  expect(slider.style.width).toBe('75px'); // only the clusters: no caret
-  viz_state.model.set('label_sets', CELL_TYPES);
-  menu.update();
-  expect(slider.style.width).toBe('60px');
-  expect(menu.element.firstChild.style.fontSize).toBe('12px');
-  viz_state.model.set('label_sets', {});
-  menu.update();
-  expect(slider.style.width).toBe('75px');
-});
-
 describe('the cell tooltip names the attribute shown', () => {
   const { make_tooltip, set_cell_attribute } = new Function(
     `${SHIMS}
@@ -330,6 +348,8 @@ describe('the cell tooltip names the attribute shown', () => {
      const has_uniprot_info = () => false;
      const get_point_cloud_source_index = (viz_state, index) => index;
      const is_cluster_color_mode = (cats) => !cats.cat || cats.cat === 'cluster';
+     // No Yearbook portraits by attribute here.
+     const attribute_panels = () => null;
      ${strip('../global_variables/cell_attributes.js')}
      ${strip('../deck-gl/utils/tooltips.js')}
      return { make_tooltip, set_cell_attribute };`

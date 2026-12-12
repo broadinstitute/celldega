@@ -455,12 +455,10 @@ def test_a_later_link_saves_views_the_first_one_left_alone(monkeypatch) -> None:
 def test_a_link_brings_forward_the_widget_it_changes_and_back_returns(monkeypatch) -> None:
     """A gene link shows the Landscape where a stack shows another widget in its place
     (e.g. the Yearbook); its view is saved once shown, and Back shows the other again."""
-    import ipywidgets
-
-    from celldega.viz import stack
+    from celldega.viz import Yearbook, stack
 
     w, ls, _cgm, sent = _linked(monkeypatch)
-    other = ipywidgets.Text()  # e.g. a Yearbook in the Landscape's place
+    other = Yearbook(base_url="https://example.org/data")  # in the Landscape's place
     spatial = stack({"Landscape": ls, "Other": other}, selected="Other")
     w.request = {"id": "g1", "show_genes": ["MUC2"], "focus": "MUC2"}
     w._last_evidence.result(timeout=5)

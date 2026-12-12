@@ -9,8 +9,6 @@ import pytest
 
 
 try:
-    from ipywidgets import HBox
-
     from celldega.clust import Matrix
     import celldega.viz as viz_mod
     from celldega.viz import (
@@ -18,6 +16,7 @@ try:
         Clustergram,
         Landscape,
         NeighborhoodCloud,
+        Row,
         Yearbook,
         clustergram_enrich,
         landscape_clustergram,
@@ -45,7 +44,7 @@ def test_spatial_clustergram_links_update_trigger_for_every_spatial_widget(widge
 
     box = spatial_clustergram(spatial, cgm, width="1000px", height="700px")
 
-    assert isinstance(box, HBox)
+    assert isinstance(box, Row)
     assert spatial in box.children
     assert cgm in box.children
 
@@ -62,7 +61,7 @@ def test_landscape_clustergram_is_still_a_working_alias():
 
     box = landscape_clustergram(landscape, cgm)
 
-    assert isinstance(box, HBox)
+    assert isinstance(box, Row)
     assert landscape in box.children
     assert cgm in box.children
 
@@ -142,7 +141,7 @@ def test_spatial_clustergram_yearbook_uses_front_end_query():
 
     box = spatial_clustergram(yearbook, cgm)
 
-    assert isinstance(box, HBox)
+    assert isinstance(box, Row)
     assert yearbook in box.children
 
     cgm.click_info = {"type": "col_label", "value": {"name": "s1"}}

@@ -35,8 +35,9 @@ import {
 } from './viz/snapshot';
 import { yearbook } from './viz/yearbook';
 import { render_clerk } from './widgets/clerk_widget';
+import { render_arrangement, render_stack_widget } from './widgets/compose';
 import { render_enrich } from './widgets/enrich_widget';
-import { render_stack_switch, stack } from './widgets/stack_switch';
+import { stack } from './widgets/stack_switch';
 
 // Show the loading placeholder only for renders slower than this.
 const LOADING_DELAY_MS = 150;
@@ -533,8 +534,22 @@ async function render({ model: widget_model, el }) {
       case 'Clerk':
         cleanup = await with_loading(render_clerk);
         break;
-      case 'StackSwitch':
-        cleanup = render_stack_switch({ model, el });
+      // Celldega's own layouts draw their widgets with this render.
+      case 'Row':
+      case 'Column':
+        cleanup = await render_arrangement({
+          model,
+          el,
+          render_child: render,
+          direction: componentType === 'Row' ? 'row' : 'column',
+        });
+        break;
+      case 'Stack':
+        cleanup = await render_stack_widget({
+          model,
+          el,
+          render_child: render,
+        });
         break;
       case 'Landmark':
         cleanup = await with_loading(render_landmark);

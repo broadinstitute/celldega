@@ -46,18 +46,23 @@ All notable changes to Celldega are documented here. This project follows
   category, from a neighbor graph in `adata.obsp` such as Squidpy's. Clerk is told
   when its AnnData has one and can select, for example, a cluster's cells touching
   another cluster for the Yearbook; the graph's values stay in the kernel.
-- **Stacks:** `dega.viz.stack([landscape, yearbook])` puts several widgets in
-  one place with a small switch (LANDSCAPE | YEARBOOK), one shown at a time.
-  Hidden widgets stay rendered, a widget comes forward when a link, pin or
+- **Stacks, rows and columns, drawn by Celldega:** `dega.viz.Stack([landscape,
+  yearbook])` (or `dega.viz.stack`) puts several widgets of one kind (spatial
+  views, data, or information panels) in one place with a small switch
+  (LANDSCAPE | YEARBOOK), one shown at a time; `dega.viz.Row` and `Column` put
+  widgets side by side or one under another. Celldega draws them itself, so they
+  need no ipywidgets boxes, layouts or links, and a widget's `layout` sizes its
+  place. `spatial_clustergram` takes a Stack in place of a spatial widget and links
+  the Clustergram, Enrich and Clerk to each widget in it; a sidecar Clerk and an
+  Enrich share a stack (CLERK | ENRICH) in the room the row leaves (240 to 480
+  px). Hidden widgets stay rendered, a widget comes forward when a link, pin or
   Snapshot opens a view in it or when Clerk changes it, and it all works without
   a kernel (the web page API has `stack(el, labels)`). A Clerk link brings
   forward the widget it changes (a gene link shows the Landscape in place of a
   Yearbook), and **Return** shows what was shown before. A stack keeps the width
   of the widget it shows, so a row too wide for the notebook scrolls instead of
-  cutting it off. Clerk notes a hidden view instead of capturing it. Beside a
-  sidecar Clerk, `spatial_clustergram(enrich=True)` makes Enrich take the same
-  room as Clerk, the room the row leaves (240 to 480 px), and
-  `stack([clerk, enrich])` takes it together; `Enrich(width=0)` fills its column.
+  cutting it off. Clerk notes a hidden view instead of capturing it.
+  `Enrich(width=0)` fills its column.
 - **Captions:** `dega.viz.caption(text, views, landscape=..., clustergram=...)`
   is a paragraph under a figure whose gene, cluster and view links change the
   figure: a Clerk panel in caption mode (`Clerk(mode="caption")`), with no AI and
@@ -126,6 +131,11 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Changed
 
+- **The linking helpers return a Celldega `Row` or `Column`** instead of an
+  ipywidgets `HBox` or `VBox` (`spatial_clustergram`, `landscape_yearbook`,
+  `landscape_yearbook_clustergram`, `clustergram_enrich`, `landscape_clerk`).
+  `.children` still lists their widgets, and `.widgets` lists those in their
+  stacks too, such as the Clerk and Enrich beside a Clustergram.
 - **anndata 0.12.7 or later** is required. Earlier 0.12 releases install
   beside pandas 3 but cannot write its strings, so in an environment that
   already had pandas 3, writing an AnnData, MuData or Zarr store failed;

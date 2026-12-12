@@ -27,9 +27,10 @@ Widgets (``celldega.viz``; the main ones are also on ``celldega``):
 
 Link widgets with ``viz.spatial_clustergram``, ``viz.landscape_yearbook``,
 ``viz.landscape_yearbook_clustergram``, ``viz.clustergram_enrich`` or
-``viz.link_clerk``. Put several widgets in one place, one shown at a time, with
-``viz.stack``. Save a view as a reproducible PNG with ``viz.snapshot`` and
-rebuild it with ``viz.from_png``.
+``viz.link_clerk``. Lay widgets out with ``viz.Row`` and ``viz.Column``, and put
+several of one kind in one place, one shown at a time, with ``viz.Stack``. Save a
+view as a reproducible PNG with ``viz.snapshot`` and rebuild it with
+``viz.from_png``.
 
 Analysis modules:
 

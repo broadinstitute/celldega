@@ -12,7 +12,6 @@ import pytest
 
 try:
     import anndata as ad
-    from ipywidgets import HBox
 
     from celldega.clust import Matrix
     import celldega.viz as viz_mod
@@ -226,7 +225,7 @@ def test_portraits_of_datasets_link_to_a_clustergram_as_a_landscape(monkeypatch)
 
     box = spatial_clustergram(yearbook, cgm, width="900px", enrich=True)
 
-    assert isinstance(box, HBox)
+    assert isinstance(box, viz_mod.Row)
     enrich = box.children[2]
     assert ("jslink", (cgm, "click_info"), (yearbook, "update_trigger")) in links
     assert ("jslink", (enrich, "focused_gene"), (yearbook, "focused_gene")) in links

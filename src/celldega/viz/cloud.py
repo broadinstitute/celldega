@@ -78,6 +78,8 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
     _esm = _WIDGET_ESM
 
     # Subclasses override these three.
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "spatial"
     component = traitlets.Unicode("").tag(sync=True)
     technology = traitlets.Unicode("").tag(sync=True)
     # DegaFiles manifest filename the frontend fetches for this widget. The

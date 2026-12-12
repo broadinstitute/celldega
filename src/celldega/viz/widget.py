@@ -1344,6 +1344,8 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     """
 
     _esm = _WIDGET_ESM
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "spatial"
     component = traitlets.Unicode("Landscape").tag(sync=True)
 
     technology = traitlets.Unicode("Xenium").tag(sync=True)
@@ -2278,6 +2280,8 @@ class Enrich(_StateGetter, CelldegaWidget):
     width = traitlets.Int(650).tag(sync=True)
     height = traitlets.Int(650).tag(sync=True)
 
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "info"
     component = traitlets.Unicode("Enrich").tag(sync=True)
 
     gene_list = traitlets.List(default_value=[]).tag(sync=True)
@@ -2386,6 +2390,8 @@ class Clerk(CelldegaWidget):
 
     _esm = _WIDGET_ESM
 
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "info"
     component = traitlets.Unicode("Clerk").tag(sync=True)
 
     # Wide by default (0 -> 100% of the container, like Landscape). Clerk is meant to be
@@ -3022,7 +3028,7 @@ class Clerk(CelldegaWidget):
             requests.append((widget, "snapshot_capture_id", send))
             labels.append(name)
 
-        from .stack import is_hidden
+        from .compose import is_hidden
 
         # A widget a stack is hiding has no canvas to capture: say so instead.
         hidden = [
@@ -4237,7 +4243,7 @@ class Clerk(CelldegaWidget):
             unknown_keys = sorted(set(landscape_settings) - set(landscape.APPLY_STATE_KEYS))
             if unknown_keys:
                 raise ValueError(f"unknown Landscape setting(s): {unknown_keys}")
-        from .stack import bring_forward
+        from .compose import bring_forward
 
         before_cgm = getattr(cgm, "_apply_request_id", 0)
         changes = [f"the Clustergram: {c}" for c in (cgm.apply_state(settings) if settings else [])]
@@ -5102,7 +5108,7 @@ class Clerk(CelldegaWidget):
         brings the changed one forward, and Back shows what the stacks showed."""
 
         def task():
-            from .stack import bring_forward, remember_shown, show_again
+            from .compose import bring_forward, remember_shown, show_again
 
             shown = remember_shown(self._linked_widgets.values())
             if self._saved_view is None:
@@ -5130,8 +5136,8 @@ class Clerk(CelldegaWidget):
         Back. Returns False (with ``error`` set) when a view the link would change
         can't be saved; the link then isn't followed, so nothing is lost.
         """
+        from .compose import is_hidden
         from .snapshots import restore_spec
-        from .stack import is_hidden
 
         names = set(changes)
         # Each of a linked Landscape and Clustergram can change the other.
@@ -5196,7 +5202,7 @@ class Clerk(CelldegaWidget):
         canvas of another size (e.g. a narrower Landscape) shows the same place,
         and a Yearbook of another portrait grid the same cells, paged for its grid.
         """
-        from .stack import bring_forward
+        from .compose import bring_forward
 
         widget = self._linked_widgets.get(name)
         if not hasattr(widget, "restore_snapshot"):
@@ -5250,7 +5256,7 @@ class Clerk(CelldegaWidget):
                 self.error = f"Couldn't fully restore your view: {name}: {exc}"
                 self._append({"role": "error", "content": self.error})
                 return  # keep the saved view available to retry
-        from .stack import show_again
+        from .compose import show_again
 
         show_again(self._saved_stacks or [])
         self._saved_stacks = None
@@ -6609,6 +6615,8 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
     """
 
     _esm = _WIDGET_ESM
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "spatial"
     component = traitlets.Unicode("Yearbook").tag(sync=True)
 
     base_url = traitlets.Unicode("").tag(sync=True)
@@ -6999,6 +7007,8 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
 
     # --- core traits used by JS -------------------------------------------------
     value = traitlets.Int(0).tag(sync=True)
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "data"
     component = traitlets.Unicode("Matrix").tag(sync=True)
 
     network = traitlets.Dict({}).tag(sync=True)

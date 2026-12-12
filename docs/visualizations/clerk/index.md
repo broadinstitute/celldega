@@ -291,29 +291,31 @@ No AI is involved, and the links work in saved notebooks and web pages too.
 ### Stacks
 
 To keep a notebook readable, put views that take turns in one place with
-`dega.viz.stack`: for example the Landscape and the Yearbook, or Clerk and Enrich. A
-small switch, labeled with the widgets' names, shows one at a time; the others stay
-rendered. A view comes forward when one of Clerk's links (or a pin or Snapshot) opens
-something in it, or when Clerk changes it: a gene link shows the Landscape even while
-the Yearbook is in its place, and **Return** shows the Yearbook again. Clerk notes that a
-hidden view isn't in its evidence:
+`dega.viz.Stack`: for example the Landscape and the Yearbook. A small switch, labeled
+with the widgets' names, shows one at a time; the others stay rendered. A view comes
+forward when one of Clerk's links (or a pin or Snapshot) opens something in it, or when
+Clerk changes it: a gene link shows the Landscape even while the Yearbook is in its
+place, and **Return** shows the Yearbook again. Clerk notes that a hidden view isn't in
+its evidence.
+
+Give the stack to `spatial_clustergram` in place of the Landscape. It links the
+Clustergram, Clerk and Enrich to each widget in the stack, and puts Clerk and Enrich in
+a stack of their own:
 
 ```python
-spatial = dega.viz.stack([landscape, yearbook])  # LANDSCAPE | YEARBOOK
-information = dega.viz.stack([clerk, enrich])  # CLERK | ENRICH
-widgets.HBox([spatial, cgm, information])
+spatial = dega.viz.Stack({"Tissue": landscape, "Cells": yearbook})  # TISSUE | CELLS
+dega.viz.spatial_clustergram(spatial, cgm, enrich=True, clerk=clerk, width="518px")
 ```
 
-Link the views first (`spatial_clustergram`, `link_clerk`), then make the stacks. Give
-the widgets that share a stack one width, so the row doesn't shift when the switch
-does: for example `width="518px"` for the Landscape (where its controls end) and
-`widgets.Layout(width="518px")` for the Yearbook, whose query box and pages then lead
-its controls. Beside a sidecar Clerk, `spatial_clustergram` makes Enrich take the same
-room, so a stack of the two fills what the row leaves (240 to 480 px). To line the row
-up, make the Clustergram's `height` (its canvas; its controls and dendrogram add about
-200 px) about 200 px less than the stacks, which are their widgets' height plus 15 px
-for the switch. To label the switch yourself, pass a dict: `stack({"Tissue": landscape,
-"Cells": yearbook})`.
+A stack holds one kind of widget: spatial views, data (Clustergrams), or information
+panels (Clerk, Enrich). `spatial_clustergram` gives each widget in the spatial stack its
+`width`, so the row doesn't shift when the switch does: `"518px"` is where the
+Landscape's controls end, and the Yearbook's query box and pages then lead its
+controls. The stack of Clerk and Enrich fills what the row leaves (240 to 480 px). To
+line the row up, make the Clustergram's `height` (its canvas; its controls and
+dendrogram add about 200 px) about 200 px less than the stacks, which are their
+widgets' height plus 15 px for the switch. A list instead of a dict labels the switch
+by the widgets' types (LANDSCAPE | YEARBOOK).
 
 ### Sidecar or wide
 

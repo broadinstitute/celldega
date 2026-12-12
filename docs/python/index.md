@@ -107,7 +107,8 @@ expression and other measurements, Composition compares category proportions or
 counts, and Enrich interprets a gene set.
 
 Link them with `viz.spatial_clustergram` or `viz.clustergram_enrich` so that a
-selection in one view updates the others.
+selection in one view updates the others, and lay them out with `viz.Row`,
+`viz.Column` and `viz.Stack` (several views in one place, one shown at a time).
 
 **Examples:** [Atera kidney](../examples/tutorial_notebooks/Atera_Kidney_Landscape-Clustergram.ipynb)
 combines Landscape, Clustergram, Yearbook, and Composition;

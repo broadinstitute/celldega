@@ -239,6 +239,8 @@ class Landmark(CelldegaWidget):
     """
 
     _esm = _WIDGET_ESM
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "spatial"
     component = traitlets.Unicode("Landmark").tag(sync=True)
 
     width = traitlets.Int(0).tag(sync=True)

@@ -210,5 +210,23 @@ Pass in-memory inputs back, such as `from_png(path, matrix=mat)` or
 [Portable Snapshots](../../javascript/saved-views.md#reopen-a-png-as-an-interactive-visualization).
 The earlier `screenshot()` spelling remains supported for compatibility.
 
+## Rows, columns and stacks
+
+Celldega lays widgets out itself: `Row` puts them side by side, `Column` one under
+another, and `Stack` puts several of one kind (spatial views, data, or information
+panels) in one place, with a switch that shows one at a time. The linking helpers
+return a `Row` or `Column`, and `spatial_clustergram` takes a `Stack` in place of a
+spatial widget, linking the Clustergram to each widget in it:
+
+```python
+spatial = dega.viz.Stack({"Tissue": landscape, "Cells": yearbook})  # TISSUE | CELLS
+row = dega.viz.spatial_clustergram(spatial, cgm, enrich=True, clerk=True)
+row.widgets  # every widget in the row, with the Clerk and Enrich it stacked
+```
+
+A widget's `layout` sizes its place, as in an ipywidgets box. In the browser each
+layout looks up its widgets and draws them with Celldega, without ipywidgets boxes or
+links.
+
 ::: celldega.viz
 

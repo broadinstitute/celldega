@@ -1,12 +1,11 @@
 /**
- * The switch of a stack (Python's `dega.viz.stack`, or a web page's `stack()`):
- * one text button per widget, the shown one in blue. Several visualizations share
- * one place and one is shown at a time; the others stay rendered, hidden, so
- * switching back is instant.
+ * The switch of a stack: one text button per widget, the shown one in blue.
+ * Several visualizations share one place and one is shown at a time; the others
+ * stay rendered, hidden, so switching back is instant.
  *
- * In a notebook, each `display_<i>` trait is linked (in the browser) to a widget's
- * `layout.display`, and each `request_<i>` follows a widget's `view_request`: a
- * saved view opened in a widget (a Snapshot card, a pin, a Clerk link) shows it.
+ * `stack()` draws a stack into a web page (the standalone API). A notebook's
+ * `Stack` widget (Python's `dega.viz.Stack`, see compose.js) draws its widgets into
+ * the panels of the same `stack()`.
  */
 
 import { CONTROL_FONT_SIZE } from '../ui/control_style';
@@ -73,88 +72,59 @@ export const make_stack_buttons = (el, labels, on_select) => {
 };
 
 /**
- * Render a notebook stack switch (the `StackSwitch` widget).
- * @returns {() => void} Cleanup.
- */
-export const render_stack_switch = ({ model, el }) => {
-  const labels = model.get('labels') || [];
-  // Requests saved before this view rendered (e.g. when a notebook reopens) are
-  // old news: only newer ones bring a widget forward.
-  const since = Date.now();
-  let controls = null;
-  const select = (index) => {
-    if (!Number.isInteger(index) || index < 0 || index >= labels.length) return;
-    labels.forEach((_, i) => {
-      model.set(`display_${i}`, i === index ? '' : 'none');
-    });
-    if (model.get('selected') !== index) model.set('selected', index);
-    model.save_changes?.();
-    controls?.set_active(index);
-  };
-  controls = make_stack_buttons(el, labels, select);
-  controls.set_active(model.get('selected') ?? 0);
-
-  const listeners = [];
-  const on = (event, listener) => {
-    model.on(event, listener);
-    listeners.push([event, listener]);
-  };
-  on('change:selected', () => select(model.get('selected')));
-  labels.forEach((_, index) => {
-    on(`change:request_${index}`, () => {
-      const request = model.get(`request_${index}`) || {};
-      if (!request.id) return;
-      if (Number.isFinite(request.at) && request.at < since) return;
-      select(index);
-    });
-  });
-  return () => {
-    listeners.forEach(([event, listener]) => model.off?.(event, listener));
-    controls.element.remove();
-  };
-};
-
-/**
- * A stack in a web page: a switch above one panel per label, one shown at a time.
- * Render a visualization into each panel, then `watch(index, viz.model)` so a
- * saved view opened in it (e.g. a Clerk link) shows it.
+ * A stack: a switch above one panel per label, one shown at a time. Render a
+ * visualization into each panel, then `watch(index, viz.model)` so a saved view
+ * opened in it (e.g. a Clerk link) shows it.
  *
  * @param {HTMLElement} el - Container
  * @param {string[]} labels - One per panel, in switch order
- * @param {{selected?: number}} [options]
+ * @param {{selected?: number, on_select?: (index: number) => void}} [options] -
+ *   `on_select` hears each switch after the first: a click, a view request or
+ *   `select`.
  * @returns {{panels: HTMLElement[], select: (index: number) => void,
- *   watch: (index: number, model: object) => void, selected: () => number}}
+ *   watch: (index: number, model: object) => () => void, selected: () => number}}
+ *   `watch` returns a function that stops watching.
  */
-export const stack = (el, labels, { selected = 0 } = {}) => {
-  let current = selected;
+export const stack = (el, labels, { selected = 0, on_select = null } = {}) => {
+  let current = 0;
   let controls = null;
   const panels = labels.map(() => {
     const panel = document.createElement('div');
     panel.className = 'celldega-stack-panel';
     return panel;
   });
-  const select = (index) => {
-    if (!Number.isInteger(index) || index < 0 || index >= panels.length) return;
+  const valid = (index) =>
+    Number.isInteger(index) && index >= 0 && index < panels.length;
+  const show = (index) => {
     current = index;
     panels.forEach((panel, i) => {
       panel.style.display = i === index ? '' : 'none';
     });
     controls?.set_active(index);
   };
+  const select = (index) => {
+    if (!valid(index)) return;
+    show(index);
+    on_select?.(index);
+  };
   controls = make_stack_buttons(el, labels, select);
   panels.forEach((panel) => el.appendChild(panel));
-  select(selected);
+  show(valid(selected) ? selected : 0);
   return {
     panels,
     select,
     selected: () => current,
     watch: (index, model) => {
+      // Requests saved before the page loaded (e.g. when a notebook reopens) are
+      // old news: only newer ones bring a widget forward.
       const since = Date.now();
-      model?.on?.('change:view_request', () => {
+      const listener = () => {
         const request = model.get('view_request') || {};
         if (request.id && !(Number.isFinite(request.at) && request.at < since))
           select(index);
-      });
+      };
+      model?.on?.('change:view_request', listener);
+      return () => model?.off?.('change:view_request', listener);
     },
   };
 };

@@ -10,8 +10,10 @@ import { switch_dataset } from './switch_dataset';
 export const make_dataset_dropdown = (viz_state, deck_ist, layers_obj) => {
   const base_urls = viz_state.base_urls || [];
 
-  // Don't create dropdown if there's only one or no datasets
-  if (base_urls.length <= 1) {
+  // Nothing to choose with one dataset, or with every dataset drawn at once (a
+  // Landscape's grid, a Yearbook's portraits of datasets): zooming in on one,
+  // or clicking one of its cells, brings it into focus.
+  if (base_urls.length <= 1 || viz_state.dataset_grid) {
     return null;
   }
 

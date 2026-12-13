@@ -97,13 +97,13 @@ All notable changes to Celldega are documented here. This project follows
   under its name, or where its name replaces `{dataset}` in `base_url`
   (`"https://host/cohort/{dataset}/degafiles"`). The names label the datasets
   and are the prefixes `cell_name_prefix` looks for.
-- **Dispute:** `dega.set.calc_dispute(sets, reference, adata=adata)` measures,
-  for each cell, how much the sources dispute its reference set, such as its
-  consensus neighborhood: the share of sources that pair the cell's set with
-  another reference set, or with none. `adata.obs["dispute"]` gets categories
-  such as `"3/8"` (sources disputing out of those voting), colored from no
-  dispute to the most dispute found (viridis), for a Yearbook portrait or the
-  Landscape's attribute menu under CELL.
+- **Dispute:** `dega.set.calc_dispute(sets, reference, adata=adata)` counts,
+  for each cell, the sources that dispute its reference set, such as its
+  consensus neighborhood: those that pair the cell's set with another reference
+  set, or with none. `adata.obs["dispute"]` gets the counts as categories
+  (`"0"`, `"1"`, ...), colored from no dispute to the most dispute found
+  (viridis), for a Yearbook portrait or the Landscape's attribute menu under
+  CELL.
 - **Consensus sets across Yearbook portraits:** a linked Clustergram selection
   that spans the portraits' attributes shows each portrait its own categories,
   so a branch of a domain-by-domain overlap Clustergram shows each method's

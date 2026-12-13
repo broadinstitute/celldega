@@ -140,6 +140,7 @@ import {
   dataset_grid_view,
   grid_frame_size,
   ini_dataset_grid,
+  make_dataset_loading_marks,
   on_dataset_grid_view,
   refocus_dataset_grid,
 } from './landscape_datasets';
@@ -1053,14 +1054,32 @@ export const landscape_ist = async (
         ),
       });
     };
-    // Bring a dataset into focus, as the dataset menu does.
+    // A loading mark over each dataset of a grid while it loads: placed after
+    // each frame, and when the focused dataset's genes start or end loading.
+    const marks = datasets.stacked
+      ? null
+      : make_dataset_loading_marks(root, viz_state, deck_ist);
+    if (marks) {
+      viz_state.cats.on_loading_genes = marks.update;
+      deck_ist.setProps({ onAfterRender: marks.update });
+      cleanup_callbacks.push(marks.remove);
+    }
+    // Bring a dataset into focus, as the dataset menu does; it shows a loading
+    // mark until it has.
     datasets.focus = async (index) => {
       if (
         viz_state.obs_store.dataset_switching.get() ||
         index === viz_state.obs_store.current_dataset_index.get()
       )
         return;
-      await switch_dataset(index, viz_state, deck_ist, layers_obj);
+      datasets.focusing = index;
+      marks?.update();
+      try {
+        await switch_dataset(index, viz_state, deck_ist, layers_obj);
+      } finally {
+        datasets.focusing = null;
+        marks?.update();
+      }
       viz_state.refresh_viewport?.();
     };
     // With portraits, the camera frames one panel, and moving it in a panel

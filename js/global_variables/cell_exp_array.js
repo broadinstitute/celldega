@@ -125,6 +125,22 @@ export const rescale_cell_exp_array = (cats) => {
 };
 
 /**
+ * Wait for `promise`, counting the loads `cats` waits on in
+ * `cats.loading_genes`; `cats.on_loading_genes`, when set, hears each change
+ * (a Landscape's grid shows a loading mark over the dataset meanwhile).
+ */
+const count_gene_loads = async (cats, promise) => {
+  cats.loading_genes = (cats.loading_genes ?? 0) + 1;
+  cats.on_loading_genes?.(cats.loading_genes);
+  try {
+    return await promise;
+  } finally {
+    cats.loading_genes -= 1;
+    cats.on_loading_genes?.(cats.loading_genes);
+  }
+};
+
+/**
  * Fill `cats.cell_exp_array` with the expression of `inst_gene`, a gene name
  * or a list of genes. Several genes are summed per cell (raw values), and the
  * sum is scaled like a single gene, against the largest summed value instead
@@ -147,9 +163,12 @@ export const update_cell_exp_array = async (
   const request_id = (cats.exp_request_id = (cats.exp_request_id ?? 0) + 1);
 
   const cache = (cats.expression_cache ??= new Map());
-  const expression = await Promise.all(
-    gene_list.map((gene) =>
-      load_gene_expression(cache, base_url, version, gene, aws, cbgReader)
+  const expression = await count_gene_loads(
+    cats,
+    Promise.all(
+      gene_list.map((gene) =>
+        load_gene_expression(cache, base_url, version, gene, aws, cbgReader)
+      )
     )
   );
   if (cats.exp_request_id !== request_id) return false;

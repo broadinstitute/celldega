@@ -43,7 +43,7 @@ def _adata():
     adata = ad.AnnData(np.zeros((4, 2)))
     adata.obs_names = ["c1", "c2", "c3", "c4"]
     adata.obs["dispute"] = pd.Categorical(
-        ["0/2", "1/2", "2/2", "1/2"], categories=["0/2", "1/2", "2/2"], ordered=True
+        ["0", "1", "2", "1"], categories=["0", "1", "2"], ordered=True
     )
     adata.uns["dispute_colors"] = ["#440154", "#21918c", "#fde725"]
     adata.obs["domain"] = pd.Categorical(["a", "b", "a", "b"])

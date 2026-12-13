@@ -50,7 +50,8 @@ sections in a CellCloud or NeighborhoodCloud), and most cohorts are 2D.
 - [ ] **Portraits of cells across a cohort.** Lay the datasets out in one shared
   space under the hood, as the grid does, center each portrait on its cell, and
   load the image, transcript and boundary tiles of every dataset in view, not only
-  the focused one's.
+  the focused one's. A bar along the top of each portrait shows the cell's value
+  for the attribute chosen under CELL (usually its cluster, or its dataset).
 - [ ] **Pages for large cohorts.** Page through portraits of datasets (dozens of
   serial sections), as portraits of cells are paged.
 - [ ] **Both axes.** Rows of datasets and columns of analyses, to compare methods
@@ -61,7 +62,7 @@ sections in a CellCloud or NeighborhoodCloud), and most cohorts are 2D.
   hextiles; show it on hextile neighborhoods, with domains computed on hextiles
   from raw transcripts rather than segmented cells.
 - [ ] **Numeric cell attributes in the CELL menu.** Color cells by a continuous
-  `obs` column, such as the dispute share, with a color ramp; today the menu
-  offers categories only.
+  `obs` column, such as a score, with a color ramp; today the menu offers
+  categories only.
 - [ ] **`datasets` in the JavaScript API.** `landscape(el, {base_url, datasets})`
   for gallery pages; Python builds the URLs today.

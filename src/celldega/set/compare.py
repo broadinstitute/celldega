@@ -4,9 +4,9 @@
 algorithms into one, and ``calc_overlap`` measures how much every set shares
 with every other: together, the input to a Clustergram of consensus sets.
 ``match_colors`` colors the sets so that sets that match look alike, in a
-Yearbook's portraits and a Clustergram, and ``calc_dispute`` measures how much
-the sources dispute each cell's reference set, such as a consensus
-neighborhood. Like Scanpy's tools on an ``AnnData``, they compute on a
+Yearbook's portraits and a Clustergram, and ``calc_dispute`` counts the sources
+that dispute each cell's reference set, such as a consensus neighborhood. Like
+Scanpy's tools on an ``AnnData``, they compute on a
 :class:`~celldega.set.SetCollection` rather than living on it.
 """
 
@@ -568,15 +568,15 @@ def calc_dispute(
     key_added: str = "dispute",
     weights: str = "membership",
 ) -> pd.Series:
-    """How much the sources dispute each cell's set in the reference.
+    """How many sources dispute each cell's set in the reference.
 
     Each source votes, for a cell, for the reference set that it pairs the
     cell's set with, as :func:`match_colors` pairs them (one to one, by the
     IoU of their cells). A vote for another reference set, or for none (the
     cell's set has no partner), disputes the cell's reference set. The dispute
-    is the share of the sources voting on a cell that dispute it: 0 where every
-    source agrees with the reference, 1 where none does. Cells outside every
-    reference set, or in no source's sets, have none (NaN).
+    is the number of sources that dispute it: 0 where every source agrees with
+    the reference. A source whose sets leave the cell out does not vote. Cells
+    outside every reference set, or in no source's sets, have none (NaN).
 
     With consensus sets as the reference, such as neighborhoods agreed from
     several spatial-domain methods, the dispute shows where the consensus is
@@ -584,13 +584,13 @@ def calc_dispute(
     differently. The elements are usually cells; sets made from an ``AnnData``
     with a row per hextile give each hextile's dispute.
 
-    With ``adata``, ``adata.obs[key_added]`` gets the disputing sources out of
-    the voting ones, such as ``"3/8"``, as categories in order of dispute, and
-    ``adata.uns[f"{key_added}_colors"]`` colors them from no dispute to the most
-    dispute found (viridis, dark purple to yellow; consensus sets that at least
-    half of the sources agree on are disputed by half of them at most): a
-    Yearbook portrait (``color=[..., key_added]``) or a Landscape
-    (``cell_attr``, the menu beside CELL) colors cells by it.
+    With ``adata``, ``adata.obs[key_added]`` gets the dispute as categories in
+    order (``"0"``, ``"1"``, ...), and ``adata.uns[f"{key_added}_colors"]``
+    colors them from no dispute to the most dispute found (viridis, dark purple
+    to yellow; consensus sets that at least half of the sources agree on are
+    disputed by half of them at most): a Yearbook portrait
+    (``color=[..., key_added]``) or a Landscape (``cell_attr``, the menu beside
+    CELL) colors cells by it.
 
     Args:
         sets: Sets of the sources that vote, usually from :func:`concat_sets`.
@@ -606,9 +606,9 @@ def calc_dispute(
         weights: Membership modality to compare on.
 
     Returns:
-        Each element's (cell's) dispute, from 0 to 1, indexed by its name. The
-        reference and the voting sources are stored in
-        ``sets.uns["calc_dispute"]``.
+        Each element's (cell's) dispute, the number of sources disputing its
+        reference set (NaN where none votes), indexed by its name. The reference
+        and the voting sources are stored in ``sets.uns["calc_dispute"]``.
 
     Raises:
         ValueError: If ``reference`` names no source of ``sets``, or no source
@@ -643,7 +643,7 @@ def calc_dispute(
         )
 
     home = _set_of(ref_mod, elements)
-    votes = np.zeros(len(elements), dtype=int)
+    voted = np.zeros(len(elements), dtype=bool)
     against = np.zeros(len(elements), dtype=int)
     for source in voters:
         rows = np.flatnonzero(sources == source)
@@ -654,11 +654,11 @@ def calc_dispute(
         own = _set_of(mod, elements)
         voting = (own >= 0) & (home >= 0)
         vote = np.where(own >= 0, partner[np.maximum(own, 0)], -1)
-        votes += voting
+        voted |= voting
         against += voting & (vote != home)
 
-    share = np.full(len(elements), np.nan)
-    np.divide(against, votes, out=share, where=votes > 0)
+    # The sources disputing each element; none (NaN) where no source votes.
+    dispute = np.where(voted, against, np.nan)
     sets.uns["calc_dispute"] = {
         "reference": ref_label,
         "sources": voters,
@@ -667,23 +667,16 @@ def calc_dispute(
     }
 
     if adata is not None:
-        counts = sorted(
-            {(int(a), int(v)) for a, v in zip(against, votes, strict=True) if v > 0},
-            key=lambda count: (count[0] / count[1], count[1]),
-        )
-        labels = pd.Series(
-            [f"{a}/{v}" if v > 0 else None for a, v in zip(against, votes, strict=True)],
-            index=elements,
-            dtype=object,
-        )
+        counts = np.unique(against[voted]).tolist()
+        labels = pd.Series(np.where(voted, against.astype(str), None), index=elements)
         adata.obs[key_added] = pd.Categorical(
             labels.reindex(adata.obs_names.astype(str)).to_numpy(),
-            categories=[f"{a}/{v}" for a, v in counts],
+            categories=[str(count) for count in counts],
             ordered=True,
         )
-        most = max((a / v for a, v in counts), default=0.0)
+        most = max(counts, default=0)
         adata.uns[f"{key_added}_colors"] = [
-            _viridis(a / v / most if most > 0 else 0.0) for a, v in counts
+            _viridis(count / most if most > 0 else 0.0) for count in counts
         ]
 
-    return pd.Series(share, index=elements, name=key_added)
+    return pd.Series(dispute, index=elements, name=key_added)

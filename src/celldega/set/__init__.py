@@ -11,8 +11,8 @@ results to it.
 - ``concat_sets`` stacks the collections of several clusterings or algorithms,
   ``calc_overlap`` measures set-to-set overlap within or between collections,
   ``match_colors`` gives matching sets the same color, for a Yearbook's
-  portraits and a Clustergram, and ``calc_dispute`` measures how much the
-  sources dispute each cell's reference set, such as a consensus neighborhood
+  portraits and a Clustergram, and ``calc_dispute`` counts the sources that
+  dispute each cell's reference set, such as a consensus neighborhood
   (``celldega.set.compare``).
 
 See ``celldega.collection`` for the shared collection model.

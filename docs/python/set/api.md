@@ -28,7 +28,7 @@ an AnnData:
 | `calc_overlap(sets)` / `calc_overlap(sets, other)` | set-to-set overlap: a relation, or a sets × other sets modality |
 | `concat_sets([sets_a, sets_b, ...])` | returns one collection with every set, named `<source>::<set>` |
 | `match_colors(sets, reference, adata=adata)` | a color for each set, the same for sets that match, also written to `adata.uns` for the Yearbook and the Landscape |
-| `calc_dispute(sets, reference, adata=adata)` | returns each cell's dispute of its reference set, such as its consensus neighborhood, also written to `adata.obs` for the Yearbook and the Landscape |
+| `calc_dispute(sets, reference, adata=adata)` | returns, for each cell, the number of sources that dispute its reference set, such as its consensus neighborhood, also written to `adata.obs` for the Yearbook and the Landscape |
 
 ## Demo notebooks
 
@@ -190,22 +190,23 @@ Consensus sets agree with some sources more than others, and in some places
 more than others. `calc_dispute` finds where: each source votes, for a cell,
 for the reference set it pairs the cell's set with (as `match_colors` pairs
 them), and a vote for another reference set, or for none, disputes the cell's
-reference set. A cell's dispute is the share of the sources that dispute it,
-from 0, where every source agrees, to 1. With `adata`, `adata.obs["dispute"]`
-gets the sources disputing out of those voting, such as `"3/8"`, colored from
-no dispute to the most dispute found, so a portrait of it beside the consensus
-shows where the consensus is contested:
+reference set. A cell's dispute is the number of sources that dispute it, 0
+where every source agrees. With `adata`, `adata.obs["dispute"]` gets it as
+categories (`"0"`, `"1"`, ...), colored from no dispute to the most dispute
+found, so a portrait of it beside the consensus shows where the consensus is
+contested:
 
 ```python
-dispute = dega.set.calc_dispute(domains, consensus, adata=adata)  # 0 to 1, per cell
+dispute = dega.set.calc_dispute(domains, consensus, adata=adata)  # sources disputing, per cell
 yearbook = dega.viz.Yearbook(
     base_url=degafiles_url, adata=adata, color=[*columns, "consensus", "dispute"]
 )
 ```
 
-Cells outside every consensus set have no dispute. Consensus sets that at
-least half of the sources agree on are disputed by half of them at most, such
-as `4/8`, which takes the last color. A source as the reference
+Cells outside every consensus set have no dispute, and a source that leaves a
+cell out does not vote on it. Consensus sets that at least half of the sources
+agree on are disputed by half of them at most, such as 4 of 8, which takes the
+last color. A source as the reference
 works too, such as `reference="leiden_1"` among clusterings at several
 resolutions, and the reference's own column does not vote if it is stacked
 with the sources.

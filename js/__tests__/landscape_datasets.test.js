@@ -47,6 +47,7 @@ const api = new Function(
   const get_arrow_table = (...args) => shims.get_arrow_table(...args);
   const update_cell_exp_array = (...args) =>
     shims.update_cell_exp_array(...args);
+  const show_loading = (...args) => shims.show_loading(...args);
   const set_cell_names_array = (cats, table) => {
     cats.cell_names_array = table.names;
   };
@@ -75,7 +76,8 @@ const api = new Function(
     dataset_center, dataset_matrix, ini_dataset_grid, dataset_grid_view,
     grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
     dataset_cell_colors, dataset_grid_layers, dataset_at, zoomed_in_dataset,
-    on_dataset_grid_view, dataset_tooltip_html,
+    on_dataset_grid_view, dataset_tooltip_html, dataset_loading,
+    dataset_screen_rect, make_dataset_loading_marks,
   };
 `
 )(Matrix4, shims);
@@ -100,6 +102,9 @@ const {
   zoomed_in_dataset,
   on_dataset_grid_view,
   dataset_tooltip_html,
+  dataset_loading,
+  dataset_screen_rect,
+  make_dataset_loading_marks,
 } = api;
 
 const RED = [255, 0, 0];
@@ -156,7 +161,17 @@ beforeEach(() => {
     cats.cell_exp_array = new Uint8Array([0, 128, 255]);
     return true;
   });
+  // The Celldega mark (ui/loading.js), as a plain element.
+  shims.show_loading = jest.fn((el) => {
+    const mark = document.createElement('div');
+    mark.className = 'loading-mark';
+    el.append(mark);
+    return () => mark.remove();
+  });
 });
+
+// Let pending promise callbacks run.
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
   jest.useRealTimers();
@@ -652,9 +667,10 @@ describe('cells', () => {
     const [cats, , url, genes] = shims.update_cell_exp_array.mock.calls[0];
     expect([url, genes, cats.cell_exp_scale]).toEqual(['u1', ['OLFM4'], 7]);
 
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(entry.expression.loading).toBe(true);
+    await flush();
     expect(state.redraw).toHaveBeenCalled();
+    expect(entry.expression.loading).toBe(false);
     const colors = dataset_cell_colors(state, entry, viz_state);
     expect(color_at(colors, 0)).toEqual([0, 0, 0, 0]);
     expect(color_at(colors, 1)).toEqual([255, 0, 0, 128]);
@@ -820,5 +836,109 @@ describe('tooltip', () => {
       'DS-2',
       'Third',
     ]);
+  });
+});
+
+describe('loading marks', () => {
+  test('a dataset loads its cells, then genes; the focused one while it takes focus or loads genes', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    const [focused, other, last] = state.entries;
+    const loading = (entry) => dataset_loading(state, entry, viz_state);
+
+    expect(state.entries.map(loading)).toEqual([false, false, false]);
+    other.cells_request = new Promise(() => {});
+    expect(loading(other)).toBe(true);
+    other.cells = { cats: { cell_names_array: [] }, count: 0 };
+    expect(loading(other)).toBe(false);
+    other.expression = { key: 'OLFM4', values: null, loading: true };
+    expect(loading(other)).toBe(true);
+    // A dataset whose cells failed to load shows its images, without a mark.
+    last.cells_request = new Promise(() => {});
+    last.error = new Error('404');
+    expect(loading(last)).toBe(false);
+
+    viz_state.cats.loading_genes = 1;
+    expect(loading(focused)).toBe(true);
+    // Taking focus: the mark is on the dataset taking it.
+    state.focusing = 2;
+    expect(loading(focused)).toBe(false);
+    expect(loading(last)).toBe(true);
+  });
+
+  test('a mark over each loading dataset, where it is drawn, following the camera', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    const root = document.createElement('div');
+    let scale = 0.5;
+    const viewport = { project: ([x, y]) => [x * scale + 10, y * scale + 20] };
+    const marks = make_dataset_loading_marks(root, viz_state, {
+      getViewports: () => [viewport],
+    });
+    const shown = () => [...root.querySelectorAll('.loading-mark')];
+    const box_of = () => shown()[0].parentElement.style;
+
+    marks.update();
+    expect(shown()).toHaveLength(0);
+
+    const entry = state.entries[2];
+    entry.cells_request = new Promise(() => {});
+    marks.update();
+    expect(shown()).toHaveLength(1);
+    const [x, y] = dataset_center(state, entry);
+    const [width, height] = entry.footprint;
+    expect(dataset_screen_rect(state, entry, viewport)).toEqual([
+      (x - width / 2) * 0.5 + 10,
+      (y - height / 2) * 0.5 + 20,
+      width * 0.5,
+      height * 0.5,
+    ]);
+    expect(box_of().left).toBe(`${(x - width / 2) * 0.5 + 10}px`);
+    expect(box_of().width).toBe(`${width * 0.5}px`);
+
+    scale = 1;
+    marks.update();
+    expect(box_of().width).toBe(`${width}px`);
+    expect(shims.show_loading).toHaveBeenCalledTimes(1);
+
+    // None outside the spatial view, nor once loaded.
+    viz_state.view.umap = true;
+    marks.update();
+    expect(shown()).toHaveLength(0);
+    viz_state.view.umap = false;
+    marks.update();
+    expect(shown()).toHaveLength(1);
+    entry.cells = { cats: { cell_names_array: [] }, count: 0 };
+    marks.update();
+    expect(shown()).toHaveLength(0);
+
+    marks.remove();
+    expect(root.children).toHaveLength(0);
+  });
+
+  test('zoomed in, a mark covers the part of its dataset in view; none out of view', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    const [, middle, last] = state.entries;
+    const [x, y] = dataset_center(state, middle);
+    // A 400 x 300 map, zoomed in 10 times on the middle dataset's center.
+    const viewport = {
+      width: 400,
+      height: 300,
+      project: ([px, py]) => [(px - x) * 10 + 200, (py - y) * 10 + 150],
+    };
+    expect(dataset_screen_rect(state, middle, viewport)).toEqual([
+      0, 0, 400, 300,
+    ]);
+    expect(dataset_screen_rect(state, last, viewport)[2]).toBe(0);
+
+    const root = document.createElement('div');
+    const marks = make_dataset_loading_marks(root, viz_state, {
+      getViewports: () => [viewport],
+    });
+    middle.cells_request = new Promise(() => {});
+    last.cells_request = new Promise(() => {});
+    marks.update();
+    expect(root.querySelectorAll('.loading-mark')).toHaveLength(1);
   });
 });

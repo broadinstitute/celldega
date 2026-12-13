@@ -58,6 +58,7 @@ import {
   getRowKeyArray,
   getTableColumnArray,
 } from '../read_parquet/table_accessors';
+import { show_loading } from '../ui/loading';
 import { hexToRgb } from '../utils/hexToRgb';
 import { rotate_point } from '../utils/rotation';
 
@@ -492,8 +493,9 @@ const load_dataset_cells = (state, entry, viz_state) => {
     state.token += 1;
     state.redraw();
   })().catch((error) => {
-    // Its images still show; kept for debugging.
+    // Its images still show; kept for debugging. Redrawn without its loading mark.
     entry.error = error;
+    state.redraw();
   });
 };
 
@@ -529,7 +531,7 @@ const dataset_expression = (state, entry, viz_state) => {
   const key = genes.join('\u0001');
   if (!key) return null;
   if (entry.expression?.key === key) return entry.expression.values;
-  entry.expression = { key, values: null };
+  entry.expression = { key, values: null, loading: true };
   const cats = {
     ...entry.cells.cats,
     expression_cache: (entry.expression_cache ??= new Map()),
@@ -549,9 +551,12 @@ const dataset_expression = (state, entry, viz_state) => {
       if (!applied || entry.expression?.key !== key) return;
       entry.expression.values = cats.cell_exp_array;
       state.token += 1;
-      state.redraw();
     })
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => {
+      if (entry.expression?.key === key) entry.expression.loading = false;
+      state.redraw();
+    });
   return null;
 };
 
@@ -818,4 +823,107 @@ export const dataset_tooltip_html = (viz_state, info, escape) => {
     `<div>dataset: ${escape(entry.label)}</div>` +
     `<div>${escape(attribute)}: ${escape(category ?? 'N.A.')}</div>`
   );
+};
+
+// --- loading marks ---------------------------------------------------------
+
+/**
+ * Whether a dataset is loading what the grid shows of it: its cells, or the
+ * selected genes' expression. The focused dataset is the Landscape's own: it
+ * loads while it takes focus (`state.focusing`) and while its genes'
+ * expression loads (`cats.loading_genes`, see global_variables/cell_exp_array.js).
+ */
+export const dataset_loading = (state, entry, viz_state) => {
+  if (!entry.dimensions) return false;
+  if (state.focusing === entry.index) return true;
+  if (entry.index === active_index(viz_state)) {
+    return state.focusing == null && (viz_state.cats?.loading_genes ?? 0) > 0;
+  }
+  if (!entry.cells) return Boolean(entry.cells_request) && !entry.error;
+  return Boolean(entry.expression?.loading);
+};
+
+/**
+ * Where a dataset is drawn in a deck.gl viewport, in pixels from the map's top
+ * left, cut to the viewport (zoomed in, a dataset spreads far past it):
+ * [left, top, width, height], empty when the dataset is out of view.
+ */
+export const dataset_screen_rect = (state, entry, viewport) => {
+  const [x, y] = dataset_center(state, entry);
+  const [width, height] = entry.footprint;
+  const [x0, y0] = viewport.project([x - width / 2, y - height / 2]);
+  const [x1, y1] = viewport.project([x + width / 2, y + height / 2]);
+  const right = Math.min(Math.max(x0, x1), viewport.width ?? Infinity);
+  const bottom = Math.min(Math.max(y0, y1), viewport.height ?? Infinity);
+  const left = Math.max(Math.min(x0, x1), 0);
+  const top = Math.max(Math.min(y0, y1), 0);
+  return [left, top, Math.max(right - left, 0), Math.max(bottom - top, 0)];
+};
+
+/**
+ * A loading mark (ui/loading.js: the Celldega mark, "Loading…") over each
+ * dataset of a grid while it loads (dataset_loading), on the map in `root`
+ * (positioned) over the dataset. `update()` shows, places and hides the marks:
+ * call it after each frame and when a load starts or ends.
+ *
+ * @returns {{update: () => void, remove: () => void}}
+ */
+export const make_dataset_loading_marks = (root, viz_state, deck_ist) => {
+  const doc = root.ownerDocument || document;
+  const layer = doc.createElement('div');
+  layer.className = 'celldega-dataset-loading';
+  Object.assign(layer.style, {
+    position: 'absolute',
+    inset: '0',
+    overflow: 'hidden',
+    pointerEvents: 'none',
+    zIndex: '1',
+  });
+  root.appendChild(layer);
+  const marks = new Map();
+  const drop = (index) => {
+    const mark = marks.get(index);
+    if (!mark) return;
+    mark.hide();
+    mark.box.remove();
+    marks.delete(index);
+  };
+  const update = () => {
+    const state = viz_state.dataset_grid;
+    const viewport = deck_ist.getViewports?.()?.[0];
+    const shown = Boolean(state && viewport) && spatial_view(viz_state);
+    (state?.entries ?? []).forEach((entry) => {
+      const rect =
+        shown && dataset_loading(state, entry, viz_state)
+          ? dataset_screen_rect(state, entry, viewport)
+          : null;
+      if (!rect || !rect[2] || !rect[3]) {
+        drop(entry.index);
+        return;
+      }
+      let mark = marks.get(entry.index);
+      if (!mark) {
+        const box = doc.createElement('div');
+        box.style.position = 'absolute';
+        layer.appendChild(box);
+        // Only after a moment, so quick loads don't flash.
+        mark = { box, hide: show_loading(box, { overlay: true, delay: 200 }) };
+        marks.set(entry.index, mark);
+      }
+      const [left, top, width, height] = rect;
+      Object.assign(mark.box.style, {
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+      });
+    });
+  };
+  return {
+    update,
+    remove: () => {
+      [...marks.keys()].forEach(drop);
+      layer.remove();
+    },
+  };
 };

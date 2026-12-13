@@ -23,6 +23,12 @@ prompts list them from it and its requests are checked against it. A turn is run
 of the model: a request the host refuses is reported back to the model once, so it
 can correct it.
 
+Clerk can also find where cells gather in the tissue (a ``regions`` lookup, run in
+the kernel with :func:`celldega.nbhd.find_regions` on cells chosen by a
+``celldega.select`` query; only region summaries reach the model), and read
+Snapshots the scientist sends with a question (``Clerk.attach`` or SNAP's SEND TO
+CLERK): each image, its note and the view's state (see :func:`format_attachments`).
+
 Example::
 
     import celldega as dega

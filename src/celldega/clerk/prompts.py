@@ -180,6 +180,7 @@ def actions_help(
     landscape: bool = False,
     yearbook: bool = False,
     anndata: str = "",
+    regions: bool = False,
     matrices: Sequence[str] = (),
     available: Mapping | None = None,
 ) -> str:
@@ -194,6 +195,8 @@ def actions_help(
         landscape: Whether a Landscape is linked.
         yearbook: Whether a Yearbook is linked.
         anndata: A description of the cells Clerk can select from, or "".
+        regions: Whether Clerk can find regions of cells in the tissue (the AnnData
+            has cell positions and a Landscape is linked to show them).
         matrices: The names of the Clustergram's matrices when it has several.
         available: The names this session has, per widget, so Clerk uses only
             those: ``{"landscape": {...}}`` as the Landscape's browser lists them
@@ -264,27 +267,46 @@ def actions_help(
             '"GENE1", "max_cells": 60}} shows cells of a cluster, ranked by a gene\'s '
             "expression (highest first) when one is given; either may be left out.",
         ]
-        if anndata:
+    if anndata and (yearbook or regions):
+        lines += [
+            "",
+            "Queries choose cells from the AnnData described below by any combination of "
+            "cell attributes and genes (celldega.select, written as JSON; nothing you "
+            'write is run as code), e.g. {"op": "and", "queries": [{"op": "eq", "attr": '
+            '{"type": "obs", "name": "<column>"}, "value": "A"}, {"op": "gt", "attr": '
+            '{"type": "gene", "name": "GENE1"}, "value": 1}]}. Query ops: eq, ne, lt, le, '
+            "gt, ge, isin and notin (a list value), between ([low, high]), isna, notna; "
+            'combine with {"op": "and"|"or"|"not", "queries": [...]}. Use only columns '
+            "and genes the AnnData has. Its values are never sent to you: you learn how "
+            "many cells matched, and what the views show.",
+        ]
+        if yearbook:
             lines += [
-                "To choose cells by any combination of cell attributes and genes, select "
-                "them from the AnnData described below with a query and a sampler "
-                "(celldega.select, written as JSON; nothing you write is run as code): "
-                '{"yearbook": {"select": {"query": {"op": "and", "queries": [{"op": "eq", '
-                '"attr": {"type": "obs", "name": "<column>"}, "value": "A"}, {"op": "gt", '
-                '"attr": {"type": "gene", "name": "GENE1"}, "value": 1}]}, "sampler": '
-                '{"type": "rank", "attr": {"type": "gene", "name": "GENE2"}, "n": 24, '
-                '"by": "high"}}}}. Query ops: eq, ne, lt, le, gt, ge, isin and notin (a '
-                "list value), between ([low, high]), isna, notna; combine with "
-                '{"op": "and"|"or"|"not", "queries": [...]}. Samplers: {"type": "random", '
-                '"n", "seed"}, {"type": "rank", "attr", "n", "by": "high"|"low"}, '
+                'To show chosen cells in the Yearbook, add a sampler: {"yearbook": '
+                '{"select": {"query": {...}, "sampler": {"type": "rank", "attr": {"type": '
+                '"gene", "name": "GENE2"}, "n": 24, "by": "high"}}}}. Samplers: {"type": '
+                '"random", "n", "seed"}, {"type": "rank", "attr", "n", "by": "high"|"low"}, '
                 '{"type": "quantile_bin", "attr", "bin": "low"|"mid"|"high", "n", "seed"}, '
                 '{"type": "stratified", "attr", "n_per_category", "seed"} (default: 60 at '
-                "random). Use only columns and genes the AnnData has. Its values are "
-                "never sent to you: you learn how many cells matched, and see the "
-                "chosen cells in the Yearbook.",
-                "",
-                "AnnData you can select from: " + anndata,
+                "random).",
             ]
+        if regions:
+            lines += [
+                "To find where cells gather in the tissue (a cell aggregate, a vessel, a "
+                'layer), look up regions: {"lookup": {"regions": {"query": {...}, '
+                '"min_cells": 20}}} links the matching cells that lie within "radius" of '
+                "each other (in the units of the cell positions; default three times the "
+                "typical distance between neighboring cells) and lists the largest groups "
+                '("n", at most 8) as regions R1, R2, ... with their size, center, shape '
+                '(round, oval or elongated) and the cells inside them, counted by "by" '
+                "(an obs column; default the clusters). Choose the cells from the "
+                "evidence: clusters whose markers fit the structure, combined with the "
+                "neighbor attribute when cells sit beside another cell type. Then show a "
+                'region: {"landscape": {"zoom_to": {"region": "R1"}}} (or "selected_cells" '
+                "to highlight its cells). A structure is there only if the regions and "
+                "the views support it: say what they show and what they don't.",
+            ]
+        lines += ["", "AnnData you can select from: " + anndata]
     if clustergram or landscape or yearbook:
         lines += [
             "",

@@ -42,6 +42,11 @@ which needs no Python, or reopen the same case in the
 - **Look at single cells.** With a linked [Yearbook](#looking-at-single-cells-in-a-yearbook),
   Clerk sees its cell portraits and can choose which cells it shows. Its main evidence
   stays the cluster signatures; single cells are small samples it looks at.
+- **Find structures in the tissue.** Given an AnnData with cell positions, Clerk can
+  find where cells it chooses gather (an aggregate of immune cells, a vessel, a layer)
+  and show you each region. See [Finding structures in the tissue](#finding-structures-in-the-tissue).
+- **Read the Snapshots you send.** Send several views from SNAP, each with a note, then
+  ask about them together. See [Sending Snapshots to Clerk](#sending-snapshots-to-clerk).
 - **Answer questions from several kinds of evidence at once**: the tissue image, gene
   expression, enrichment and papers, with the evidence behind each claim.
 - **Annotate.** It records tentative cell types, offers to label the Clustergram with
@@ -561,6 +566,39 @@ An AnnData link is read the first time Clerk needs it (a local `.h5ad` in backed
 It also tells the [analysis notebooks](#analysis-notebooks) Clerk drafts where the
 data is. Without one, Clerk uses a linked Landscape's AnnData if it has one.
 
+## Finding structures in the tissue
+
+Ask Clerk to show you a structure ("show me a tertiary lymphoid structure", "where
+are the vessels?") and it can find candidates from the cells' positions, with the
+same getters and setters as everything else. It needs an AnnData with cell positions
+(`obsm["spatial"]`): `Clerk(adata=...)`, or a linked Landscape's. Clerk:
+
+1. **Chooses the cells** from the evidence, with a `celldega.select` query: clusters
+   whose markers fit the structure, for example, combined with a neighbor attribute
+   (cells with several neighbors of another type) when the AnnData has a spatial
+   neighbor graph.
+2. **Looks up regions** (`lookup.regions`). The kernel runs
+   `dega.nbhd.find_regions`: matching cells closer than a radius (default three times
+   the typical distance between neighboring cells) are linked, and each connected
+   group of at least `min_cells` is a region. Clerk gets the largest few (R1, R2, ...),
+   each with its number of cells, size, center, shape (round, oval or elongated) and
+   the share of each cluster inside its outline. It never sees the cells' values or
+   positions, only these summaries.
+3. **Shows a region**: `"zoom_to": {"region": "R1"}` frames it in the Landscape, and
+   `"selected_cells": {"region": "R1"}` highlights its cells. A view Clerk cites keeps
+   the region's cells, so the link works later.
+
+A structure is only as good as the cells chosen: Clerk is asked to say what the
+regions and views support and what they don't. You can run the same steps yourself:
+
+```python
+selector = dega.select.Selector(adata)
+query = selector.attr("leiden").isin(["3", "7"])
+ids = selector.select(query, sampler="all").ids
+regions = dega.nbhd.find_regions(adata, ids, min_cells=50, groupby="leiden")
+regions[["n_cells", "area", "elongation", "composition"]]
+```
+
 ## Letting Clerk change the views
 
 Clerk can show you its evidence: highlight the clusters it is discussing in the
@@ -594,10 +632,16 @@ Landscape's clusters, the views it has (spatial, UMAP, XY), the cell attributes 
 label sets its cells can be shown by, a second image where there is one, and the
 Clustergram's matrices and columns.
 
-| Widget | Clerk can set | Left to you |
+| Widget | Clerk can set | Not in a cited view |
 | --- | --- | --- |
-| Landscape | `clusters`, `genes` (up to 20), `zoom_to`, `view`, `reset_view` (one of these three at a time), `space`, `cell_attribute`, `xy`, `layers`, `image_source`, `channels` | `sliders`, `selected_cells` |
-| Clustergram | `matrix`, `marker_level`, `mode`, `size`, `focus_gene`, `order`, `crop`, `dendrogram`, `selection`, `dendrogram_group`, and `categories` when you ask for labels | `view` (the heatmap camera), `annotations` |
+| Landscape | `clusters`, `genes` (up to 20), `zoom_to` (clusters, cells or a region Clerk found), `view`, `reset_view` (one of these three at a time), `space`, `cell_attribute`, `xy`, `layers`, `image_source`, `channels`, `sliders`, `selected_cells` | `selected_cells` |
+| Clustergram | `matrix`, `marker_level`, `mode`, `size`, `focus_gene`, `order`, `crop`, `view` (the heatmap camera), `dendrogram`, `selection`, `dendrogram_group`, and `categories` and `annotations` when you ask for labels | `dendrogram`, `selection`, `categories`, `annotations` |
+
+Clerk can set everything the widgets' setters take. A cited view leaves out edits
+(labels) and long lists of names; it selects a dendrogram group through
+`dendrogram_group`. **Your labels stay yours**: a request that would change or clear
+a Clustergram label you set (one Clerk didn't put there) is refused, and Clerk is
+told which labels are yours. Clerk may change the labels it set.
 
 **A request is checked whole.** Before anything changes, Clerk's whole request is
 checked: every setting, every lookup, and cluster names against the Landscape's own
@@ -720,6 +764,28 @@ in `clerk.screenshots`, and recorded in the conversation. Manual exports from
 folder can be loaded as a briefing or configured to use a shared location. Clerk's
 `screenshot_dir` and `screenshots` attributes and its `screenshots/` folder retain
 their existing names.
+
+### Sending Snapshots to Clerk
+
+Some questions need several views at once: a gene in one area at two zooms, or two
+areas of the tissue that differ. In a widget linked to Clerk, the **SNAP** dialog has
+**SEND TO CLERK** beside SAVE. Write what the view shows in its note and send it: the
+Snapshot is saved in Clerk's `screenshots/` folder (and the widget's own Snapshots) and
+waits above Clerk's question box, as a thumbnail with its name. Send a few, remove any
+with its **×**, then ask your question: Clerk receives each Snapshot's image, your note
+and the state of the view when you took it, after the screenshots of the views as they
+are now. The question shows the Snapshots it went with (**Show this view** returns to
+one), and the report records them.
+
+At most six wait at a time (`clerk.MAX_ATTACHMENTS`); each image is sent at most 1024
+pixels on its longest side (`clerk.ATTACHMENT_IMAGE_SIZE`). From Python, send a
+Snapshot PNG's path, a `Snapshot` card or an entry of a widget's `snap` collection:
+
+```python
+clerk.attach("clerk_files/screenshots/border.png", "GENE1 is high along this border")
+clerk.attach(landscape.snap["Core"], "and low in the core")
+# then ask: "Why does GENE1 differ between these two areas?"
+```
 
 ## Taking the record with you
 

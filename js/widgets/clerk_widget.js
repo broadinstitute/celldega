@@ -246,6 +246,17 @@ const MARKDOWN_CSS = `
   max-width: calc(50% - 3px); }
 .${PANEL_CLASS} .clerk-sent-image img { display: block; max-width: 100%; max-height: 160px;
   border: 1px solid #d3d3d3; }
+.${PANEL_CLASS} .clerk-sent-note { font-size: 11.5px; color: #47515b; margin-top: 2px; }
+/* Snapshots sent to Clerk, waiting above the question box for the next question. */
+.${PANEL_CLASS} .clerk-tray { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.${PANEL_CLASS} .clerk-tray-item { position: relative; width: 96px; font-size: 11px; color: #47515b; }
+.${PANEL_CLASS} .clerk-tray-item img { display: block; width: 96px; height: 72px; object-fit: cover;
+  border: 1px solid #d3d3d3; }
+.${PANEL_CLASS} .clerk-tray-item .clerk-tray-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${PANEL_CLASS} .clerk-tray-remove { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px;
+  line-height: 14px; text-align: center; font-size: 13px; cursor: pointer; color: #47515b;
+  background: rgba(255, 255, 255, 0.85); border: 1px solid #d3d3d3; border-radius: 8px; padding: 0; }
+.${PANEL_CLASS} .clerk-tray-hint { flex-basis: 100%; font-size: 11.5px; color: #8a929b; }
 /* Host pages can set display on forms or buttons (e.g. docs notebooks'
    ".jupyter-wrapper form { display: block }"), which would show hidden parts. */
 .${PANEL_CLASS} [hidden] { display: none !important; }
@@ -364,6 +375,11 @@ export const render_clerk = async ({ model, el }) => {
   inputRow.style.marginTop = '5px';
   inputRow.style.marginBottom = '5px';
 
+  // Snapshots sent to Clerk (SNAP's SEND TO CLERK), waiting for the next question.
+  const tray = document.createElement('div');
+  tray.className = 'clerk-tray';
+  tray.hidden = true;
+
   const textarea = document.createElement('textarea');
   textarea.placeholder =
     'Ask about what you see (e.g. "What\'s in this field of view?")';
@@ -440,6 +456,7 @@ export const render_clerk = async ({ model, el }) => {
     container.appendChild(evidence);
     container.appendChild(toolbar);
     container.appendChild(messagesPane);
+    container.appendChild(tray);
     container.appendChild(inputRow);
   }
   el.appendChild(container);
@@ -512,6 +529,43 @@ export const render_clerk = async ({ model, el }) => {
           )
         );
       }
+    }
+    // Snapshots the scientist sent with the question, each with its note.
+    const attached = Array.isArray(message.attachments)
+      ? message.attachments
+      : [];
+    if (attached.length) {
+      const strip = document.createElement('div');
+      strip.className = 'clerk-sent-images';
+      attached.forEach((item) => {
+        const figure = document.createElement('div');
+        figure.className = 'clerk-sent-image';
+        if (item.thumb) {
+          const img = document.createElement('img');
+          img.src = `data:image/png;base64,${item.thumb}`;
+          img.title = `Snapshot you sent${item.path ? `: ${item.path}` : ''}`;
+          figure.appendChild(img);
+        }
+        const caption = [item.title, item.note].filter(Boolean).join(': ');
+        if (caption) {
+          const note = document.createElement('div');
+          note.className = 'clerk-sent-note';
+          note.textContent = caption;
+          figure.appendChild(note);
+        }
+        const views = item.snapshots || {};
+        if (Object.keys(views).length) {
+          figure.appendChild(
+            view_link(
+              'Show this view',
+              'Return the views to this Snapshot; RETURN takes you back',
+              views
+            )
+          );
+        }
+        strip.appendChild(figure);
+      });
+      row.appendChild(strip);
     }
     if (Array.isArray(message.evidence) && message.evidence.length) {
       const sent = document.createElement('div');
@@ -1516,6 +1570,50 @@ export const render_clerk = async ({ model, el }) => {
     }
   };
 
+  // ---- sent Snapshots ------------------------------------------------------
+  const renderTray = () => {
+    tray.replaceChildren();
+    const items = model.get('attachments') || [];
+    tray.hidden = !items.length;
+    items.forEach((item) => {
+      const box = document.createElement('div');
+      box.className = 'clerk-tray-item';
+      box.title =
+        [item.title, item.note].filter(Boolean).join(': ') || 'Snapshot';
+      if (item.thumb) {
+        const img = document.createElement('img');
+        img.src = `data:image/png;base64,${item.thumb}`;
+        img.alt = item.title || 'Snapshot';
+        box.appendChild(img);
+      }
+      const name = document.createElement('div');
+      name.className = 'clerk-tray-name';
+      name.textContent = item.title || item.note || item.widget || 'Snapshot';
+      box.appendChild(name);
+      const remove = document.createElement('button');
+      remove.className = 'clerk-tray-remove';
+      remove.textContent = '×';
+      remove.title = "Remove: don't send this Snapshot";
+      remove.addEventListener('click', () => {
+        // Allowed while Clerk answers: it changes only the next question.
+        requestCounter += 1;
+        model.set('request', {
+          id: `${Date.now()}-${requestCounter}`,
+          remove_attachment: item.id,
+        });
+        model.save_changes();
+      });
+      box.appendChild(remove);
+      tray.appendChild(box);
+    });
+    if (items.length) {
+      const hint = document.createElement('div');
+      hint.className = 'clerk-tray-hint';
+      hint.textContent = `${items.length} Snapshot${items.length > 1 ? 's' : ''} will go with your next question, with ${items.length > 1 ? 'their notes' : 'its note'}.`;
+      tray.appendChild(hint);
+    }
+  };
+
   // ---- traitlet listeners ------------------------------------------------
   const onPending = () => {
     renderMessages();
@@ -1523,6 +1621,7 @@ export const render_clerk = async ({ model, el }) => {
   };
   const listeners = [
     ['change:briefing_label', renderEvidence],
+    ['change:attachments', renderTray],
     ['change:cluster_names', renderMessages],
     ['change:cluster_labels', renderMessages],
     ['change:can_restore', () => sync_back()],
@@ -1540,6 +1639,7 @@ export const render_clerk = async ({ model, el }) => {
   effortPicker.sync();
   sync_kernel();
   renderEvidence();
+  renderTray();
   renderMessages();
   resize_observer?.observe(container);
 

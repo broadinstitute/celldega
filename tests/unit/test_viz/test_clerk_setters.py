@@ -66,6 +66,30 @@ def test_format_landscape_state() -> None:
     assert "Cells in view by cluster: 4 (1203), 5 (980)" in text
     assert "Gene bars (scope and method not recorded): MUC2 (512)" in text
     assert "Drawn neighborhood crypt_A (spatial): 3 cells; clusters 4 67%" in text
+    assert "Sliders" not in text and "Selected cells" not in text
+
+    state["sliders"] = {"cell": 40, "nbhd": 50, "trx": {"size": 100, "opacity": 120}}
+    state["selected_cells"] = 12
+    text = clerk_llm.format_landscape_state(state)
+    assert (
+        "Sliders: cell size 40, neighborhood opacity 50, transcript size 100, "
+        "transcript opacity 120"
+    ) in text
+    assert "Selected cells: 12 (drawn highlighted)" in text
+
+
+def test_format_clustergram_state_gives_camera_crop_and_cut() -> None:
+    state = {
+        "view": {"target": [12.345678, 3.0], "zoom": [1.23456, 0]},
+        "crop": {"row": ["MUC2", "TFF3"]},
+        "selection": {"crop": {"row": 2, "col": 300}},
+        "cols": {"names": ["4"], "groups": {"cut_percent": 40, "groups": []}},
+    }
+    text = clerk_llm.format_clustergram_state(state)
+    assert "Heatmap camera: target [12.35, 3.0], zoom [1.235, 0.0]" in text
+    assert "Cropped to 2 rows: MUC2, TFF3" in text
+    assert "Cropped to 300 columns" in text
+    assert "Columns dendrogram cut at 40%" in text
 
 
 # ---- Clustergram manual categories ------------------------------------------------
@@ -596,16 +620,195 @@ def test_clerk_is_told_the_names_the_landscape_has(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("actions", "setting"),
+    ("actions", "sent_as"),
     [
-        ({"landscape": {"selected_cells": ["c1"]}}, "selected_cells"),
-        ({"landscape": {"sliders": {"cell": 50}}}, "sliders"),
-        ({"clustergram": {"annotations": {"col": None}}}, "annotations"),
-        ({"clustergram": {"view": {"zoom": [1, 1]}}}, "view"),
+        ({"landscape": {"selected_cells": ["c1"]}}, None),
+        ({"landscape": {"sliders": {"cell": 50, "trx": {"size": 80}}}}, None),
+        ({"clustergram": {"view": {"target": [1, 2], "zoom": [1, 1]}}}, None),
+        (
+            {
+                "clustergram": {
+                    "annotations": {
+                        "row": {
+                            "attribute": "program",
+                            "values": {"MUC2": "secretory"},
+                            "colors": {"secretory": "#1f77b4"},
+                        }
+                    }
+                }
+            },
+            None,
+        ),
     ],
 )
-def test_clerk_cannot_use_settings_it_is_not_offered(monkeypatch, actions, setting) -> None:
+def test_clerk_can_use_every_setting(monkeypatch, actions, sent_as) -> None:
     w, _ls, _cgm, sent = _both_views(monkeypatch)
-    with pytest.raises(ValueError, match=rf"unknown \w+ setting\(s\) \['{setting}'\]"):
-        w._apply_actions(actions)
-    assert sent == {"landscape": [], "clustergram": []}
+    w._apply_actions(actions)
+    ((name, changes),) = actions.items()
+    assert sent[name] == [sent_as or changes]
+
+
+def _labeled_views(monkeypatch, labels: dict):
+    """Both views, with a manual column category holding ``labels`` (the scientist's)."""
+    w, ls, cgm, sent = _both_views(monkeypatch)
+    cgm.manual_col_cat = "cell_type"
+    cgm.manual_cat = json.dumps({"col": {"cell_type": {"values": labels, "colors": {}}}})
+    return w, cgm, sent
+
+
+def test_requests_keep_the_scientists_labels(monkeypatch) -> None:
+    w, cgm, sent = _labeled_views(monkeypatch, {"5": "My label"})
+    for actions in (
+        {"clustergram": {"categories": {"values": {"5": "Other"}}}},
+        {"clustergram": {"categories": {"values": {"5": ""}}}},
+        {"clustergram": {"categories": {"values": {"4": "X"}, "replace": True}}},
+        {"clustergram": {"annotations": {"col": None}}},
+        {
+            "clustergram": {
+                "annotations": {"col": {"attribute": "other", "values": {"4": "X"}, "colors": {}}}
+            }
+        },
+    ):
+        with pytest.raises(ValueError, match=r"the scientist labeled col 5 \(My label\)"):
+            w._apply_actions(actions)
+    assert sent["clustergram"] == []
+
+    # Names without a label, and labels Clerk set, are Clerk's to change.
+    w._apply_actions({"clustergram": {"categories": {"values": {"4": "Clerk label"}}}})
+    assert w._clerk_marks["col"] == {"4": "Clerk label"}
+    cgm.manual_cat = json.dumps(
+        {"col": {"cell_type": {"values": {"4": "Clerk label", "5": "My label"}, "colors": {}}}}
+    )
+    w._apply_actions({"clustergram": {"categories": {"values": {"4": "Better"}}}})
+    assert w._clerk_marks["col"] == {"4": "Better"}
+    cgm.manual_cat = json.dumps(
+        {"col": {"cell_type": {"values": {"4": "Better", "5": "My label"}, "colors": {}}}}
+    )
+    # An axis replaced with the scientist's labels kept as they are.
+    spec = {"attribute": "cell_type", "values": {"5": "My label", "6": "Y"}, "colors": {}}
+    w._apply_actions({"clustergram": {"annotations": {"col": spec}}})
+    assert w._clerk_marks["col"] == {"6": "Y"}
+    assert len(sent["clustergram"]) == 3
+
+
+# ---- Regions ---------------------------------------------------------------------------
+
+
+def _tissue():
+    """Cells scattered over a square, with an aggregate of B cells and a line (a
+    vessel) of E cells."""
+    import anndata as ad
+
+    rng = np.random.default_rng(0)
+    xy = np.vstack(
+        [
+            rng.uniform(0, 1000, size=(400, 2)),
+            rng.normal([200, 200], 8, size=(60, 2)),
+            np.column_stack([np.linspace(500, 900, 80), 700 + rng.normal(0, 1, 80)]),
+        ]
+    )
+    labels = ["T"] * 400 + ["B"] * 60 + ["E"] * 80
+    adata = ad.AnnData(
+        np.zeros((len(labels), 2), dtype=np.float32),
+        obs=pd.DataFrame(
+            {"leiden": pd.Categorical(labels)}, index=[f"cell{i}" for i in range(len(labels))]
+        ),
+    )
+    adata.obsm["spatial"] = xy
+    return adata
+
+
+def _query(value: str) -> dict:
+    return {"op": "eq", "attr": {"type": "obs", "name": "leiden"}, "value": value}
+
+
+def test_clerk_finds_regions_and_shows_them(monkeypatch) -> None:
+    w, _ls, _cgm, sent = _both_views(monkeypatch)
+    w.adata = _tissue()
+    assert w._can_find_regions()
+    help_text = clerk_llm.actions_help(
+        clustergram=False, landscape=True, anndata=w._describe_selectable(), regions=True
+    )
+    assert '"regions"' in help_text and "cell positions (obsm 'spatial'" in help_text
+
+    changes, reads = w._apply_actions(
+        {"lookup": {"regions": [{"query": _query("B"), "min_cells": 20}, {"query": _query("E")}]}}
+    )
+    assert changes == [] and sent == {"landscape": [], "clustergram": []}
+    assert w._describe_reads(reads) == [
+        "Looked for regions of 60 matching cells: found 1",
+        "Looked for regions of 80 matching cells: found 1",
+    ]
+    found = w._run_lookups(reads, None)
+    assert found[0].startswith("Regions lookup: 60 of 540 cells match the query")
+    assert "- R1: 60 matching cells" in found[0] and "round" in found[0]
+    assert "inside by leiden: B " in found[0]
+    # Numbered on across lookups; the vessel is elongated.
+    assert "- R2: 80 matching cells" in found[1] and "elongated" in found[1]
+
+    w._apply_actions({"landscape": {"zoom_to": {"region": "R1"}}})
+    assert sent["landscape"][-1]["zoom_to"] == {"cells": [f"cell{i}" for i in range(400, 460)]}
+    assert w._name_region_changes("landscape", ["zoomed to 60 cells"]) == ["zoomed to region R1"]
+    w._apply_actions({"landscape": {"selected_cells": {"region": "R2"}}})
+    assert sent["landscape"][-1]["selected_cells"] == [f"cell{i}" for i in range(460, 540)]
+    with pytest.raises(ValueError, match="no region 'R9'; the regions found are: R1, R2"):
+        w._apply_actions({"landscape": {"zoom_to": {"region": "R9"}}})
+
+    # A cited view keeps the region's cells, so its link works later.
+    views, problems = w._resolve_view_regions(
+        {
+            "1A": {"landscape": {"zoom_to": {"region": "R1"}}},
+            "1B": {"landscape": {"zoom_to": {"region": "R7"}}},
+        }
+    )
+    assert views == {
+        "1A": {"landscape": {"zoom_to": {"cells": [f"cell{i}" for i in range(400, 460)]}}}
+    }
+    assert problems == ["view 1B: no region 'R7'; the regions found are: R1, R2"]
+
+
+@pytest.mark.parametrize(
+    ("spec", "problem"),
+    [
+        ({"min_cells": 3}, "needs a 'query'"),
+        ({"query": _query("B"), "size": 3}, "unknown lookup.regions setting"),
+        ({"query": _query("B"), "radius": -1}, "radius must be a positive number"),
+        ({"query": _query("B"), "by": "nope"}, "no obs column 'nope'"),
+        (
+            {"query": {"op": "eq", "attr": {"type": "obs", "name": "nope"}, "value": 1}},
+            "query failed",
+        ),
+    ],
+)
+def test_region_lookups_are_checked(monkeypatch, spec, problem) -> None:
+    w, _ls, _cgm, _sent = _both_views(monkeypatch)
+    w.adata = _tissue()
+    with pytest.raises(ValueError, match=problem):
+        w._apply_actions({"lookup": {"regions": spec}})
+
+
+def test_regions_need_cell_positions(monkeypatch) -> None:
+    w, _ls, _cgm, _sent = _both_views(monkeypatch)
+    with pytest.raises(ValueError, match="no AnnData to find regions in"):
+        w._apply_actions({"lookup": {"regions": {"query": _query("B")}}})
+    adata = _tissue()
+    del adata.obsm["spatial"]
+    w.adata = adata
+    assert not w._can_find_regions()
+    with pytest.raises(ValueError, match="no cell positions"):
+        w._apply_actions({"lookup": {"regions": {"query": _query("B")}}})
+
+
+def test_regions_use_the_landscapes_cell_names(monkeypatch) -> None:
+    """With cell_name_prefix, obs names are "<dataset>_<cell>": the Landscape is
+    sent the cell names."""
+    w, ls, _cgm, sent = _both_views(monkeypatch)
+    adata = _tissue()
+    adata.obs_names = [f"sampleA_{name}" for name in adata.obs_names]
+    w.adata = adata
+    ls.cell_name_prefix = True
+    ls.dataset_name = "sampleA"
+    _changes, reads = w._apply_actions({"lookup": {"regions": {"query": _query("B")}}})
+    w._run_lookups(reads, None)
+    w._apply_actions({"landscape": {"zoom_to": {"region": "R1"}}})
+    assert sent["landscape"][-1]["zoom_to"]["cells"][:2] == ["cell400", "cell401"]

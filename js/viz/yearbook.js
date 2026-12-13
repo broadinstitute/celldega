@@ -1328,6 +1328,23 @@ export const yearbook = async (
   const snapshot_cleanups = [];
   const yearbook_api = {
     update_page: handle_page_change,
+    /**
+     * Zoom every portrait to `zoom`, each about its own cell: what scrolling
+     * over one does, so a docs demo can move it a frame at a time.
+     * @param {number} zoom - The portraits' zoom level.
+     */
+    update_zoom: (zoom) => {
+      if (!Number.isFinite(zoom)) return;
+      viz_state.yearbook.zoom_level = zoom;
+      viz_state.yearbook.portrait_centers.forEach((center, index) => {
+        viewStatesRef[`portrait-${index}`] = {
+          target: [center.x, center.y, 0],
+          zoom,
+        };
+      });
+      viz_state.scale_bar?.update({ zoom });
+      deck_yearbook.setProps({ initialViewState: { ...viewStatesRef } });
+    },
     get_selected_cells: review_selection.get_selected_cells,
     set_selected_cells: review_selection.set_selected_cells,
     refresh: async () => {

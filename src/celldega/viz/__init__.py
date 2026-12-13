@@ -37,6 +37,7 @@ set it from code.
 import contextlib
 import json
 from typing import Any
+import weakref
 
 from ipywidgets import Layout, jsdlink, jslink
 
@@ -871,6 +872,11 @@ def link_clerk(
     if yearbook is not None:
         linked["yearbook"] = yearbook
     clerk._linked_widgets = linked
+    # Their SNAP buttons can send Snapshots to this Clerk (Clerk.attach).
+    for widget in (landscape, clustergram, yearbook):
+        if widget is not None and hasattr(widget, "clerk_linked"):
+            widget._clerk_ref = weakref.ref(clerk)
+            widget.clerk_linked = True
     # Evidence links (genes, clusters, cited views and screenshots) also reach the
     # Landscape and Clustergram in the browser, for a saved notebook or docs page
     # without a kernel.

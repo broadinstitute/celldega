@@ -895,11 +895,12 @@ load_snapshot = load_screenshot
 load_snapshots = load_screenshots
 
 
-def save_from_browser(widget, content: dict) -> Path:
+def save_from_browser(widget, content: dict, folder: str | Path | None = None) -> Path:
     """Save a screenshot the widget's SNAP button captured in the browser.
 
     The SNAP message carries one saved view (``snapshot``): image, observed state,
     replay settings and identity, recorded the same way as :func:`screenshot`.
+    It goes in ``folder`` (default the widget's ``screenshot_dir``).
     """
     snapshot = content.get("snapshot") or {}
     image = snapshot.get("image") or {}
@@ -913,7 +914,7 @@ def save_from_browser(widget, content: dict) -> Path:
         "in_view": _in_view(observed),
     }
     target = write_screenshot(
-        getattr(widget, "screenshot_dir", None) or None,
+        folder or getattr(widget, "screenshot_dir", None) or None,
         [shot],
         description=str(content.get("description") or ""),
         title=str(content.get("title") or ""),
@@ -927,9 +928,14 @@ class Screenshots(traitlets.HasTraits):
     """Mixin for widgets that can take screenshots (needs ``request_raster``).
 
     Adds :meth:`screenshot` and handles the SNAP button in the widget's control panel,
-    which captures in the browser and asks Python to save. Subclasses call
-    :meth:`_listen_for_pics` from ``__init__``.
+    which captures in the browser and asks Python to save. With a Clerk linked
+    (:func:`celldega.viz.link_clerk`), SNAP can also send the Snapshot to Clerk: it is
+    saved in Clerk's folder and goes with the next question (see ``Clerk.attach``).
+    Subclasses call :meth:`_listen_for_pics` from ``__init__``.
     """
+
+    #: Whether a Clerk is linked: the SNAP dialog then offers SEND TO CLERK.
+    clerk_linked = traitlets.Bool(False).tag(sync=True)
 
     #: Folder for screenshots (SNAP button and ``screenshot()`` without a path).
     screenshot_dir: str | Path | None = None
@@ -1010,12 +1016,31 @@ class Screenshots(traitlets.HasTraits):
     def _listen_for_pics(self) -> None:
         self.on_msg(self._on_pic_msg)
 
+    def _linked_clerk(self):
+        """The Clerk this widget sends Snapshots to (see ``link_clerk``), or None."""
+        ref = getattr(self, "_clerk_ref", None)
+        return ref() if ref is not None else None
+
     def _on_pic_msg(self, _widget, content, _buffers) -> None:
         if not isinstance(content, dict) or content.get("event") != "pic":
             return
+        to_clerk = bool(content.get("to_clerk"))
         try:
-            target = save_from_browser(self, content)
+            if to_clerk:
+                clerk = self._linked_clerk()
+                if clerk is None:
+                    raise ValueError("no Clerk is linked")
+                target = clerk.attach_from_browser(self, content)
+            else:
+                target = save_from_browser(self, content)
         except Exception as exc:
             self.send({"event": "pic_error", "id": content.get("id"), "error": str(exc)})
             return
-        self.send({"event": "pic_saved", "id": content.get("id"), "path": str(target)})
+        self.send(
+            {
+                "event": "pic_saved",
+                "id": content.get("id"),
+                "path": str(target),
+                **({"to_clerk": True} if to_clerk else {}),
+            }
+        )

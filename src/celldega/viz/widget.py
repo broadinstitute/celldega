@@ -565,6 +565,115 @@ def _read_anndata_link(link: str):
     raise ValueError(f"an AnnData link must be an .h5ad or .zarr path or URL: {link}")
 
 
+def _png_b64(image, size: int) -> str:
+    """A PIL image, fit within ``size`` pixels, as a base64 PNG."""
+    import base64
+    import io
+
+    image = image.copy()
+    image.thumbnail((size, size))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+#: How a Snapshot's widget is named, from its source (``widget_source``).
+_ATTACHED_WIDGETS = {"Landscape": "landscape", "Clustergram": "clustergram", "Yearbook": "yearbook"}
+
+
+def _snapshot_attachment(snapshot, *, note=None, title=None, size: int = 1024) -> dict:
+    """A Snapshot as Clerk is sent it (see ``Clerk.attach``): its image (fit within
+    ``size``), a thumbnail, the state of each view in it as text, its saved views
+    (to show them again) and its title, note and path."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    from ..clerk.llm import format_clustergram_state, format_landscape_state, format_yearbook_state
+    from .screenshots import Screenshot, read_png_record
+    from .snapshot_widget import Snapshot
+
+    if isinstance(snapshot, Screenshot):
+        if not snapshot.done or snapshot.error:
+            raise ValueError(snapshot.error or "the Snapshot is still being saved")
+        snapshot = snapshot.path
+    record: dict = {}
+    path = None
+    if isinstance(snapshot, Snapshot):
+        record = dict(snapshot.metadata or {})
+        data = base64.b64decode(snapshot.image)
+        title = snapshot.name if title is None else title
+        note = snapshot.description if note is None else note
+    elif isinstance(snapshot, dict):
+        record = dict(snapshot)
+        if not record.get("_path"):
+            raise ValueError("a snap entry needs its saved file ('_path')")
+        path = Path(record["_path"])
+        data = path.read_bytes()
+    elif isinstance(snapshot, str | Path):
+        path = Path(snapshot).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"No Snapshot at {path}")
+        data = path.read_bytes()
+        record = read_png_record(path) or {}
+    else:
+        raise ValueError("send a Snapshot PNG's path, a Snapshot card or a snap entry")
+    try:
+        with Image.open(io.BytesIO(data)) as png:
+            if png.format != "PNG":
+                raise ValueError
+            png.load()
+            image = png.convert("RGBA") if png.mode not in ("RGB", "RGBA") else png.copy()
+    except Exception:
+        raise ValueError("a Snapshot must be a PNG image") from None
+
+    formatters = {
+        "landscape": format_landscape_state,
+        "clustergram": format_clustergram_state,
+        "yearbook": format_yearbook_state,
+    }
+    widgets, states, views = [], [], {}
+    for panel in record.get("widgets") or []:
+        if not isinstance(panel, dict):
+            continue
+        kind = str((panel.get("source") or {}).get("widget") or "")
+        name = _ATTACHED_WIDGETS.get(kind, kind.lower() or "view")
+        widgets.append(name)
+        observed = panel.get("observed_state")
+        try:
+            text = formatters[name](observed) if name in formatters and observed else ""
+        except Exception:  # an older or unusual record: the image still goes
+            text = ""
+        if text:
+            states.append(text if len(widgets) == 1 else f"{name.title()}:\n{text}")
+        if panel.get("snapshot") and name in _EVIDENCE_VIEW_WIDGETS:
+            views[name] = panel["snapshot"]
+    return {
+        "title": str((record.get("title") if title is None else title) or ""),
+        "note": str((record.get("description") if note is None else note) or ""),
+        "widget": " + ".join(dict.fromkeys(widgets)) or "view",
+        "state": "\n".join(states),
+        "image_b64": _png_b64(image, size),
+        "thumb": _png_b64(image, 200),
+        "path": str(path) if path is not None else "",
+        "snapshots": views,
+    }
+
+
+#: Widgets a sent Snapshot's saved views can be shown again in.
+_EVIDENCE_VIEW_WIDGETS = ("landscape", "clustergram", "yearbook")
+
+
+def _attachment_summary(item: dict) -> dict:
+    """A sent Snapshot as the panel shows it (no full image or state)."""
+    return {
+        key: item[key]
+        for key in ("id", "title", "note", "widget", "thumb", "path", "snapshots")
+        if item.get(key)
+    }
+
+
 def _selection_to_payload(selection) -> dict:
     """Normalize a selector result into a JSON-ready payload with ordered ids."""
     if hasattr(selection, "to_json"):
@@ -1620,7 +1729,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             if isinstance(names, str) or not isinstance(names, list | tuple):
                 raise ValueError(f"zoom_to.{key} must be a list of names")
             browser["zoom_to"] = {key: [str(n) for n in names]}
-            described.append(f"zoomed to {key} {', '.join(map(str, names[:10]))}")
+            described.append(
+                f"zoomed to {len(names)} cells"
+                if key == "cells"
+                else f"zoomed to clusters {', '.join(map(str, names[:10]))}"
+            )
         elif "view" in changes:
             view = changes["view"]
             if (
@@ -2477,6 +2590,15 @@ class Clerk(CelldegaWidget):
     # JS sets this dict (with a unique ``id``) to trigger a single-shot call.
     request = traitlets.Dict(default_value={}).tag(sync=True)
 
+    #: Snapshots sent to Clerk (SNAP's SEND TO CLERK, or :meth:`attach`) that go
+    #: with the next question, shown above the question box: ``{"id", "title",
+    #: "note", "widget", "thumb", "path"}`` each.
+    attachments = traitlets.List(trait=traitlets.Dict(), default_value=[]).tag(sync=True)
+    #: Most Snapshots one question carries.
+    MAX_ATTACHMENTS = 6
+    #: Longest side, in pixels, of a sent Snapshot's image as Clerk receives it.
+    ATTACHMENT_IMAGE_SIZE = 1024
+
     # Whether the panel fetches its own Enrichr terms for the gene list. Turned off
     # when an Enrich widget is linked: Clerk then reads that panel's results instead.
     fetch_enrichr = traitlets.Bool(True).tag(sync=True)
@@ -2549,6 +2671,14 @@ class Clerk(CelldegaWidget):
         self._untold: list[str] = []
         # Labels Clerk put on the Clustergram, per axis, so it never overwrites yours.
         self._clerk_marks: dict[str, dict] = {}
+        # Regions Clerk found (lookup.regions), by name ("R1", ...), with the
+        # Landscape's names of their cells; numbered on across lookups.
+        self._regions: dict[str, dict] = {}
+        self._region_count = 0
+        # The regions a request's Landscape changes name, by setting.
+        self._region_changes: dict[str, str] = {}
+        # Sent Snapshots' images and states (see attach), by attachment id.
+        self._attached: dict[str, dict] = {}
         # A reopened case's saved annotations, and the Clustergram they went on.
         self._case_annotations: dict | None = None
         self._annotated_clustergram = None
@@ -2690,6 +2820,9 @@ class Clerk(CelldegaWidget):
         if req.get("export"):
             self._export_from_panel(title=str(req.get("report_title") or ""))
             return
+        if req.get("remove_attachment"):
+            self.remove_attachment(str(req["remove_attachment"]))
+            return
         if req.get("save_conversation"):
             self._save_from_panel()
             return
@@ -2761,8 +2894,15 @@ class Clerk(CelldegaWidget):
             "history_chars": self.history_chars,
         }
 
+        # Snapshots the scientist sent go with this question, and show under it.
+        sent = self._take_attachments()
+        if sent:
+            call["attachments"] = sent
+        message = {"role": "user", "content": question}
+        if sent:
+            message["attachments"] = [_attachment_summary(item) for item in sent]
         # Append the user's message so it renders immediately.
-        self.messages = [*self.messages, {"role": "user", "content": question}]
+        self.messages = [*self.messages, message]
         self.error = ""
         self.pending = True
         self._worker = threading.Thread(
@@ -4092,6 +4232,77 @@ class Clerk(CelldegaWidget):
 
     # -- The case record: what was asked, what Clerk did, and how to reproduce it --
 
+    def attach(self, snapshot, note: str | None = None, *, title: str | None = None) -> str:
+        """Send a Snapshot to Clerk with your next question.
+
+        Clerk receives its image, your note and the state of the view when it was
+        taken, so you can show it several views (from different moments, or other
+        widgets) and then ask about them together. The SNAP button of a widget
+        linked to Clerk does this with SEND TO CLERK. Sent Snapshots wait above the
+        question box (its x button removes one) and go with the next question, which shows
+        them; at most :attr:`MAX_ATTACHMENTS` at a time.
+
+        Args:
+            snapshot: A Snapshot PNG's path (a plain PNG works too), a ``Snapshot``
+                card, a finished ``widget.snapshot(...)``, or an entry of a widget's
+                ``snap`` collection.
+            note: What you are showing (default: the Snapshot's description).
+            title: Its name (default: the Snapshot's title).
+
+        Returns:
+            str: The attachment's id (see :meth:`remove_attachment`).
+
+        Raises:
+            ValueError: When it isn't a PNG, or :attr:`MAX_ATTACHMENTS` are waiting.
+
+        Example::
+
+            clerk.attach("clerk_files/screenshots/border.png", "the border I mean")
+            # then ask in the panel: "How do these two regions differ?"
+        """
+        if len(self.attachments) >= self.MAX_ATTACHMENTS:
+            raise ValueError(
+                f"{self.MAX_ATTACHMENTS} Snapshots are waiting for the next question; "
+                "ask, or remove one"
+            )
+        item = _snapshot_attachment(
+            snapshot, note=note, title=title, size=self.ATTACHMENT_IMAGE_SIZE
+        )
+        item["id"] = uuid.uuid4().hex[:12]
+        self._attached[item["id"]] = item
+        self.attachments = [*self.attachments, _attachment_summary(item)]
+        return item["id"]
+
+    def attach_from_browser(self, widget, content: dict) -> Path:
+        """Save a Snapshot a linked widget's SNAP button sent to Clerk, in Clerk's
+        screenshot folder (and the widget's ``snap`` collection), then
+        :meth:`attach` it."""
+        from .screenshots import save_from_browser
+
+        if len(self.attachments) >= self.MAX_ATTACHMENTS:
+            raise ValueError(
+                f"{self.MAX_ATTACHMENTS} Snapshots are waiting in Clerk; ask, or remove one"
+            )
+        target = save_from_browser(widget, content, folder=self._screenshot_folder())
+        self.attach(target)
+        return target
+
+    def remove_attachment(self, attachment_id: str) -> None:
+        """Take a sent Snapshot back before the next question (its file stays)."""
+        self._attached.pop(attachment_id, None)
+        self.attachments = [a for a in self.attachments if a.get("id") != attachment_id]
+
+    def _take_attachments(self) -> list[dict]:
+        """The sent Snapshots, for the question being asked; the tray empties."""
+        taken = [self._attached.pop(a.get("id"), None) for a in self.attachments]
+        self._attached.clear()
+        self.attachments = []
+        return [item for item in taken if item is not None]
+
+    def _screenshot_folder(self) -> Path:
+        """Where Clerk keeps screenshots: its own, and Snapshots sent to it."""
+        return Path(self.screenshot_dir or Path(self.output_dir) / "screenshots")
+
     def _start_record(self, question: str, call: dict, question_index: int, summary) -> None:
         """Open the record for a new question (see :meth:`export`)."""
         self.record.append(
@@ -4207,10 +4418,13 @@ class Clerk(CelldegaWidget):
         ``genes`` (rows added to the next Clustergram snapshot), ``markers`` (ranked
         markers per cluster, ``{"clusters": [...], "n": 25}``), ``enrichr`` (a spec or
         list of specs, each ``{"genes": [...]}`` or ``{"cluster": "4", "n": 25}``,
-        plus optional ``libraries``) and ``pubmed`` (a query or list of queries).
-        ``clustergram`` settings go to ``Clustergram.apply_state`` (its legacy
-        ``lookup_genes`` key is read as ``lookup.genes``, and ``dendrogram_group``
-        selects a dendrogram group by the name Clerk was shown it under).
+        plus optional ``libraries``), ``pubmed`` (a query or list of queries) and
+        ``regions`` (where cells chosen by a query gather in the tissue: see
+        :meth:`_find_regions`). ``clustergram`` settings go to
+        ``Clustergram.apply_state`` (its legacy ``lookup_genes`` key is read as
+        ``lookup.genes``, and ``dendrogram_group`` selects a dendrogram group by the
+        name Clerk was shown it under). A Landscape's ``zoom_to`` and
+        ``selected_cells`` may name a region found earlier (``{"region": "R1"}``).
 
         Args:
             actions: The request.
@@ -4313,6 +4527,15 @@ class Clerk(CelldegaWidget):
             raise ValueError("lookup.pubmed must be a query or a list of queries")
         queries = [pubmed] if isinstance(pubmed, str) else list(pubmed or [])
         reads["pubmed"] = [str(q) for q in queries if str(q).strip()][: self._MAX_PUBMED_QUERIES]
+        regions = lookup.get("regions")
+        if regions is not None and not isinstance(regions, dict | list | tuple):
+            raise ValueError("lookup.regions must be a spec or a list of specs")
+        region_specs = [regions] if isinstance(regions, dict) else list(regions or [])
+        # Found now, so a query Clerk can't run is refused with the request; named
+        # (and kept for later requests) when the results are sent.
+        reads["regions"] = [
+            self._find_regions(spec) for spec in region_specs[: self._MAX_REGION_LOOKUPS]
+        ]
 
         cgm = self._linked_widgets.get("clustergram")
         needs_cgm = (
@@ -4336,6 +4559,10 @@ class Clerk(CelldegaWidget):
                 )
         if "dendrogram_group" in settings:
             settings = self._select_dendrogram_group(settings, seen)
+        labels = self._check_scientist_labels(cgm, settings)
+        self._region_changes = {}
+        if landscape_settings:
+            landscape_settings, self._region_changes = self._resolve_regions(landscape_settings)
         # Dry runs: every widget's changes are checked before any is applied. The
         # Yearbook comes last, as checking a cell selection runs it.
         if settings:
@@ -4358,10 +4585,13 @@ class Clerk(CelldegaWidget):
             if not changes:
                 continue
             before = getattr(widget, "_apply_request_id", 0)
-            submitted[name] = widget.apply_state(changes)
+            submitted[name] = self._name_region_changes(name, widget.apply_state(changes))
             if getattr(widget, "_apply_request_id", 0) != before:
                 setattr(self, f"_pending_{name}_apply", widget._apply_request_id)
             bring_forward(widget)
+        for axis, marks in labels.items():
+            # Clerk's labels now, so later requests may change them (never yours).
+            self._clerk_marks[axis] = marks
         if yearbook_change is not None:
             apply, description = yearbook_change
             apply()
@@ -4369,6 +4599,76 @@ class Clerk(CelldegaWidget):
             bring_forward(self._linked_widgets.get("yearbook"))
         self._submitted = submitted
         return self._describe_changes(submitted), reads
+
+    def _check_scientist_labels(self, cgm, settings: dict) -> dict[str, dict]:
+        """Refuse Clustergram label changes that would change or clear a label the
+        scientist set (one Clerk didn't put there: see :meth:`_label_axis`).
+
+        ``categories`` may label names that have no label, or a label of Clerk's;
+        with ``replace`` the scientist's labels must be given unchanged. An
+        ``annotations`` axis replaces every label on it, so it must keep the
+        scientist's labels as they are, and clearing an axis (``None``) is refused
+        while it holds any.
+
+        Returns:
+            dict: Per axis changed, Clerk's labels on it once the change is made.
+
+        Raises:
+            ValueError: Naming the scientist's labels that would change.
+        """
+        # (axis, attribute labeled, values, whether the axis's other labels go)
+        changes: list[tuple[str, str | None, dict, bool]] = []
+        categories = settings.get("categories")
+        if isinstance(categories, dict) and isinstance(categories.get("values"), dict):
+            axis = str(categories.get("axis") or "col")
+            attribute = categories.get("attribute")
+            if not attribute:
+                try:
+                    attribute = cgm._category_target(axis, None)[1]
+                except (AttributeError, ValueError):
+                    attribute = None  # the dry run says why
+            changes.append((axis, attribute, categories["values"], bool(categories.get("replace"))))
+        annotations = settings.get("annotations")
+        if isinstance(annotations, dict):
+            for axis, spec in annotations.items():
+                if spec is None:
+                    changes.append((str(axis), None, {}, True))
+                elif isinstance(spec, dict) and isinstance(spec.get("values"), dict):
+                    changes.append((str(axis), spec.get("attribute"), spec["values"], True))
+        if not changes:
+            return {}
+        current = (getattr(cgm, "manual_cat_dict", None) or {}) if cgm is not None else {}
+        marks: dict[str, dict] = {}
+        for axis, attribute, values, replace in changes:
+            mine = dict(self._clerk_marks.get(axis) or {})
+            given = {str(k): (None if v in (None, "") else str(v)) for k, v in values.items()}
+            # categories replace labels of one attribute; annotations an axis's all.
+            whole_axis = replace and "annotations" in settings
+            theirs: dict[str, str] = {}
+            changed = []
+            for name, spec in (current.get(axis) or {}).items():
+                if name != attribute and not whole_axis:
+                    continue
+                for cell, label in ((spec or {}).get("values") or {}).items():
+                    if not label or label == mine.get(cell):
+                        continue
+                    cell, label = str(cell), str(label)
+                    if name == attribute:
+                        theirs[cell] = label
+                    kept = name == attribute and given.get(cell, None if replace else label)
+                    if kept != label:
+                        changed.append(f"{cell} ({label})")
+            if changed:
+                raise ValueError(
+                    f"the scientist labeled {axis} {', '.join(changed[:10])}"
+                    + (f" (+{len(changed) - 10} more)" if len(changed) > 10 else "")
+                    + "; those labels stay as they are: label other names, or keep them"
+                )
+            labeled = {cell: label for cell, label in given.items() if cell not in theirs}
+            if not replace:
+                labeled = {**mine, **labeled}
+            marks[axis] = {cell: label for cell, label in labeled.items() if label}
+        return marks
 
     @staticmethod
     def _describe_changes(by_widget: dict[str, list[str]]) -> list[str]:
@@ -4484,6 +4784,308 @@ class Clerk(CelldegaWidget):
             return _describe_anndata(self._selection_adata())
         except Exception as exc:  # a broken link must not stop the question
             return f"(not available: {exc})" if self.adata is not None else ""
+
+    def _can_find_regions(self) -> bool:
+        """Whether the AnnData Clerk selects from has cell positions (``obsm["spatial"]``)."""
+        try:
+            adata = self._selection_adata()
+        except Exception:
+            return False
+        return adata is not None and "spatial" in (getattr(adata, "obsm", None) or {})
+
+    # Caps on region lookups: specs per request, regions listed per lookup and
+    # kept for later requests, and the cell names a zoom or selection sends (a
+    # zoom frames a region as well from an even sample of its cells).
+    _MAX_REGION_LOOKUPS = 3
+    _MAX_REGIONS_LISTED = 8
+    _MAX_REGIONS_KEPT = 200
+    _MAX_REGION_ZOOM_CELLS = 2000
+    _MAX_REGION_SELECTION = 20_000
+    _REGION_KEYS = frozenset({"query", "min_cells", "radius", "by", "n"})
+
+    def _find_regions(self, spec) -> dict:
+        """Run one ``lookup.regions`` spec: where the cells a query chooses gather.
+
+        ``{"query": {...}, "min_cells": 20, "radius": r, "by": "<obs column>",
+        "n": 8}``. The query (:mod:`celldega.select`, in its ``to_dict`` form, so
+        nothing Clerk writes runs as code) chooses cells of the AnnData Clerk selects
+        from (see :meth:`_selection_adata`), which needs cell positions in
+        ``obsm["spatial"]``; :func:`celldega.nbhd.find_regions` groups those within
+        ``radius`` of each other (default three times the typical cell spacing) into
+        regions of at least ``min_cells`` (default 10), and ``by`` (default the
+        Landscape's clusters) is counted inside each. With an AnnData covering
+        several of a Landscape's datasets (``cell_name_prefix``), each dataset's
+        cells are grouped apart, since their positions share one frame.
+
+        Returns:
+            dict: The spec as read, the regions (a GeoDataFrame per dataset), the
+            number of cells matched and in all, and each region's cells named as
+            the Landscape names them; named and kept by :meth:`_run_lookups`.
+
+        Raises:
+            ValueError: For an invalid spec, a query that fails, or no AnnData with
+                cell positions.
+        """
+        from celldega.nbhd import cell_spacing, find_regions
+        from celldega.select import Selector, query_from_dict
+
+        if not isinstance(spec, dict) or not spec.get("query"):
+            raise ValueError("each lookup.regions needs a 'query' choosing the cells")
+        unknown = sorted(set(spec) - self._REGION_KEYS)
+        if unknown:
+            raise ValueError(
+                f"unknown lookup.regions setting(s) {unknown}; use query, min_cells, "
+                "radius, by and n"
+            )
+        try:
+            adata = self._selection_adata()
+        except Exception as exc:
+            raise ValueError(f"couldn't read the AnnData ({exc})") from None
+        if adata is None:
+            raise ValueError(
+                "no AnnData to find regions in (pass Clerk(adata=...) or link a Landscape "
+                "made with one)"
+            )
+        if "spatial" not in (getattr(adata, "obsm", None) or {}):
+            raise ValueError("the AnnData has no cell positions (obsm['spatial'])")
+
+        def _number(key, default, kind):
+            value = spec.get(key)
+            if value is None:
+                return default
+            try:
+                if isinstance(value, bool):
+                    raise ValueError
+                number = kind(value)
+                if not math.isfinite(number) or number <= 0 or number != float(value):
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise ValueError(f"lookup.regions.{key} must be a positive number") from None
+            return number
+
+        min_cells = _number("min_cells", 10, int)
+        radius = _number("radius", None, float)
+        listed = min(_number("n", self._MAX_REGIONS_LISTED, int), self._MAX_REGIONS_LISTED)
+        by = spec.get("by")
+        if by is not None and str(by) not in adata.obs:
+            raise ValueError(f"lookup.regions.by: the AnnData has no obs column {by!r}")
+        by = str(by) if by is not None else self._region_groupby(adata)
+        try:
+            query = query_from_dict(spec["query"])
+            ids = pd.Index(Selector(adata).select(query=query, sampler="all").ids).astype(str)
+        except (KeyError, TypeError, ValueError) as exc:
+            message = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+            raise ValueError(f"the regions query failed: {message}") from None
+
+        # Each dataset's cells, named as the Landscape names them.
+        obs_names = pd.Index(adata.obs_names).astype(str)
+        landscape = self._linked_widgets.get("landscape")
+        datasets = [(None, "", np.arange(len(obs_names)), obs_names)]
+        if landscape is not None and getattr(landscape, "cell_name_prefix", False):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                names = _CellNames(
+                    obs_names,
+                    getattr(landscape, "base_urls", None) or (),
+                    getattr(landscape, "dataset_name", "") or "",
+                )
+            rows = names.rows if names.rows is not None else np.arange(len(obs_names))
+            browser = np.asarray(names.names, dtype=object)
+            if names.dataset is None:
+                datasets = [(None, "", rows, browser)]
+            else:
+                labels = _dataset_names(getattr(landscape, "base_urls", None) or ())
+                datasets = [
+                    (
+                        int(index),
+                        (labels[index][0] if index < len(labels) and labels[index] else "")
+                        or f"dataset {index + 1}",
+                        rows[names.dataset == index],
+                        browser[names.dataset == index],
+                    )
+                    for index in np.unique(names.dataset)
+                ]
+        matched = obs_names.isin(ids)
+        found = []
+        for index, label, rows, browser in datasets:
+            part = adata if index is None and len(rows) == len(obs_names) else adata[rows]
+            chosen = obs_names[rows][matched[rows]]
+            spacing = cell_spacing(part)
+            frame = find_regions(
+                part,
+                list(chosen),
+                radius=radius or 3 * spacing or 1.0,  # (a single cell: any radius)
+                min_cells=min_cells,
+                groupby=by,
+            )
+            to_browser = dict(zip(obs_names[rows], map(str, browser), strict=True))
+            found.append(
+                {
+                    "dataset": index,
+                    "label": label,
+                    "spacing": spacing,
+                    "regions": frame,
+                    "cells": [[to_browser[c] for c in cells] for cells in frame["cells"]],
+                }
+            )
+        return {
+            "query": spec["query"],
+            "min_cells": min_cells,
+            "listed": listed,
+            "by": by,
+            "matched": int(matched.sum()),
+            "total": len(obs_names),
+            "found": found,
+        }
+
+    def _region_groupby(self, adata) -> str | None:
+        """The ``obs`` column a region's composition counts by default: the
+        Landscape's clusters, else ``leiden``, else the first categorical column."""
+        landscape = self._linked_widgets.get("landscape")
+        for name in (getattr(landscape, "cluster_attr", None), "leiden"):
+            if name and name in adata.obs:
+                return str(name)
+        for name in adata.obs.columns:
+            if isinstance(adata.obs[name].dtype, pd.CategoricalDtype):
+                return str(name)
+        return None
+
+    def _name_regions(self, result: dict) -> str:
+        """Number a region lookup's regions on from earlier lookups, keep them for
+        Landscape requests (``{"region": "R1"}``), and describe them for Clerk."""
+        from ..clerk.llm import format_regions
+
+        listed = []
+        for part in result["found"]:
+            frame = part["regions"]
+            for position in range(min(len(frame), result["listed"])):
+                self._region_count += 1
+                name = f"R{self._region_count}"
+                row = frame.iloc[position]
+                self._regions[name] = {
+                    "cells": part["cells"][position],
+                    "dataset": part["label"],
+                }
+                listed.append(
+                    {
+                        "name": name,
+                        "dataset": part["label"],
+                        **{
+                            key: row[key]
+                            for key in (
+                                "n_cells",
+                                "n_inside",
+                                "x",
+                                "y",
+                                "width",
+                                "height",
+                                "area",
+                                "elongation",
+                            )
+                        },
+                        "composition": row.get("composition") or {},
+                    }
+                )
+        while len(self._regions) > self._MAX_REGIONS_KEPT:
+            self._regions.pop(next(iter(self._regions)))
+        frames = [part["regions"] for part in result["found"]]
+        return format_regions(
+            query=result["query"],
+            regions=listed,
+            matched=result["matched"],
+            total=result["total"],
+            radius=[frame.attrs.get("radius") for frame in frames],
+            spacing=[part["spacing"] for part in result["found"]],
+            min_cells=result["min_cells"],
+            found=sum(int(frame.attrs.get("n_regions") or 0) for frame in frames),
+            by=result["by"],
+        )
+
+    def _region(self, name) -> dict:
+        """A region found earlier, by name."""
+        name = str(name).strip()
+        region = self._regions.get(name)
+        if region is not None:
+            return region
+        if not self._regions:
+            raise ValueError(f"no region {name!r}: look up regions first (lookup.regions)")
+        known = list(self._regions)[-self._MAX_NAMES_IN_ERROR :]
+        raise ValueError(f"no region {name!r}; the regions found are: {', '.join(known)}")
+
+    def _region_zoom(self, name) -> dict:
+        """``zoom_to`` for a region: its cells, or an even sample of them."""
+        cells = self._region(name)["cells"]
+        step = max(1, math.ceil(len(cells) / self._MAX_REGION_ZOOM_CELLS))
+        return {"cells": list(cells[::step])}
+
+    def _resolve_regions(self, settings: dict) -> tuple[dict, dict[str, str]]:
+        """Landscape settings with each ``{"region": name}`` (``zoom_to``,
+        ``selected_cells``) replaced by the region's cells.
+
+        Returns:
+            tuple: ``(settings, named)``; ``named`` maps each setting to its region.
+        """
+        out, named = dict(settings), {}
+        for key in ("zoom_to", "selected_cells"):
+            value = out.get(key)
+            if not isinstance(value, dict) or "region" not in value:
+                continue
+            if len(value) != 1:
+                raise ValueError(f'{key} takes {{"region": "<name>"}} alone')
+            name = str(value["region"]).strip()
+            if key == "zoom_to":
+                out[key] = self._region_zoom(name)
+            else:
+                cells = self._region(name)["cells"]
+                if len(cells) > self._MAX_REGION_SELECTION:
+                    raise ValueError(
+                        f"region {name} has {len(cells)} cells, more than a selection "
+                        f"holds ({self._MAX_REGION_SELECTION}); zoom to it instead"
+                    )
+                out[key] = list(cells)
+            named[key] = name
+        return out, named
+
+    def _name_region_changes(self, widget: str, changes: list[str]) -> list[str]:
+        """A Landscape's changes as the conversation reads them, naming the regions
+        the request named rather than counting their cells."""
+        named = self._region_changes if widget == "landscape" else {}
+        if not named:
+            return list(changes)
+        out = []
+        for change in changes:
+            if "zoom_to" in named and re.fullmatch(r"zoomed to \d+ cells", change):
+                change = f"zoomed to region {named['zoom_to']}"
+            elif "selected_cells" in named and change == "updated selected cells":
+                change = f"selected the cells of region {named['selected_cells']}"
+            out.append(change)
+        return out
+
+    def _resolve_view_regions(self, views: dict | None) -> tuple[dict | None, list[str]]:
+        """Cited views with each ``zoom_to`` region replaced by its cells, so the
+        link works once the region is forgotten; unknown regions are dropped and
+        reported."""
+        if not views:
+            return views, []
+        problems, resolved = [], {}
+        for view_id, view in views.items():
+            settings = (view or {}).get("landscape")
+            target = settings.get("zoom_to") if isinstance(settings, dict) else None
+            if not isinstance(target, dict) or "region" not in target:
+                resolved[view_id] = view
+                continue
+            settings = dict(settings)
+            try:
+                settings["zoom_to"] = self._region_zoom(target["region"])
+            except ValueError as exc:
+                settings.pop("zoom_to")
+                problems.append(f"view {view_id}: {exc}")
+            view = {**view, "landscape": settings}
+            if not settings:
+                view.pop("landscape")
+            if view:
+                resolved[view_id] = view
+        return resolved or None, problems
 
     def _yearbook_change(self, spec) -> tuple:
         """Validate a ``yearbook`` action; return ``(apply, description)``.
@@ -4651,7 +5253,7 @@ class Clerk(CelldegaWidget):
             return
         try:
             target = write_screenshot(
-                self.screenshot_dir or Path(self.output_dir) / "screenshots",
+                self._screenshot_folder(),
                 shots,
                 description=str(spec.get("description") or ""),
                 title=str(spec.get("title") or ""),
@@ -4724,7 +5326,7 @@ class Clerk(CelldegaWidget):
                     for change in submitted.get(name) or []
                     if change.startswith("matrix -> ") and change not in done
                 ]
-                submitted[name] = [*switched, *done]
+                submitted[name] = self._name_region_changes(name, [*switched, *done])
         changes = self._describe_changes(submitted)
         if problems:
             raise _ActionRefusedError("; ".join(problems), applied=changes)
@@ -4755,6 +5357,9 @@ class Clerk(CelldegaWidget):
             libraries = ", ".join(spec["libraries"] or ["default libraries"])
             out.append(f"Ran Enrichr ({libraries}) on {source}")
         out.extend(f"Searched PubMed: {query!r}" for query in reads.get("pubmed") or [])
+        for result in reads.get("regions") or []:
+            count = sum(len(part["regions"]) for part in result["found"])
+            out.append(f"Looked for regions of {result['matched']} matching cells: found {count}")
         if reads.get("snapshot") is not None:
             out.append("Took a screenshot")
         return out
@@ -4816,6 +5421,7 @@ class Clerk(CelldegaWidget):
                 results.append(lookups.format_pubmed(query, lookups.pubmed(query)))
             except Exception as exc:
                 results.append(f"PubMed search {query!r} failed: {exc}")
+        results.extend(self._name_regions(result) for result in reads.get("regions") or [])
         return results
 
     def _use_views(self, call: dict, views: dict) -> None:
@@ -4857,11 +5463,16 @@ class Clerk(CelldegaWidget):
             landscape = self._linked_widgets.get("landscape")
             yearbook = self._linked_widgets.get("yearbook")
             has_yearbook = yearbook is not None and hasattr(yearbook, "front_end_query")
+            has_landscape = landscape is not None and hasattr(landscape, "apply_state")
+            # The AnnData's cells can be chosen for the Yearbook, and found in the
+            # tissue for the Landscape (regions) when it has their positions.
+            regions = has_landscape and self._can_find_regions()
             call["actions_help"] = clerk.actions_help(
                 clustergram=cgm is not None and hasattr(cgm, "apply_state"),
-                landscape=landscape is not None and hasattr(landscape, "apply_state"),
+                landscape=has_landscape,
                 yearbook=has_yearbook,
-                anndata=self._describe_selectable() if has_yearbook else "",
+                anndata=self._describe_selectable() if has_yearbook or regions else "",
+                regions=regions,
                 matrices=getattr(cgm, "matrix_names", None) or (),
                 available=self._available_names(call),
             )
@@ -4909,6 +5520,14 @@ class Clerk(CelldegaWidget):
                 call["enrichr_terms"] = call["enrichr_terms"][: self.ENRICHMENT_PROMPT_TERMS]
             question_index = len(self.messages) - 1
             self._start_record(question, call, question_index, summary)
+            for item in call.get("attachments") or []:
+                self._log_step(
+                    "attachment",
+                    item.get("title") or Path(item.get("path") or "snapshot").stem,
+                    path=item.get("path") or "",
+                    description=item.get("note") or "",
+                    widget=item.get("widget") or "",
+                )
             self._log_capture(views, "When asked")
             # Follow-up rounds resume the question's CLI session and send only what is
             # new, so the evidence already sent is read from the API's cache; so do
@@ -5049,6 +5668,7 @@ class Clerk(CelldegaWidget):
             return clerk.next_question(
                 session,
                 question,
+                attachments=call.get("attachments"),
                 since=_format_history(between, max_questions=50, max_chars=6000),
                 unchanged=_unchanged_views(sent, call),
                 model=call.get("model") or "",
@@ -5162,6 +5782,8 @@ class Clerk(CelldegaWidget):
                 views, problems = resolve_dendrogram_groups(
                     event["views"], call.get("clustergram_state"), call.get("matrix_states")
                 )
+                views, more = self._resolve_view_regions(views)
+                problems += more
                 if problems:
                     self._append(
                         {

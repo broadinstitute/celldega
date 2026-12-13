@@ -142,6 +142,26 @@ All notable changes to Celldega are documented here. This project follows
   with no partner get colors of their own, shared with the matching sets of
   other sources. The colors are written to `adata.uns[f"{column}_colors"]`, and
   `sets.obs` records each set's color and partner.
+- **Regions of nearby cells:** `dega.nbhd.find_regions(adata, cells)` links the
+  given cells (a mask, or ids such as a `celldega.select` selection's) that lie
+  within a radius of each other (default three times `dega.nbhd.cell_spacing`,
+  the median distance to a cell's nearest neighbor) and returns each connected
+  group of at least `min_cells` as a region: its outline, size, center, area,
+  elongation (round, or a band or vessel), cells and, with `groupby`, the
+  composition of all the cells inside it.
+- **Clerk finds structures in the tissue:** with an AnnData that has cell
+  positions (`Clerk(adata=...)` or a linked Landscape's), Clerk can look up where
+  cells chosen by a `celldega.select` query gather (`lookup.regions`, run in the
+  kernel with `find_regions`), reads each region's size, center, shape and
+  cluster mix (never cell values or positions), and shows one with
+  `"zoom_to": {"region": "R1"}` or `"selected_cells": {"region": "R1"}`. Cited
+  views keep the region's cells.
+- **Sending Snapshots to Clerk:** in a widget linked to Clerk, SNAP's dialog has
+  SEND TO CLERK. The Snapshot is saved in Clerk's folder and waits, with its
+  note, above Clerk's question box (× removes one); several go with the next
+  question, which shows them, and Clerk receives each image, note and the state
+  of the view when it was taken. `clerk.attach(path_or_snapshot, note)` does the
+  same from Python; at most `Clerk.MAX_ATTACHMENTS` (6) wait at a time.
 
 ### Changed
 
@@ -153,9 +173,13 @@ All notable changes to Celldega are documented here. This project follows
   attributes and label sets, and the Clustergram's columns), and it is offered
   settings it could not use before: `cell_attribute`, `xy`, `layers`,
   `image_source` and `channels` on the Landscape, `order`, `crop`, `dendrogram`
-  and `selection` on the Clustergram. A request can no longer set what Clerk
-  isn't offered (`selected_cells`, `sliders`, `annotations`, the Clustergram's
-  camera). Cited views and captions may also set `cell_attribute` and `xy`.
+  and `selection` on the Clustergram, and `sliders`, `selected_cells`, the
+  Clustergram's camera (`view`) and `annotations`: Clerk can set everything the
+  setters take. A request is refused when it would change or clear a Clustergram
+  label the scientist set. Cited views and captions may also set
+  `cell_attribute`, `xy` and `sliders`. Clerk now also reads the Landscape's
+  sliders and selected-cell count, and the Clustergram's camera, crop and
+  dendrogram cut.
 - **`apply_state(changes, dry_run=True)`** on a Landscape or Clustergram checks
   a change and returns what it would do, without changing anything.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be

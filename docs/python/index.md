@@ -135,8 +135,9 @@ and [Atera breast cancer](../examples/tutorial_notebooks/Atera_Breast_Cancer_Lan
 
 ## nbhd: define and analyze neighborhoods
 
-`nbhd` builds alpha shapes around cell groups, regular hextile grids, and
-inward/outward gradients around a region. Its functions summarize neighborhood
+`nbhd` builds alpha shapes around cell groups, regular hextile grids,
+inward/outward gradients around a region, and regions where chosen cells gather
+(`find_regions`). Its functions summarize neighborhood
 expression and cell-type composition and calculate overlap or bordering
 relationships. Geometry is represented by a `GeoDataFrame`; summaries are
 `AnnData` or `MuData` objects that can be clustered and visualized.

@@ -146,6 +146,16 @@ def _work_markdown(steps: list[dict]) -> str:
             parts.append(f"- **Clerk was told:** {step.get('text', '')}")
         elif kind == "pause":
             parts.append(f"- _{step.get('text', '')}_")
+        elif kind == "attachment":
+            # A Snapshot the scientist sent with the question.
+            line = f"- **Sent by the scientist:** {step.get('widget') or 'view'} Snapshot"
+            if step.get("text"):
+                line += f" “{step['text']}”"
+            if step.get("description"):
+                line += f": {step['description']}"
+            if step.get("path"):
+                line += f" (`{step['path']}`)"
+            parts.append(line)
     return "\n\n".join(parts)
 
 

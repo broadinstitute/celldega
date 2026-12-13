@@ -6,6 +6,8 @@
  * title and a description. SAVE sends both to Python, which writes the PNG (with the
  * record embedded) and an optional .md explanation, and replies with the path.
  * Without a notebook transport, SAVE downloads the PNG with its saved-view record.
+ * With a Clerk linked (the `clerk_linked` trait), SEND TO CLERK saves it in Clerk's
+ * folder instead and adds it to the Snapshots waiting for the next question there.
  */
 
 import { screenshot_png } from '../viz/png';
@@ -170,12 +172,21 @@ export const add_pic_button = (
       '#2c7fb8'
     );
     const cancel = text_button('CANCEL', 'Close without saving (Esc)');
-    actions.append(cancel, save);
+    // A widget linked to Clerk can send the Snapshot there, with its note.
+    const to_clerk =
+      typeof model?.send === 'function' && model?.get?.('clerk_linked')
+        ? text_button(
+            'SEND TO CLERK',
+            'Save it and send it to Clerk, with your note, for your next question',
+            '#2c7fb8'
+          )
+        : null;
+    actions.append(cancel, ...(to_clerk ? [to_clerk] : []), save);
     dialog.append(title, description, status, actions);
     document.body.appendChild(dialog);
     description.focus();
 
-    const submit = () => {
+    const submit = (send_to_clerk = false) => {
       if (!shot) return;
       if (typeof model?.send !== 'function') {
         if (!shot.snapshot) {
@@ -212,13 +223,16 @@ export const add_pic_button = (
         id: request_id,
         title: title.value.trim(),
         description: description.value.trim(),
+        ...(send_to_clerk ? { to_clerk: true } : {}),
         ...shot,
       });
       status.style.color = '#8a929b';
-      status.textContent = 'Saving…';
+      status.textContent = send_to_clerk ? 'Sending to Clerk…' : 'Saving…';
       save.style.pointerEvents = 'none';
+      if (to_clerk) to_clerk.style.pointerEvents = 'none';
     };
-    save.addEventListener('click', submit);
+    save.addEventListener('click', () => submit());
+    to_clerk?.addEventListener('click', () => submit(true));
     cancel.addEventListener('click', close);
     dialog.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') close();
@@ -243,15 +257,18 @@ export const add_pic_button = (
     if (!status || msg.id !== request_id) return true;
     if (msg.event === 'pic_saved') {
       status.style.color = '#2c7fb8';
-      status.textContent = `Saved ${msg.path}`;
+      status.textContent = msg.to_clerk
+        ? `Sent to Clerk (saved ${msg.path})`
+        : `Saved ${msg.path}`;
       setTimeout(close, 1500);
     } else {
       status.style.color = '#c0392b';
       status.textContent = `Not saved: ${msg.error}`;
-      const save = [...dialog.querySelectorAll('[role="button"]')].find(
-        (b) => b.textContent === 'SAVE'
-      );
-      if (save) save.style.pointerEvents = '';
+      [...dialog.querySelectorAll('[role="button"]')]
+        .filter((b) => ['SAVE', 'SEND TO CLERK'].includes(b.textContent))
+        .forEach((b) => {
+          b.style.pointerEvents = '';
+        });
     }
     return true;
   };

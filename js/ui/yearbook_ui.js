@@ -25,6 +25,7 @@ import {
   bar_callback_gene,
   get_bar_highlight_opacity,
 } from './bar_plot';
+import { CONTROL_FONT_SIZE } from './control_style';
 import { add_dataset_menu } from './dataset_dropdown';
 import { set_gene_search } from './gene_search';
 import { make_image_source_control } from './image_source';
@@ -41,152 +42,230 @@ import { make_button } from './text_buttons';
 // Counter for unique datalist IDs to prevent contamination between instances
 let yearbook_datalist_counter = 0;
 
+const FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "San Francisco", "Helvetica Neue", Helvetica, Arial, sans-serif';
+
+// The control panel's text-button colors (CELL, TRX, IMG: see make_button).
+const ACTIVE = 'blue';
+const INACTIVE = 'gray';
+const INPUT_BORDER = '#d3d3d3';
+const INPUT_INVALID = '#ff6666';
+
 /**
- * Create the query UI box for searching cells by cluster and/or gene
- * @param {object} viz_state - Visualization state
- * @param {function} on_query_change - Callback when query changes
- * @returns {HTMLElement} Query container element
+ * A bold capital text button, like the panel's CELL and TRX: a <button> (so
+ * it takes keyboard focus) drawn as text, its color giving its state.
+ *
+ * @param {string} label - Its text, in capitals.
+ * @param {function} on_click - Called when it is clicked.
+ * @param {string} [aria_label] - Its accessible name, where the text is a symbol.
+ * @returns {HTMLButtonElement}
  */
-const make_query_container = (viz_state, on_query_change) => {
+const make_text_button = (label, on_click, aria_label = null) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  if (aria_label) button.setAttribute('aria-label', aria_label);
+  Object.assign(button.style, {
+    border: 'none',
+    background: 'transparent',
+    padding: '0',
+    margin: '0',
+    fontFamily: FONT_FAMILY,
+    fontSize: CONTROL_FONT_SIZE,
+    fontWeight: 'bold',
+    lineHeight: '13px',
+    color: ACTIVE,
+    cursor: 'pointer',
+    userSelect: 'none',
+  });
+  button.onclick = on_click;
+  return button;
+};
+
+/** Shows a text button as usable (blue) or not (gray, and disabled). */
+const set_text_button = (button, usable, color = ACTIVE) => {
+  button.disabled = !usable;
+  button.style.color = usable ? color : INACTIVE;
+  button.style.cursor = usable ? 'pointer' : 'default';
+};
+
+/**
+ * One labeled input of the query box: CLUSTER or GENE, with suggestions.
+ *
+ * @param {string} label - The label, in capitals.
+ * @param {string[]} names - The suggestions.
+ * @param {string} list_id - A page-unique id for its datalist.
+ * @returns {{row: HTMLElement, input: HTMLInputElement}}
+ */
+const make_query_input = (label, names, list_id) => {
+  const row = document.createElement('label');
+  Object.assign(row.style, {
+    display: 'flex',
+    alignItems: 'center',
+    height: '16px',
+  });
+
+  const text = document.createElement('span');
+  text.textContent = label;
+  Object.assign(text.style, {
+    width: '44px',
+    flex: 'none',
+    fontFamily: FONT_FAMILY,
+    fontSize: CONTROL_FONT_SIZE,
+    fontWeight: 'bold',
+    color: '#333',
+  });
+
+  // As the gene search's input.
+  const input = document.createElement('input');
+  input.type = 'text';
+  Object.assign(input.style, {
+    width: '90px',
+    height: '12px',
+    fontSize: '11px',
+    border: `1px solid ${INPUT_BORDER}`,
+    borderRadius: '0',
+    padding: '1pt 2pt',
+    margin: '0',
+  });
+
+  const datalist = document.createElement('datalist');
+  datalist.id = list_id;
+  input.setAttribute('list', list_id);
+  (names || []).forEach((name) => {
+    const option = document.createElement('option');
+    option.value = name;
+    datalist.appendChild(option);
+  });
+
+  row.append(text, input, datalist);
+  return { row, input };
+};
+
+/**
+ * The page controls, one row under the query box: ◀ 1 / 4 ▶ START MID END.
+ * The arrows gray out at the ends; START, MID or END is blue on its page.
+ *
+ * @param {object} viz_state - Visualization state.
+ * @param {function} handle_page_change - Called with a new page number.
+ * @returns {HTMLElement} The row.
+ */
+const make_pagination_container = (viz_state, handle_page_change) => {
+  const container = document.createElement('div');
+  container.className = 'pagination_container';
+  Object.assign(container.style, {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    marginTop: '3px',
+    paddingTop: '3px',
+    borderTop: `1px solid ${INPUT_BORDER}`,
+    fontFamily: FONT_FAMILY,
+    fontSize: CONTROL_FONT_SIZE,
+    fontWeight: 'bold',
+    whiteSpace: 'nowrap',
+  });
+
+  const pages = () => {
+    const { cells, num_rows, num_cols } = viz_state.yearbook;
+    const total = get_total_pages(cells.length, num_rows, num_cols);
+    return { total, mid: Math.floor((total - 1) / 2), end: total - 1 };
+  };
+  const go_to = (page) => {
+    if (page !== viz_state.yearbook.current_page) handle_page_change(page);
+  };
+
+  const prev_button = make_text_button(
+    '◀',
+    () => go_to(Math.max(0, viz_state.yearbook.current_page - 1)),
+    'Previous page'
+  );
+  const page_text = document.createElement('span');
+  page_text.className = 'page_text';
+  Object.assign(page_text.style, {
+    minWidth: '30px',
+    textAlign: 'center',
+    color: '#333',
+  });
+  const next_button = make_text_button(
+    '▶',
+    () => go_to(Math.min(pages().end, viz_state.yearbook.current_page + 1)),
+    'Next page'
+  );
+
+  const start_button = make_text_button('START', () => go_to(0));
+  const mid_button = make_text_button('MID', () => go_to(pages().mid));
+  const end_button = make_text_button('END', () => go_to(pages().end));
+  start_button.style.marginLeft = '4px';
+
+  const update_pagination_ui = () => {
+    const { total, mid, end } = pages();
+    const page = viz_state.yearbook.current_page;
+    page_text.textContent = `${page + 1} / ${total}`;
+    set_text_button(prev_button, page > 0);
+    set_text_button(next_button, page < end);
+    start_button.style.color = page === 0 ? ACTIVE : INACTIVE;
+    mid_button.style.color = page === mid ? ACTIVE : INACTIVE;
+    end_button.style.color = page === end ? ACTIVE : INACTIVE;
+  };
+
+  // Store update function in viz_state for external updates
+  viz_state.yearbook.update_pagination_ui = update_pagination_ui;
+  update_pagination_ui();
+
+  container.append(
+    prev_button,
+    page_text,
+    next_button,
+    start_button,
+    mid_button,
+    end_button
+  );
+  return container;
+};
+
+/**
+ * The query box, which searches cells by cluster and/or gene, with the page
+ * controls stacked under it: one column of the control panel.
+ *
+ * @param {object} viz_state - Visualization state.
+ * @param {function} on_query_change - Called with a new query.
+ * @param {function} handle_page_change - Called with a new page number.
+ * @returns {HTMLElement} The column.
+ */
+const make_query_container = (
+  viz_state,
+  on_query_change,
+  handle_page_change
+) => {
   const container = document.createElement('div');
   container.className = 'query_container';
-  container.style.display = 'flex';
-  container.style.flexDirection = 'column';
-  container.style.marginLeft = '5px';
-  container.style.marginTop = '3px';
-  container.style.minWidth = '130px';
-  container.style.maxWidth = '150px';
+  Object.assign(container.style, {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 'none',
+    width: '140px',
+    marginLeft: '5px',
+    marginTop: '4px',
+    gap: '2px',
+    fontFamily: FONT_FAMILY,
+  });
 
-  // Title
-  const title = document.createElement('div');
-  title.textContent = 'Query Cells';
-  title.style.fontSize = '11px';
-  title.style.fontWeight = 'bold';
-  title.style.color = '#47515b';
-  title.style.marginBottom = '3px';
-  title.style.fontFamily =
-    '-apple-system, BlinkMacSystemFont, "San Francisco", "Helvetica Neue", Helvetica, Arial, sans-serif';
-  container.appendChild(title);
-
-  // Cluster input row
-  const cluster_row = document.createElement('div');
-  cluster_row.style.display = 'flex';
-  cluster_row.style.flexDirection = 'row';
-  cluster_row.style.alignItems = 'center';
-  cluster_row.style.marginBottom = '2px';
-
-  const cluster_label = document.createElement('span');
-  cluster_label.textContent = 'Cluster:';
-  cluster_label.style.fontSize = '10px';
-  cluster_label.style.width = '42px';
-  cluster_label.style.color = '#555';
-  cluster_row.appendChild(cluster_label);
-
-  const cluster_input = document.createElement('input');
-  cluster_input.type = 'text';
-  cluster_input.placeholder = '';
-  cluster_input.style.width = '70px';
-  cluster_input.style.height = '16px';
-  cluster_input.style.fontSize = '11px';
-  cluster_input.style.border = '1px solid #d3d3d3';
-  cluster_input.style.borderRadius = '2px';
-  cluster_input.style.padding = '1px 3px';
-
-  // Create cluster datalist for autocomplete with unique ID
+  // Unique datalist ids keep several Yearbooks on a page apart.
   yearbook_datalist_counter += 1;
   const instance_id = `${yearbook_datalist_counter}_${Date.now()}`;
-  const cluster_datalist = document.createElement('datalist');
-  cluster_datalist.id = `yearbook_cluster_datalist_${instance_id}`;
-  cluster_input.setAttribute('list', cluster_datalist.id);
-
-  // Populate with cluster names from cluster_counts
-  if (viz_state.cats.cluster_counts) {
-    viz_state.cats.cluster_counts.forEach((item) => {
-      const option = document.createElement('option');
-      option.value = item.name;
-      cluster_datalist.appendChild(option);
-    });
-  }
-
-  cluster_row.appendChild(cluster_input);
-  cluster_row.appendChild(cluster_datalist);
-  container.appendChild(cluster_row);
-
-  // Gene input row
-  const gene_row = document.createElement('div');
-  gene_row.style.display = 'flex';
-  gene_row.style.flexDirection = 'row';
-  gene_row.style.alignItems = 'center';
-  gene_row.style.marginBottom = '3px';
-
-  const gene_label = document.createElement('span');
-  gene_label.textContent = 'Gene:';
-  gene_label.style.fontSize = '10px';
-  gene_label.style.width = '42px';
-  gene_label.style.color = '#555';
-  gene_row.appendChild(gene_label);
-
-  const gene_input = document.createElement('input');
-  gene_input.type = 'text';
-  gene_input.placeholder = '';
-  gene_input.style.width = '70px';
-  gene_input.style.height = '16px';
-  gene_input.style.fontSize = '11px';
-  gene_input.style.border = '1px solid #d3d3d3';
-  gene_input.style.borderRadius = '2px';
-  gene_input.style.padding = '1px 3px';
-
-  // Create gene datalist for autocomplete with unique ID
-  const gene_datalist = document.createElement('datalist');
-  gene_datalist.id = `yearbook_gene_datalist_${instance_id}`;
-  gene_input.setAttribute('list', gene_datalist.id);
-
-  // Populate with gene names
-  if (viz_state.genes.gene_names) {
-    viz_state.genes.gene_names.forEach((gene) => {
-      const option = document.createElement('option');
-      option.value = gene;
-      gene_datalist.appendChild(option);
-    });
-  }
-
-  gene_row.appendChild(gene_input);
-  gene_row.appendChild(gene_datalist);
-  container.appendChild(gene_row);
-
-  // Query button
-  const button_row = document.createElement('div');
-  button_row.style.display = 'flex';
-  button_row.style.flexDirection = 'row';
-  button_row.style.gap = '5px';
-
-  const query_button = document.createElement('button');
-  query_button.textContent = 'Query';
-  query_button.style.padding = '3px 10px';
-  query_button.style.fontSize = '11px';
-  query_button.style.cursor = 'pointer';
-  query_button.style.border = '1px solid #8797ff';
-  query_button.style.borderRadius = '3px';
-  query_button.style.backgroundColor = '#8797ff';
-  query_button.style.color = 'white';
-  query_button.style.fontWeight = 'bold';
-
-  query_button.onmouseenter = () => {
-    query_button.style.backgroundColor = '#6677ee';
-  };
-  query_button.onmouseleave = () => {
-    query_button.style.backgroundColor = '#8797ff';
-  };
-
-  const clear_button = document.createElement('button');
-  clear_button.textContent = 'Clear';
-  clear_button.style.padding = '3px 8px';
-  clear_button.style.fontSize = '11px';
-  clear_button.style.cursor = 'pointer';
-  clear_button.style.border = '1px solid #d3d3d3';
-  clear_button.style.borderRadius = '3px';
-  clear_button.style.backgroundColor = '#f0f0f0';
-  clear_button.style.color = '#555';
+  const cluster = make_query_input(
+    'CLUSTER',
+    (viz_state.cats.cluster_counts || []).map((item) => item.name),
+    `yearbook_cluster_datalist_${instance_id}`
+  );
+  const gene = make_query_input(
+    'GENE',
+    viz_state.genes.gene_names,
+    `yearbook_gene_datalist_${instance_id}`
+  );
+  const cluster_input = cluster.input;
+  const gene_input = gene.input;
 
   // Build query object and trigger callback
   const execute_query = () => {
@@ -200,23 +279,14 @@ const make_query_container = (viz_state, on_query_change) => {
     const valid_gene =
       !gene_value || viz_state.genes.gene_names?.includes(gene_value);
 
-    if (!valid_cluster) {
-      cluster_input.style.borderColor = '#ff6666';
-      return;
-    } else {
-      cluster_input.style.borderColor = '#d3d3d3';
-    }
+    cluster_input.style.borderColor = valid_cluster
+      ? INPUT_BORDER
+      : INPUT_INVALID;
+    if (!valid_cluster) return;
+    gene_input.style.borderColor = valid_gene ? INPUT_BORDER : INPUT_INVALID;
+    if (!valid_gene) return;
 
-    if (!valid_gene) {
-      gene_input.style.borderColor = '#ff6666';
-      return;
-    } else {
-      gene_input.style.borderColor = '#d3d3d3';
-    }
-
-    // Build query object
     const query = {};
-
     if (cluster_value) {
       // Use the current cell attribute for cluster filtering (e.g., 'leiden')
       // inst_cell_attr is the attribute from meta_cell (AnnData obs columns)
@@ -224,7 +294,6 @@ const make_query_container = (viz_state, on_query_change) => {
       const cluster_attr = viz_state.cats.inst_cell_attr || 'leiden';
       query.cluster = { attr: cluster_attr, value: cluster_value };
     }
-
     if (gene_value) {
       query.gene = gene_value;
     }
@@ -235,9 +304,7 @@ const make_query_container = (viz_state, on_query_change) => {
     }
   };
 
-  query_button.onclick = execute_query;
-
-  // Allow Enter key to trigger query
+  // Enter in either input runs the query.
   const on_enter = (event) => {
     if (event.key === 'Enter') {
       execute_query();
@@ -246,27 +313,49 @@ const make_query_container = (viz_state, on_query_change) => {
   cluster_input.addEventListener('keydown', on_enter);
   gene_input.addEventListener('keydown', on_enter);
 
-  clear_button.onclick = () => {
+  // QUERY | CLEAR, as the panel's other paired text buttons.
+  const button_row = document.createElement('div');
+  Object.assign(button_row.style, {
+    display: 'flex',
+    alignItems: 'center',
+    marginTop: '2px',
+  });
+  const query_button = make_text_button('QUERY', execute_query);
+  query_button.className = 'query_button';
+  const clear_button = make_text_button('CLEAR', () => {
     cluster_input.value = '';
     gene_input.value = '';
-    cluster_input.style.borderColor = '#d3d3d3';
-    gene_input.style.borderColor = '#d3d3d3';
-  };
+    cluster_input.style.borderColor = INPUT_BORDER;
+    gene_input.style.borderColor = INPUT_BORDER;
+  });
+  clear_button.className = 'query_clear_button';
+  clear_button.style.color = INACTIVE;
+  const divider = document.createElement('span');
+  divider.textContent = '|';
+  Object.assign(divider.style, {
+    fontSize: CONTROL_FONT_SIZE,
+    fontWeight: 'bold',
+    margin: '0 4px',
+  });
 
-  button_row.appendChild(query_button);
-  button_row.appendChild(clear_button);
-  container.appendChild(button_row);
-
-  // Status text (shows current query info)
+  // What the last query found, after the buttons.
   const status_text = document.createElement('div');
   status_text.className = 'query_status';
-  status_text.style.fontSize = '10px';
-  status_text.style.color = '#888';
-  status_text.style.marginTop = '3px';
-  status_text.style.maxHeight = '30px';
-  status_text.style.overflow = 'hidden';
-  status_text.style.textOverflow = 'ellipsis';
-  container.appendChild(status_text);
+  Object.assign(status_text.style, {
+    minWidth: '0',
+    marginLeft: '8px',
+    fontSize: CONTROL_FONT_SIZE,
+    color: '#888',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  });
+  button_row.append(query_button, divider, clear_button, status_text);
+
+  container.append(cluster.row, gene.row, button_row);
+  container.appendChild(
+    make_pagination_container(viz_state, handle_page_change)
+  );
 
   // Store references for external updates
   viz_state.yearbook.query_ui = {
@@ -275,6 +364,7 @@ const make_query_container = (viz_state, on_query_change) => {
     status_text,
     update_status: (message) => {
       status_text.textContent = message;
+      status_text.title = message;
     },
   };
 
@@ -335,201 +425,6 @@ export const make_slider_container = (class_name) => {
   slider_container.style.marginLeft = '2px';
   slider_container.style.marginTop = '2px';
   return slider_container;
-};
-
-/**
- * Create pagination controls for the yearbook
- */
-const make_pagination_container = (viz_state, handle_page_change) => {
-  const container = document.createElement('div');
-  container.className = 'pagination_container';
-  container.style.display = 'flex';
-  container.style.flexDirection = 'column';
-  container.style.alignItems = 'center';
-  container.style.justifyContent = 'center';
-  container.style.marginLeft = '10px';
-  container.style.marginRight = '10px';
-  container.style.minWidth = '100px';
-
-  const { cells, num_rows, num_cols, current_page } = viz_state.yearbook;
-  const total_pages = get_total_pages(cells.length, num_rows, num_cols);
-
-  // Colors for quick nav buttons
-  const active_color = '#8797ff'; // Blue when at position
-  const inactive_color = 'gray'; // Gray when not at position
-
-  // Page indicator
-  const page_text = document.createElement('div');
-  page_text.className = 'page_text';
-  page_text.style.fontSize = '12px';
-  page_text.style.fontWeight = 'bold';
-  page_text.style.color = '#47515b';
-  page_text.style.marginBottom = '5px';
-  page_text.style.fontFamily =
-    '-apple-system, BlinkMacSystemFont, "San Francisco", "Helvetica Neue", Helvetica, Arial, sans-serif';
-  page_text.textContent = `${current_page + 1} / ${total_pages}`;
-
-  // Arrow button container
-  const button_container = document.createElement('div');
-  button_container.style.display = 'flex';
-  button_container.style.flexDirection = 'row';
-  button_container.style.gap = '5px';
-
-  // Previous button
-  const prev_button = document.createElement('button');
-  prev_button.textContent = '◀';
-  prev_button.setAttribute('aria-label', 'Previous page');
-  prev_button.style.padding = '4px 8px';
-  prev_button.style.cursor = 'pointer';
-  prev_button.style.border = '1px solid #d3d3d3';
-  prev_button.style.borderRadius = '4px';
-  prev_button.style.backgroundColor = current_page > 0 ? '#f0f0f0' : '#e0e0e0';
-  prev_button.style.color = current_page > 0 ? '#333' : '#999';
-  prev_button.disabled = current_page === 0;
-
-  prev_button.onclick = () => {
-    if (viz_state.yearbook.current_page > 0) {
-      const new_page = viz_state.yearbook.current_page - 1;
-      handle_page_change(new_page);
-    }
-  };
-
-  // Next button
-  const next_button = document.createElement('button');
-  next_button.textContent = '▶';
-  next_button.setAttribute('aria-label', 'Next page');
-  next_button.style.padding = '4px 8px';
-  next_button.style.cursor = 'pointer';
-  next_button.style.border = '1px solid #d3d3d3';
-  next_button.style.borderRadius = '4px';
-  next_button.style.backgroundColor =
-    current_page < total_pages - 1 ? '#f0f0f0' : '#e0e0e0';
-  next_button.style.color = current_page < total_pages - 1 ? '#333' : '#999';
-  next_button.disabled = current_page >= total_pages - 1;
-
-  next_button.onclick = () => {
-    const _total_pages = get_total_pages(
-      viz_state.yearbook.cells.length,
-      viz_state.yearbook.num_rows,
-      viz_state.yearbook.num_cols
-    );
-    if (viz_state.yearbook.current_page < _total_pages - 1) {
-      const new_page = viz_state.yearbook.current_page + 1;
-      handle_page_change(new_page);
-    }
-  };
-
-  // Quick navigation button container (Start, Mid, End)
-  const quick_nav_container = document.createElement('div');
-  quick_nav_container.style.display = 'flex';
-  quick_nav_container.style.flexDirection = 'row';
-  quick_nav_container.style.gap = '8px';
-  quick_nav_container.style.marginTop = '5px';
-
-  // Helper to create quick nav text buttons
-  const create_quick_nav_button = (label) => {
-    const btn = document.createElement('span');
-    btn.textContent = label;
-    btn.style.fontSize = '11px';
-    btn.style.fontWeight = 'bold';
-    btn.style.cursor = 'pointer';
-    btn.style.fontFamily =
-      '-apple-system, BlinkMacSystemFont, "San Francisco", "Helvetica Neue", Helvetica, Arial, sans-serif';
-    btn.style.userSelect = 'none';
-    return btn;
-  };
-
-  // Start button
-  const start_button = create_quick_nav_button('START');
-  start_button.style.color = current_page === 0 ? active_color : inactive_color;
-  start_button.onclick = () => {
-    if (viz_state.yearbook.current_page !== 0) {
-      handle_page_change(0);
-    }
-  };
-
-  // Mid button
-  const mid_page = Math.floor((total_pages - 1) / 2);
-  const mid_button = create_quick_nav_button('MID');
-  mid_button.style.color =
-    current_page === mid_page ? active_color : inactive_color;
-  mid_button.onclick = () => {
-    const _total_pages = get_total_pages(
-      viz_state.yearbook.cells.length,
-      viz_state.yearbook.num_rows,
-      viz_state.yearbook.num_cols
-    );
-    const _mid_page = Math.floor((_total_pages - 1) / 2);
-    if (viz_state.yearbook.current_page !== _mid_page) {
-      handle_page_change(_mid_page);
-    }
-  };
-
-  // End button
-  const end_page = total_pages - 1;
-  const end_button = create_quick_nav_button('END');
-  end_button.style.color =
-    current_page === end_page ? active_color : inactive_color;
-  end_button.onclick = () => {
-    const _total_pages = get_total_pages(
-      viz_state.yearbook.cells.length,
-      viz_state.yearbook.num_rows,
-      viz_state.yearbook.num_cols
-    );
-    const _end_page = _total_pages - 1;
-    if (viz_state.yearbook.current_page !== _end_page) {
-      handle_page_change(_end_page);
-    }
-  };
-
-  const update_pagination_ui = () => {
-    const _total_pages = get_total_pages(
-      viz_state.yearbook.cells.length,
-      viz_state.yearbook.num_rows,
-      viz_state.yearbook.num_cols
-    );
-    const _current_page = viz_state.yearbook.current_page;
-    const _mid_page = Math.floor((_total_pages - 1) / 2);
-    const _end_page = _total_pages - 1;
-
-    page_text.textContent = `${_current_page + 1} / ${_total_pages}`;
-
-    // Update arrow buttons
-    prev_button.disabled = _current_page === 0;
-    prev_button.style.backgroundColor =
-      _current_page > 0 ? '#f0f0f0' : '#e0e0e0';
-    prev_button.style.color = _current_page > 0 ? '#333' : '#999';
-
-    next_button.disabled = _current_page >= _total_pages - 1;
-    next_button.style.backgroundColor =
-      _current_page < _total_pages - 1 ? '#f0f0f0' : '#e0e0e0';
-    next_button.style.color =
-      _current_page < _total_pages - 1 ? '#333' : '#999';
-
-    // Update quick nav button colors
-    start_button.style.color =
-      _current_page === 0 ? active_color : inactive_color;
-    mid_button.style.color =
-      _current_page === _mid_page ? active_color : inactive_color;
-    end_button.style.color =
-      _current_page === _end_page ? active_color : inactive_color;
-  };
-
-  // Store update function in viz_state for external updates
-  viz_state.yearbook.update_pagination_ui = update_pagination_ui;
-
-  button_container.appendChild(prev_button);
-  button_container.appendChild(next_button);
-
-  quick_nav_container.appendChild(start_button);
-  quick_nav_container.appendChild(mid_button);
-  quick_nav_container.appendChild(end_button);
-
-  container.appendChild(page_text);
-  container.appendChild(button_container);
-  container.appendChild(quick_nav_container);
-
-  return container;
 };
 
 /**
@@ -1051,15 +946,12 @@ export const make_yearbook_ui_container = (
 
   ui_container.appendChild(ctrl_container);
 
-  // The query box and page controls come first, at the panel's left: in a
-  // Yearbook narrower than its controls, the gene search at the right scrolls.
-  const query_container = make_query_container(viz_state, handle_query_change);
-  ctrl_container.appendChild(query_container);
-  const pagination_container = make_pagination_container(
-    viz_state,
-    handle_page_change
+  // The query box, with the page controls under it, comes first, at the
+  // panel's left: in a Yearbook narrower than its controls, the gene search at
+  // the right scrolls.
+  ctrl_container.appendChild(
+    make_query_container(viz_state, handle_query_change, handle_page_change)
   );
-  ctrl_container.appendChild(pagination_container);
 
   ctrl_container.appendChild(viz_state.containers.image);
   ctrl_container.appendChild(cell_container);

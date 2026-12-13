@@ -276,6 +276,65 @@ describe('Clerk panel', () => {
     expect(el.querySelector('a.clerk-image-view')).toBeNull();
   });
 
+  test('Snapshots sent to Clerk wait above the question box; x removes one', async () => {
+    const { el, model } = await render({
+      attachments: [
+        { id: 'a1', title: 'Border', note: 'GENE1 high', thumb: 'QUFB' },
+        { id: 'a2', note: 'the other area', thumb: 'QkJC' },
+      ],
+    });
+    const tray = el.querySelector('.clerk-tray');
+    expect(tray.hidden).toBe(false);
+    const items = [...tray.querySelectorAll('.clerk-tray-item')];
+    expect(items.map((item) => item.title)).toEqual([
+      'Border: GENE1 high',
+      'the other area',
+    ]);
+    expect(tray.textContent).toContain(
+      '2 Snapshots will go with your next question, with their notes.'
+    );
+    // It sits right above the question box.
+    expect(tray.nextSibling.querySelector('textarea')).toBeTruthy();
+    items[1].querySelector('.clerk-tray-remove').click();
+    expect(model.get('request')).toEqual(
+      expect.objectContaining({ remove_attachment: 'a2' })
+    );
+    model.set('attachments', []);
+    expect(tray.hidden).toBe(true);
+  });
+
+  test('a question shows the Snapshots sent with it, with their notes', async () => {
+    const { el, model } = await render({
+      messages: [
+        {
+          role: 'user',
+          content: 'How do these differ?',
+          attachments: [
+            {
+              title: 'Border',
+              note: 'GENE1 high',
+              thumb: 'QUFB',
+              snapshots: { landscape: { state: { view: { zoom: 3 } } } },
+            },
+            { note: 'the other area', thumb: 'QkJC' },
+          ],
+        },
+      ],
+    });
+    const images = [...el.querySelectorAll('.clerk-sent-image img')];
+    expect(images.map((img) => img.src.slice(-4))).toEqual(['QUFB', 'QkJC']);
+    const notes = [...el.querySelectorAll('.clerk-sent-note')];
+    expect(notes.map((n) => n.textContent)).toEqual([
+      'Border: GENE1 high',
+      'the other area',
+    ]);
+    const show = [...el.querySelectorAll('.clerk-image-view')].find(
+      (link) => link.textContent === 'Show this view'
+    );
+    expect(show).toBeTruthy();
+    expect(model).toBeTruthy();
+  });
+
   test('views Clerk changed appear in the turn as Snapshots to return to', async () => {
     const snapshots = { yearbook: { state: { cells: ['c1', 'c2'] } } };
     const { el, model } = await render({

@@ -17,6 +17,9 @@ from .llm import extract_actions, extract_findings, extract_views
 
 
 PROTOCOL_VERSION = 2  # 2 adds the ``correct`` request after a refused action
+#: The ``reads`` (lookup results) a host's ``apply`` result may hold: any of them
+#: sends the results back to the model for another round.
+LOOKUPS = ("genes", "markers", "enrichr", "pubmed", "regions")
 
 
 def run_turn(
@@ -122,7 +125,7 @@ def run_turn(
                 return
             continue
         reads = result.get("reads") or {}
-        has_reads = any(reads.get(key) for key in ("genes", "markers", "enrichr", "pubmed"))
+        has_reads = any(reads.get(key) for key in LOOKUPS)
         evidence = yield {
             "kind": "observe",
             "actions": actions,

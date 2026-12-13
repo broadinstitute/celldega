@@ -60,8 +60,9 @@ SETTINGS: dict[str, tuple[Setting, ...]] = {
         ),
         Setting(
             "zoom_to",
-            '"zoom_to": {"clusters": ["A"]} frames those clusters\' cells ({"cells": '
-            '["<cell name>"]} frames cells by name); in the spatial view only.',
+            '"zoom_to": {"clusters": ["A"]} frames those clusters\' cells ({"region": "R1"} '
+            'frames a region from a regions lookup, {"cells": ["<cell name>"]} cells by '
+            "name); in the spatial view only.",
         ),
         Setting(
             "view",
@@ -98,15 +99,20 @@ SETTINGS: dict[str, tuple[Setting, ...]] = {
         ),
         Setting(
             "sliders",
-            actions=False,
-            withheld="display tuning (opacity, transcript size) the scientist does by hand; "
-            "a saved or caption view may carry it",
+            '"sliders": {"cell": 40, "nbhd": 50, "trx": {"size": 100, "opacity": 100}} sets '
+            "the CELL slider (cell size, 0 to 100), the NBHD slider (neighborhood opacity, 0 "
+            "to 100) and the TRX slider's transcript size (100 is full size) and opacity (0 "
+            "to 150; past 100 it dims cells for genes many cells express highly); give only "
+            "the ones to change. The Landscape state lists their current values.",
         ),
         Setting(
             "selected_cells",
-            actions=False,
+            '"selected_cells": {"region": "R1"} selects a region\'s cells (from a regions '
+            'lookup), which the Landscape then highlights; ["<cell name>", ...] selects cells '
+            "by name, [] clears the selection. It replaces the scientist's selection.",
             views=False,
-            withheld="the scientist's own cell selection; Clerk shows cells with the Yearbook",
+            withheld="a selection can hold thousands of names; a view frames a region with "
+            "zoom_to instead",
         ),
     ),
     "clustergram": (
@@ -167,16 +173,18 @@ SETTINGS: dict[str, tuple[Setting, ...]] = {
         ),
         Setting(
             "view",
-            actions=False,
-            withheld="the heatmap's camera, in units Clerk is not shown (focus_gene and crop "
-            "go by name); a saved or caption view may carry it",
+            '"view": {"target": [x, y], "zoom": [x_zoom, y_zoom]} moves the heatmap camera, '
+            "in the units the Clustergram state gives for its camera (zoom 0 shows the whole "
+            "matrix); to go to rows or columns by name, use focus_gene or crop.",
         ),
         Setting(
             "annotations",
-            actions=False,
+            '"annotations": {"col": {"attribute": "<name>", "values": {"A": "<label>"}, '
+            '"colors": {"<label>": "#1f77b4"}}} replaces an axis\'s labels ("row" likewise; '
+            "null clears the axis), only when the scientist asks; labels the scientist set "
+            "must stay as they are.",
             views=False,
-            withheld="replaces an axis's labels wholesale (for reopening saved cases); Clerk "
-            "labels with categories",
+            withheld="an edit, not a view",
         ),
     ),
 }

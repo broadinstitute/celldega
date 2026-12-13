@@ -38,11 +38,13 @@ def test_keys_offered_in_requests_and_views() -> None:
         offered = set(settings.ACTION_KEYS[name]) | set(settings.VIEW_KEYS[name])
         resolved = {s.key for s in settings.SETTINGS[name] if s.resolved}
         assert offered - resolved <= set(WIDGETS[name].APPLY_STATE_KEYS)
-    # The scientist's own selection and wholesale label replacement are not Clerk's.
-    assert "selected_cells" not in settings.ACTION_KEYS["landscape"]
+    # Clerk may set every setting; a view leaves out edits and long name lists.
+    for name in WIDGETS:
+        own = {s.key for s in settings.SETTINGS[name] if not s.resolved}
+        assert own <= set(settings.ACTION_KEYS[name])
     assert "selected_cells" not in settings.VIEW_KEYS["landscape"]
-    assert "annotations" not in settings.ACTION_KEYS["clustergram"]
     assert "annotations" not in settings.VIEW_KEYS["clustergram"]
+    assert "view" in settings.VIEW_KEYS["clustergram"]
     # An edit is not a view; a view carries display settings a caption may set.
     assert "categories" in settings.ACTION_KEYS["clustergram"]
     assert "categories" not in settings.VIEW_KEYS["clustergram"]
@@ -72,7 +74,9 @@ def test_describe_lists_settings_limits_and_names() -> None:
     assert "Use at most one of zoom_to, view and reset_view at a time." in plain
     assert '"spatial" or "umap" or "xy"' in plain
     assert "image_source" not in plain  # only where there is a second image
-    assert "sliders" not in plain and "selected_cells" not in plain
+    assert '"sliders": {"cell": 40' in plain and "100 is full size" in plain
+    assert '"selected_cells": {"region": "R1"}' in plain
+    assert '{"region": "R1"} frames a region from a regions lookup' in plain
     assert "{" + "spaces" + "}" not in plain
 
     here = "\n".join(
@@ -109,7 +113,8 @@ def test_describe_the_clustergram() -> None:
     assert '"matrix"' not in one
     assert "Its columns (2, whether or not in view): A, B" in one
     assert '"categories"' in one and "(Not in a cited view.)" in one
-    assert '"annotations"' not in one and '"view"' not in one
+    assert '"annotations"' in one and "labels the scientist set must stay" in one
+    assert '"view": {"target": [x, y], "zoom": [x_zoom, y_zoom]}' in one
     several = "\n".join(
         settings.describe("clustergram", {"matrices": ["First", "Second"], "columns": ["A"]})
     )
@@ -130,4 +135,5 @@ def test_the_prompts_come_from_the_table() -> None:
     assert settings.view_settings_summary() in SYSTEM_PROMPT
     for key in settings.told("landscape", "views", ("*",)):
         assert key in settings.view_settings_summary()
-    assert "sliders" not in settings.view_settings_summary()
+    assert "sliders" in settings.view_settings_summary()
+    assert "selected_cells" not in settings.view_settings_summary()

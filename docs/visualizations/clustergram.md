@@ -1,16 +1,13 @@
 # Clustergram
 
 `Clustergram` uses **hierarchical bi-clustering** to organize both axes of a
-high-dimensional matrix: genes/features by their expression patterns, and
-cells, clusters, neighborhoods, or samples by their similarity. The heatmap
-or dot plot makes these relationships visible alongside dendrograms.
-
-For single-cell expression, a common workflow starts by identifying cell
-groups with tools such as
-[Scanpy's Leiden clustering](https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html).
-Celldega can summarize expression within those groups, then hierarchically
-cluster the genes and groups to explore marker programs and relationships
-between cell populations.
+high-dimensional matrix, genes or features by their expression patterns and
+cells, clusters, neighborhoods or samples by their similarity, and shows the
+result as a heatmap or dot plot with dendrograms. For single-cell expression,
+a common workflow finds cell groups first, for example with
+[Scanpy's Leiden clustering](https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html),
+then summarizes expression within each group and clusters the genes and groups
+to explore marker programs and how cell populations relate.
 
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>

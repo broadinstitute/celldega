@@ -169,6 +169,7 @@ def build_prompt(
     matrix_states: dict[str, dict] | None = None,
     matrices: list[dict] | None = None,
     has_yearbook_image: bool = False,
+    attachments: list[dict] | None = None,
 ) -> str:
     """Assemble the prompt for one question from the gathered evidence.
 
@@ -207,6 +208,9 @@ def build_prompt(
             not on screen (``{name: state}``, see :mod:`celldega.clerk.matrices`).
         matrices: The Clustergram's matrices, ``[{name, description, on_screen,
             rows, cols}]``, listed with their descriptions (see :func:`format_matrices`).
+        attachments: Snapshots the scientist sent with the question, each
+            ``{"title", "note", "widget", "state"}`` (see
+            :func:`format_attachments`); their images follow the views' screenshots.
     """
     parts: list[str] = []
 
@@ -268,7 +272,8 @@ def build_prompt(
     if yearbook_text:
         parts += ["## Yearbook (what the scientist sees)", yearbook_text, ""]
 
-    parts += _images_section(has_image, has_yearbook_image)
+    parts += _images_section(has_image, has_yearbook_image, attached=len(attachments or ()))
+    parts += format_attachments(attachments)
 
     if notes:
         parts += ["## Evidence notes", *(f"- {note}" for note in notes), ""]
@@ -374,6 +379,19 @@ def _annotated(names: list[str], attributes: list[dict]) -> list[str]:
     return out
 
 
+#: Most names of a Clustergram crop listed.
+MAX_CROP_LISTED = 40
+
+
+def _rounded(value, digits: int = 4):
+    """Numbers (or lists of them) to ``digits`` significant digits, for the prompt."""
+    if isinstance(value, list | tuple):
+        return [_rounded(v, digits) for v in value]
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return float(f"{value:.{digits}g}")
+    return value
+
+
 def format_clustergram_state(
     state: dict | None, *, max_value_rows: int = 25, max_value_cols: int = 20
 ) -> str:
@@ -412,15 +430,39 @@ def format_clustergram_state(
             )
 
         groups = axis.get("groups") or {}
+        cut = groups.get("cut_percent")
         if groups.get("groups"):
-            cut = groups.get("cut_percent")
             rendered = [
                 f"{g['name']} ({g.get('size', len(g.get('members', [])))}): "
                 + ", ".join(g.get("members") or [])
                 for g in groups["groups"]
             ]
             head = f"{label} dendrogram groups" + (f" at {cut}% cut" if cut is not None else "")
-            lines.append(f"{head}: " + " | ".join(rendered))
+            more = (
+                f" (+{groups['n_groups'] - len(groups['groups'])} more groups)"
+                if groups.get("truncated") and groups.get("n_groups")
+                else ""
+            )
+            lines.append(f"{head}: " + " | ".join(rendered) + more)
+        elif cut is not None:
+            lines.append(f"{label} dendrogram cut at {cut}%")
+
+    camera = state.get("view")
+    if isinstance(camera, dict) and camera.get("target") is not None:
+        lines.append(
+            f"Heatmap camera: target {_rounded(camera.get('target'))}, zoom "
+            f"{_rounded(camera.get('zoom'))} (zoom 0 shows the whole matrix)"
+        )
+    crop = state.get("crop") or {}
+    crop_counts = (state.get("selection") or {}).get("crop") or {}
+    for axis, label in (("row", "rows"), ("col", "columns")):
+        names = [str(n) for n in crop.get(axis) or []]
+        if names:
+            shown = ", ".join(names[:MAX_CROP_LISTED])
+            more = f", +{len(names) - MAX_CROP_LISTED} more" if len(names) > MAX_CROP_LISTED else ""
+            lines.append(f"Cropped to {len(names)} {label}: {shown}{more}")
+        elif crop_counts.get(axis):
+            lines.append(f"Cropped to {crop_counts[axis]} {label}")
 
     level = state.get("marker_level")
     if level:
@@ -559,6 +601,9 @@ def format_landscape_state(state: dict | None, neighborhoods: list[dict] | None 
                     for name, channel in list(channels.items())[:12]
                 )
             )
+        sliders = _format_sliders(state.get("sliders"))
+        if sliders:
+            lines.append(f"Sliders: {sliders}")
         color_by = state.get("color_by")
         if color_by and color_by != "cluster":
             lines.append(f"Cells colored by gene expression: {color_by}")
@@ -566,6 +611,8 @@ def format_landscape_state(state: dict | None, neighborhoods: list[dict] | None 
             lines.append("Highlighted clusters: " + ", ".join(state["selected_clusters"]))
         else:
             lines.append("Cells colored by cluster; nothing selected")
+        if isinstance(state.get("selected_cells"), int) and state["selected_cells"]:
+            lines.append(f"Selected cells: {state['selected_cells']} (drawn highlighted)")
         viewport = state.get("viewport") or {}
         if viewport.get("clusters"):
             lines.append(
@@ -598,6 +645,122 @@ def format_landscape_state(state: dict | None, neighborhoods: list[dict] | None 
             f"Drawn neighborhood {nbhd.get('name') or '(unnamed)'} ({nbhd.get('space')}): "
             f"{nbhd.get('n_cells', 0)} cells" + (f"; clusters {mix}" if mix else "")
         )
+    return "\n".join(lines)
+
+
+_SLIDER_NAMES = {"cell": "cell size", "nbhd": "neighborhood opacity", "trx": "transcript"}
+
+
+def _format_sliders(sliders) -> str:
+    """A Landscape's sliders (``{"cell": 30, "trx": {"size": 50, ...}}``) as text."""
+    if not isinstance(sliders, dict):
+        return ""
+    parts = []
+    for key, value in sliders.items():
+        name = _SLIDER_NAMES.get(key, str(key))
+        if isinstance(value, dict):
+            parts += [
+                f"{name} {part} {number:g}"
+                for part, number in value.items()
+                if isinstance(number, int | float) and not isinstance(number, bool)
+            ]
+        elif isinstance(value, int | float) and not isinstance(value, bool):
+            parts.append(f"{name} {value:g}")
+    return ", ".join(parts)
+
+
+def _region_shape(elongation) -> str:
+    """A region's shape in words, from its elongation (longest over shortest spread)."""
+    try:
+        value = float(elongation)
+    except (TypeError, ValueError):
+        return "shape unknown"
+    if not value < 3:  # also infinite: cells in a line
+        return f"elongated (elongation {value:.3g})"
+    return f"{'oval' if value >= 1.6 else 'round'} (elongation {value:.2g})"
+
+
+#: Most categories of a region's composition listed.
+MAX_REGION_COMPOSITION = 6
+
+
+def format_regions(
+    *,
+    query,
+    regions: list[dict],
+    matched: int,
+    total: int,
+    radius: list,
+    spacing: list,
+    min_cells: int,
+    found: int,
+    by: str | None,
+) -> str:
+    """A regions lookup's result as text for Clerk: what matched, how cells were
+    linked, and each region listed (its size, center, shape and the cells inside
+    it), with how to show one. Positions are in the AnnData's ``obsm["spatial"]``
+    units; only these summaries are sent, never cell values or positions.
+
+    Args:
+        query: The query, as Clerk wrote it.
+        regions: The regions listed, each with ``name``, ``dataset``, ``n_cells``,
+            ``n_inside``, ``x``, ``y``, ``width``, ``height``, ``area``,
+            ``elongation`` and ``composition`` (``{category: share}``).
+        matched: Cells the query matched.
+        total: Cells in the AnnData.
+        radius: The linking radius per dataset.
+        spacing: The typical distance between neighboring cells, per dataset.
+        min_cells: Fewest matching cells in a region.
+        found: Regions found (more than listed when capped).
+        by: The obs column the composition counts.
+    """
+    wanted = json.dumps(query, separators=(",", ":"))
+    if len(wanted) > 300:
+        wanted = wanted[:297] + "..."
+    head = f"Regions lookup: {matched:,} of {total:,} cells match the query {wanted}"
+    if not matched:
+        return head + "; no regions."
+    radii = sorted({float(f"{r:.3g}") for r in radius if r})
+    gaps = [s for s in spacing if s]
+    how = f"{radii[0]:g}" if len(radii) == 1 else "from " + " to ".join(f"{r:g}" for r in radii)
+    if len(radii) == 1 and len(gaps) == 1:
+        how += (
+            f" ({radii[0] / gaps[0]:.1f}x the typical distance between neighboring cells, "
+            f"{gaps[0]:.3g})"
+        )
+    head += (
+        f". Matching cells within {how} of each other are linked (positions in the "
+        f"AnnData's obsm['spatial'] units); "
+    )
+    if not found:
+        return head + (
+            f"no group of at least {min_cells} lies together. A larger radius or a "
+            "smaller min_cells finds looser groups."
+        )
+    head += f"{found} region{'s' if found != 1 else ''} of at least {min_cells}"
+    if len(regions) < found:
+        head += f", the {len(regions)} largest listed"
+    lines = [head + ":"]
+    for region in regions:
+        where = f" (dataset {region['dataset']})" if region.get("dataset") else ""
+        mix = ", ".join(
+            f"{name} {round(100 * share)}%"
+            for name, share in list((region.get("composition") or {}).items())[
+                :MAX_REGION_COMPOSITION
+            ]
+        )
+        lines.append(
+            f"- {region['name']}{where}: {int(region['n_cells'])} matching cells, "
+            f"{int(region['n_inside'])} cells inside its outline; "
+            f"{region['width']:.3g} x {region['height']:.3g} across, centered at "
+            f"({region['x']:.4g}, {region['y']:.4g}); {_region_shape(region['elongation'])}"
+            + (f"; inside by {by}: {mix}" if mix else "")
+        )
+    name = regions[0]["name"]
+    lines.append(
+        f'Show a region on the Landscape with "zoom_to": {{"region": "{name}"}}, or '
+        f'select its matching cells with "selected_cells": {{"region": "{name}"}}.'
+    )
     return "\n".join(lines)
 
 
@@ -687,7 +850,29 @@ def describe_anndata(
     graph = _describe_graph(adata)
     if graph:
         parts.append(graph)
+    positions = _describe_positions(adata)
+    if positions:
+        parts.append(positions)
     return "\n".join(parts)
+
+
+def _describe_positions(adata, key: str = "spatial") -> str:
+    """One line about the AnnData's cell positions: their extent, never the
+    positions ("" without them)."""
+    import numpy as np
+
+    obsm = getattr(adata, "obsm", None)
+    try:
+        if obsm is None or key not in obsm:
+            return ""
+        xy = np.asarray(obsm[key])[:, :2].astype(float)
+        low, high = np.nanmin(xy, axis=0), np.nanmax(xy, axis=0)
+    except Exception:  # unusual or backed arrays: say nothing
+        return ""
+    return (
+        f"cell positions (obsm '{key}'; x {low[0]:.4g} to {high[0]:.4g}, y {low[1]:.4g} "
+        f"to {high[1]:.4g}): find where chosen cells gather with a regions lookup."
+    )
 
 
 def _describe_graph(adata, key: str = "spatial_connectivities") -> str:
@@ -1051,6 +1236,20 @@ def _format_history(
             if len(detail) > MAX_HISTORY_DETAIL:
                 detail = detail[:MAX_HISTORY_DETAIL].rstrip() + " [cut short]"
             text = f"{str(text).strip()}\n{detail}"
+        sent = m.get("attachments") if m["role"] == "user" else None
+        if sent:
+            # Snapshots sent with a question: what they were, not their images.
+            text = (
+                f"{str(text).strip()}\n(Sent with snapshots: "
+                + "; ".join(
+                    f"{str(a.get('widget') or 'view').title()}"
+                    + (f' "{a["title"]}"' if a.get("title") else "")
+                    + (f" ({a['note']})" if a.get("note") else "")
+                    for a in sent
+                    if isinstance(a, dict)
+                )
+                + ")"
+            )
         groups[-1].append(f"{labels[m['role']]}: {str(text).strip()}")
     lines = [line for group in groups[-max_questions:] for line in group] if max_questions else []
     # Drop the oldest lines until the transcript fits the character budget.
@@ -1214,29 +1413,64 @@ def build_follow_up(
     return "\n".join(parts)
 
 
-#: How each linked view is named to Clerk.
-def _images_section(has_image: bool, has_yearbook_image: bool, *, new: bool = False) -> list[str]:
-    """The prompt's note on the attached images, in the order they are attached."""
+def _images_section(
+    has_image: bool, has_yearbook_image: bool, *, new: bool = False, attached: int = 0
+) -> list[str]:
+    """The prompt's note on the attached images, in the order they are attached:
+    the views' screenshots, then ``attached`` snapshots the scientist sent."""
+    kind = "a new screenshot" if new else "a screenshot"
     shots = []
     if has_image:
-        shots.append("the current Landscape view")
+        shots.append(f"{kind} of the current Landscape view")
     if has_yearbook_image:
         shots.append(
-            "the Yearbook's portraits: the cells of its current page, in the order "
-            "listed under Yearbook (left to right, top to bottom), each centered on its "
-            "cell, with the tissue image, cell outlines and, for the genes it is colored "
-            "by, their transcripts as dots"
+            f"{kind} of the Yearbook's portraits: the cells of its current page, in the "
+            "order listed under Yearbook (left to right, top to bottom), each centered on "
+            "its cell, with the tissue image, cell outlines and, for the genes it is "
+            "colored by, their transcripts as dots"
+        )
+    if attached:
+        shots.append(
+            f"the {attached} snapshot{'s' if attached != 1 else ''} the scientist sent, "
+            'numbered as under "Snapshots the scientist sent"'
         )
     if not shots:
         return []
-    kind = "a new screenshot" if new else "a screenshot"
-    if len(shots) == 1:
-        return ["## Image", f"Attached: {kind} of {shots[0]}.", ""]
-    return [
-        "## Images",
-        f"Attached, in this order: {kind} of {shots[0]}; then {kind} of {shots[1]}.",
-        "",
+    if len(shots) == 1 and not attached:
+        return ["## Image", f"Attached: {shots[0]}.", ""]
+    return ["## Images", "Attached, in this order: " + "; then ".join(shots) + ".", ""]
+
+
+#: Most characters of one attached snapshot's state sent to Clerk.
+MAX_ATTACHMENT_STATE_CHARS = 4000
+
+
+def format_attachments(attachments: list[dict] | None) -> list[str]:
+    """The prompt section on snapshots the scientist sent with a question: each one's
+    title, the scientist's note and the state of the view when it was taken."""
+    if not attachments:
+        return []
+    parts = [
+        "## Snapshots the scientist sent",
+        "The scientist took these snapshots, perhaps at other moments or of other "
+        "views than those shown now, and sent them with this question. Their notes "
+        "say what they are showing you; read the images with them.",
     ]
+    for number, item in enumerate(attachments, start=1):
+        widget = str(item.get("widget") or "view").title()
+        title = str(item.get("title") or "").strip()
+        head = f"{number}. {widget}" + (f': "{title}"' if title else "")
+        parts.append(head)
+        note = str(item.get("note") or "").strip()
+        if note:
+            parts.append(f"   The scientist's note: {note}")
+        state = str(item.get("state") or "").strip()
+        if state:
+            if len(state) > MAX_ATTACHMENT_STATE_CHARS:
+                state = state[:MAX_ATTACHMENT_STATE_CHARS] + " [...]"
+            parts.append("   The view when it was taken:")
+            parts += [f"   {line}" for line in state.splitlines()]
+    return [*parts, ""]
 
 
 VIEW_NAMES = {
@@ -1265,6 +1499,7 @@ def build_next_question(
     matrix_states: dict[str, dict] | None = None,
     matrices: list[dict] | None = None,
     has_yearbook_image: bool = False,
+    attachments: list[dict] | None = None,
 ) -> str:
     """The message for a new question in a conversation that continues one session.
 
@@ -1292,7 +1527,10 @@ def build_next_question(
         if text:
             changed.append(title)
             parts += [f"## {title} now (changed since you last saw it)", text, ""]
-    parts += _images_section(has_image, has_yearbook_image, new=True)
+    parts += _images_section(
+        has_image, has_yearbook_image, new=True, attached=len(attachments or ())
+    )
+    parts += format_attachments(attachments)
     if unchanged:
         parts += [
             "## Unchanged",
@@ -1313,6 +1551,11 @@ def build_next_question(
     return "\n".join(parts)
 
 
+def _attachment_images(attachments: list[dict] | None) -> list[str]:
+    """The images of the snapshots the scientist sent, in their order."""
+    return [str(item["image_b64"]) for item in attachments or () if item.get("image_b64")]
+
+
 def _join(names: list[str]) -> str:
     names = [str(n) for n in names]
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
@@ -1327,22 +1570,26 @@ def next_question(
     model: str = "",
     timeout: int = DEFAULT_TIMEOUT,
     effort: str = "",
+    attachments: list[dict] | None = None,
     **evidence,
 ) -> str:
     """Ask a new question in a started :class:`Session`, sending only what changed
-    (see :func:`build_next_question`)."""
+    (see :func:`build_next_question`), and any snapshots the scientist sent with it
+    (each with its ``image_b64``)."""
     if not session.started:
         raise ValueError("start the session with ask(..., session=session) first")
     prompt = build_next_question(
         question,
         has_image=bool(image_b64),
         has_yearbook_image=bool(yearbook_image_b64),
+        attachments=attachments,
         **evidence,
     )
     return run_claude(
         prompt,
         image_b64=image_b64,
         yearbook_image_b64=yearbook_image_b64,
+        extra_images=_attachment_images(attachments),
         model=model,
         timeout=timeout,
         effort=effort,
@@ -1358,6 +1605,7 @@ def run_claude(
     effort: str = "",
     session: Session | None = None,
     yearbook_image_b64: str | None = None,
+    extra_images: list[str] | None = None,
 ) -> str:
     """Call the ``claude`` CLI (no tools) and return the answer text.
 
@@ -1377,6 +1625,8 @@ def run_claude(
         session: Optional :class:`Session`. Without one the call is single-shot and
             nothing is saved; with one, the first call starts the session and later
             calls resume it.
+        extra_images: More base64 PNGs, attached after those two (snapshots the
+            scientist sent).
     """
     if not claude_available():
         raise ClerkBackendError(
@@ -1398,7 +1648,7 @@ def run_claude(
         cmd += ["--effort", effort]
 
     stdin_data: str | None = None
-    images = [image for image in (image_b64, yearbook_image_b64) if image]
+    images = [image for image in (image_b64, yearbook_image_b64, *(extra_images or ())) if image]
     if images:
         # Multimodal: stream-json in requires stream-json out + --verbose.
         cmd += [
@@ -1509,12 +1759,15 @@ def ask(
     matrix_states: dict[str, dict] | None = None,
     matrices: list[dict] | None = None,
     yearbook_image_b64: str | None = None,
+    attachments: list[dict] | None = None,
 ) -> str:
     """Build the prompt from evidence (and earlier turns) and run the model.
 
     With a :class:`Session`, this starts it; continue with :func:`follow_up`.
     ``image_b64`` is the Landscape's screenshot and ``yearbook_image_b64`` the
-    Yearbook's portraits (each attached when given).
+    Yearbook's portraits (each attached when given). ``attachments`` are snapshots
+    the scientist sent with the question (see :func:`format_attachments`), each with
+    its image as ``image_b64``, attached after those.
     """
     prompt = build_prompt(
         question,
@@ -1537,11 +1790,13 @@ def ask(
         briefing=briefing,
         history_questions=history_questions,
         history_chars=history_chars,
+        attachments=attachments,
     )
     return run_claude(
         prompt,
         image_b64=image_b64,
         yearbook_image_b64=yearbook_image_b64,
+        extra_images=_attachment_images(attachments),
         model=model,
         timeout=timeout,
         effort=effort,

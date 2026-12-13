@@ -59,6 +59,46 @@ describe('add_pic_button', () => {
       (b) => b.textContent === label
     );
 
+  test('with a Clerk linked, SEND TO CLERK sends the Snapshot there', () => {
+    const { ui } = panel();
+    const model = {
+      send: jest.fn(),
+      get: (key) => (key === 'clerk_linked' ? true : undefined),
+    };
+    const pic = add_pic_button(ui, {
+      model,
+      capture: () => ({ snapshot: SAVED }),
+    });
+    pic.button.click();
+    expect(action('SAVE')).toBeTruthy();
+    dialog().querySelector('textarea').value = 'High in the border';
+    action('SEND TO CLERK').click();
+    expect(model.send).toHaveBeenCalledWith({
+      event: 'pic',
+      id: 1,
+      title: '',
+      description: 'High in the border',
+      to_clerk: true,
+      snapshot: SAVED,
+    });
+    expect(dialog().textContent).toContain('Sending to Clerk…');
+    pic.on_message({
+      event: 'pic_saved',
+      id: 1,
+      path: 'clerk_files/screenshots/a.png',
+      to_clerk: true,
+    });
+    expect(dialog().textContent).toContain(
+      'Sent to Clerk (saved clerk_files/screenshots/a.png)'
+    );
+  });
+
+  test('without a Clerk linked there is no SEND TO CLERK', () => {
+    const { pic } = setup();
+    pic.button.click();
+    expect(action('SEND TO CLERK')).toBeUndefined();
+  });
+
   test('sits in the search row, just before the logo, as an all-caps text button', () => {
     const { row, logo, pic } = setup();
     expect(pic.button.textContent).toBe('SNAP');

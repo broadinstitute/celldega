@@ -55,7 +55,7 @@ import { update_dendro_from_slider } from './dendro_slider';
 import { is_gene_axis, make_gene_info_box } from './gene_info';
 import { set_gene_search, set_matrix_row_search } from './gene_search';
 import { make_image_source_control } from './image_source';
-import { embed_logo_in_search, make_logo_button } from './logo';
+import { embed_logo_in_search, pin_logo } from './logo';
 import { init_matrix_cat_bars } from './matrix_cat_bars';
 import { make_matrix_dropdown } from './matrix_dropdown';
 import {
@@ -118,8 +118,8 @@ export const make_ui_container = () => {
   // The control panel's columns (IMG/CELL/TRX/etc.) have fixed pixel widths
   // and don't wrap. When the host page is narrower than their combined
   // width (e.g. embedded in a docs article column), scroll horizontally
-  // instead of squeezing/overlapping the logo button pinned at the right
-  // (see make_logo_button's flex-shrink:0).
+  // instead of squeezing them; the logo stays in the top-right corner (see
+  // pin_logo).
   ui_container.style.overflowX = 'auto';
 
   // Vertical wheel gestures over a control panel never scroll the page. A
@@ -592,8 +592,12 @@ export const make_matrix_ui_container = (deck_mat, layers_mat, viz_state) => {
     );
   }
 
-  // The logo shares the search row, sized to the gene info box below it.
-  embed_logo_in_search(viz_state.row_search.input, 'clustergram', '100%');
+  // The search row, sized to the gene info box below it; the logo, small, in
+  // the panel's top-right corner whatever its width.
+  embed_logo_in_search(viz_state.row_search.input, 'clustergram', '100%', {
+    with_logo: false,
+  });
+  pin_logo(ui_container, 'clustergram');
 
   return ui_container;
 };
@@ -1723,17 +1727,16 @@ export const make_ist_ui_container = (
     : is_orbit_technology(technology)
       ? 'cell-cloud'
       : 'landscape';
-  // The logo lives in the gene search row (sized to the description box
-  // below it) rather than taking its own column; without a gene search it
-  // falls back to the panel's top-right corner.
+  // The gene search row is sized to the description box below it; the logo,
+  // small, sits in the panel's top-right corner whatever its width.
   if (hasGenes && viz_state.genes.gene_search_input?.parentNode) {
     embed_logo_in_search(
       viz_state.genes.gene_search_input,
       logoDocsPath,
-      '141px'
+      '141px',
+      { with_logo: false }
     );
-  } else {
-    ui_container.appendChild(make_logo_button(logoDocsPath));
   }
+  pin_logo(ui_container, logoDocsPath);
   return ui_container;
 };

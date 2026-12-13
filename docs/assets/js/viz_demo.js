@@ -105,13 +105,16 @@ const pointer = (type) =>
  * @param {number} [options.caption_size=26] - Caption font size in px.
  * @param {number} [options.pace=1] - Stretches the script's waits, captions,
  *   camera moves and drags (2 plays it at half speed).
+ * @param {HTMLElement} [options.frame] - What the button, captions and bar are
+ *   placed over (the inset taken from it): by default the largest canvas in
+ *   `el`; `el` itself for a demo across several linked views.
  * @returns {{play: () => Promise<void>, stop: () => void, remove: () => void}}
  */
 export const add_demo = (
   el,
   viz,
   script,
-  { inset = {}, caption_size = CAPTION_SIZE, pace = 1 } = {}
+  { inset = {}, caption_size = CAPTION_SIZE, pace = 1, frame = null } = {}
 ) => {
   if (getComputedStyle(el).position === 'static')
     el.style.position = 'relative';
@@ -222,9 +225,11 @@ export const add_demo = (
   // The largest canvas, in the element's pixels (the whole element without one).
   const canvas_box = () => {
     const box = el.getBoundingClientRect();
-    const canvas = [...el.querySelectorAll('canvas')]
-      .map((each) => each.getBoundingClientRect())
-      .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    const canvas = frame
+      ? frame.getBoundingClientRect()
+      : [...el.querySelectorAll('canvas')]
+          .map((each) => each.getBoundingClientRect())
+          .sort((a, b) => b.width * b.height - a.width * a.height)[0];
     const view = canvas?.width ? canvas : box;
     return {
       left: view.left - box.left,
@@ -347,6 +352,19 @@ export const add_demo = (
     triangle.style.opacity = on ? '1' : '0.5';
     triangle.style.fill = on ? 'red' : 'black';
   };
+  // Scrolling over the button zooms the view under it, as anywhere else.
+  button.addEventListener(
+    'wheel',
+    (event) => {
+      button.style.pointerEvents = 'none';
+      const below = document.elementFromPoint(event.clientX, event.clientY);
+      button.style.pointerEvents = 'all';
+      if (!below || below === event.target) return;
+      event.preventDefault();
+      below.dispatchEvent(new WheelEvent('wheel', event));
+    },
+    { passive: false }
+  );
   button.addEventListener('mouseenter', () => lit(true));
   button.addEventListener('mouseleave', () => lit(false));
   button.addEventListener('focus', () => lit(true));
@@ -431,6 +449,16 @@ export const add_demo = (
   const point = (target) => {
     const box = el.getBoundingClientRect();
     if (!target) return null;
+    // A place in an element: {in: element, at: [x, y]}, fractions of its box.
+    if (target.in) {
+      const inside = element(target.in);
+      if (!inside) return null;
+      const rect = inside.getBoundingClientRect();
+      return [
+        rect.left - box.left + target.at[0] * rect.width,
+        rect.top - box.top + target.at[1] * rect.height,
+      ];
+    }
     if (typeof target === 'string' || target instanceof Element) {
       const found = element(target);
       if (!found) return null;
@@ -690,6 +718,114 @@ export const add_demo = (
         window.dispatchEvent(pointer('pointerup'));
         hold_dot(false);
         rest_dot();
+      }
+    },
+    /**
+     * Show a message going from one view to another, as linked views send
+     * one: a line drawn from `from` to `to` (places, as `click` takes them),
+     * and a dot labeled `label` travelling along it. Await it, then make the
+     * change the message brings.
+     */
+    send: async (from, to, label = '', { ms = 1500 } = {}) => {
+      const a = point(from);
+      const b = point(to);
+      if (!a || !b) return;
+      // Bowed to one side, so a message and its answer take different paths.
+      const bend = 0.22;
+      const control = [
+        (a[0] + b[0]) / 2 + (b[1] - a[1]) * bend,
+        (a[1] + b[1]) / 2 - (b[0] - a[0]) * bend,
+      ];
+      const line = svg_el(
+        'path',
+        { d: `M${a} Q${control} ${b}`, fill: 'none' },
+        {
+          stroke: DOT_COLOR,
+          strokeWidth: '3px',
+          strokeLinecap: 'round',
+          opacity: '0.85',
+          transition: 'opacity 400ms',
+        }
+      );
+      svg.insertBefore(line, dot);
+      const length = line.getTotalLength();
+      line.style.strokeDasharray = `${length}`;
+      line.style.strokeDashoffset = `${length}`;
+      const packet = svg_el('g', {}, { transition: 'opacity 400ms' });
+      const ball = svg_el(
+        'circle',
+        { r: DOT_RADIUS + 1 },
+        {
+          fill: DOT_COLOR,
+          stroke: 'white',
+          strokeWidth: '2px',
+          filter: 'drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.6))',
+        }
+      );
+      packet.append(ball);
+      if (label) {
+        const words = svg_el(
+          'text',
+          { x: 14, y: -12 },
+          {
+            fontFamily: FONT,
+            fontWeight: '900',
+            fontSize: `${Math.round(caption_size * 0.6)}px`,
+            fill: 'black',
+          }
+        );
+        words.textContent = label;
+        packet.append(words);
+        // On the side of the dot with room for it, within the frame.
+        const frame_box = canvas_box();
+        if (
+          b[0] + words.getBBox().width + 24 >
+          frame_box.left + frame_box.width
+        ) {
+          words.setAttribute('x', -14);
+          words.setAttribute('text-anchor', 'end');
+        }
+        const box = words.getBBox();
+        packet.insertBefore(
+          svg_el(
+            'rect',
+            {
+              x: box.x - 5,
+              y: box.y - 2,
+              width: box.width + 10,
+              height: box.height + 4,
+            },
+            { fill: 'white', opacity: '0.92' }
+          ),
+          words
+        );
+      }
+      svg.insertBefore(packet, dot);
+      run?.marks.add(line);
+      run?.marks.add(packet);
+      const start = performance.now();
+      const duration = slow(ms);
+      try {
+        for (;;) {
+          const t = Math.min(1, (performance.now() - start) / duration);
+          const along = length * ease(t);
+          line.style.strokeDashoffset = `${length - along}`;
+          const at = line.getPointAtLength(along);
+          packet.setAttribute('transform', `translate(${at.x}, ${at.y})`);
+          if (t >= 1) break;
+          await pause(16);
+        }
+        ring(b);
+        await pause(250);
+      } finally {
+        line.style.opacity = '0';
+        packet.style.opacity = '0';
+        setTimeout(() => {
+          line.remove();
+          packet.remove();
+          run?.marks.delete(line);
+          run?.marks.delete(packet);
+        }, 450);
       }
     },
     /** Change the visualization's settings (`viz.apply_state`). */

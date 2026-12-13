@@ -1,3 +1,8 @@
+---
+hide:
+  - toc
+---
+
 # Landscape–Clustergram–Enrich
 
 Link a [Landscape](landscape/index.md), [Clustergram](clustergram.md), and
@@ -12,34 +17,34 @@ your own.
 
 ## Try the linked selections
 
-The three views below are live and linked:
+The Landscape and Clustergram below are live and linked; the play button shows
+the messages they send each other.
 
 1. **Click a gene in the Clustergram.** The Landscape colors cells by that
-   gene's expression, in tissue or the UMAP.
-2. **Select a cell group in the Clustergram.** The Landscape shows those cells,
-   and Enrich receives the group's top marker genes.
-3. **Select a gene group with the row dendrogram.** Enrich looks up the genes
-   in the selected library.
-4. **Select an enriched term.** Its genes are highlighted in the Clustergram.
-5. **Click a gene in Enrich.** The Clustergram zooms to that gene and the
-   Landscape colors cells by its expression.
-
-A focused gene and the enrichment gene set are kept separate: inspecting one
-gene does not replace the multi-gene enrichment query.
+   gene's expression, in tissue or the UMAP. Click it again to return to the
+   clusters.
+2. **Click a cluster in the Clustergram.** The Landscape shows that cluster's
+   cells.
+3. **Click a cluster's bar in the Landscape.** Its column label turns blue in
+   the Clustergram.
 
 <div class="linked-example" data-linked-example="spatial">
   <div data-linked-view="landscape" aria-label="Tissue view of an Atera brain hippocampus section"></div>
   <div data-linked-view="clustergram" aria-label="Clustergram of the section's cluster marker genes"></div>
-  <div data-linked-view="enrich" aria-label="Enrich panel for the selected genes"></div>
 </div>
 
 *A non-diseased human brain hippocampus section (Atera whole-transcriptome,
 fresh frozen; 91,381 cells in 26 Leiden clusters), read from
 [DegaFiles on GitHub](https://github.com/broadinstitute/celldega_atera-wta-ff-human-nd-brain)
 and a
-[clustered Matrix on Hugging Face](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/tree/main/Atera/Atera_v1_WTA_S4A_Brain_Hippocampus_ND_FF/cgm/default_clusters.zarr).
-The page is shown wide to fit the three views; the button at the left of the
-header brings the navigation back.*
+[clustered Matrix on Hugging Face](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/tree/main/Atera/Atera_v1_WTA_S4A_Brain_Hippocampus_ND_FF/cgm/default_clusters.zarr).*
+
+Adding Enrich interprets the genes you select: a cell group's top marker genes
+or a row dendrogram branch go to Enrich, a term's genes turn blue in the
+Clustergram, and a gene clicked in Enrich is zoomed to in the Clustergram and
+colors the Landscape's cells. A focused gene and the enrichment gene set are
+kept separate: inspecting one gene does not replace the multi-gene enrichment
+query. The pancreas example under [Spatial data](#spatial-data) shows all three.
 
 ## How the views connect
 

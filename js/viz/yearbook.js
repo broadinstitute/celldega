@@ -1120,6 +1120,7 @@ export const yearbook = async (
       query_ui.cluster_input.value = new_query.cluster?.value || '';
       query_ui.gene_input.value = new_query.gene || '';
       query_ui.update_status('Searching...');
+      query_ui.mark_run?.();
     }
     const inst_gene = new_query.gene;
     const [queried_cells, applied] = await Promise.all([
@@ -1183,6 +1184,7 @@ export const yearbook = async (
       await run_query(new_query);
     } catch {
       viz_state.yearbook.query_ui?.update_status('Query failed');
+      viz_state.yearbook.query_ui?.mark_run?.(false);
     }
   });
 
@@ -1207,6 +1209,7 @@ export const yearbook = async (
     query_ui.cluster_input.value = opening_query.cluster?.value || '';
     query_ui.gene_input.value = opening_query.gene || '';
     query_ui.update_status(`Found ${viz_state.yearbook.cells.length} cells`);
+    query_ui.mark_run?.();
   }
 
   // The attribute menu under CELL: show cells by their clusters, another
@@ -1309,6 +1312,7 @@ export const yearbook = async (
           if (query_ui) {
             query_ui.cluster_input.value = '';
             query_ui.gene_input.value = '';
+            query_ui.mark_run?.();
           }
           return;
         }
@@ -1316,6 +1320,7 @@ export const yearbook = async (
           await run_query(new_query);
         } catch {
           viz_state.yearbook.query_ui?.update_status('Query failed');
+          viz_state.yearbook.query_ui?.mark_run?.(false);
         }
       })
     );

@@ -29,7 +29,7 @@ import { CONTROL_FONT_SIZE } from './control_style';
 import { add_dataset_menu } from './dataset_dropdown';
 import { set_gene_search } from './gene_search';
 import { make_image_source_control } from './image_source';
-import { embed_logo_in_search } from './logo';
+import { embed_logo_in_search, pin_logo } from './logo';
 import {
   make_img_layer_slider_callback,
   toggle_slider,
@@ -322,11 +322,28 @@ const make_query_container = (
   });
   const query_button = make_text_button('QUERY', execute_query);
   query_button.className = 'query_button';
+  // QUERY is blue while the boxes hold a query not yet run, gray once it has
+  // (clicking it again still runs it: a cluster's sample is drawn anew).
+  let last_run = null;
+  const typed = () => [cluster_input.value.trim(), gene_input.value.trim()];
+  const show_pending = () => {
+    const [cluster_value, gene_value] = typed();
+    const pending =
+      Boolean(cluster_value || gene_value) &&
+      !(last_run?.[0] === cluster_value && last_run?.[1] === gene_value);
+    query_button.style.color = pending ? ACTIVE : INACTIVE;
+  };
+  [cluster_input, gene_input].forEach((input) => {
+    input.addEventListener('input', show_pending);
+    input.addEventListener('change', show_pending);
+  });
+  show_pending();
   const clear_button = make_text_button('CLEAR', () => {
     cluster_input.value = '';
     gene_input.value = '';
     cluster_input.style.borderColor = INPUT_BORDER;
     gene_input.style.borderColor = INPUT_BORDER;
+    show_pending();
   });
   clear_button.className = 'query_clear_button';
   clear_button.style.color = INACTIVE;
@@ -365,6 +382,12 @@ const make_query_container = (
     update_status: (message) => {
       status_text.textContent = message;
       status_text.title = message;
+    },
+    // The boxes hold the query just run (QUERY turns gray), or, `false`, one
+    // that failed (QUERY stays blue, to try again).
+    mark_run: (ran = true) => {
+      last_run = ran ? typed() : null;
+      show_pending();
     },
   };
 
@@ -962,13 +985,14 @@ export const make_yearbook_ui_container = (
   viz_state.genes.gene_search.style.marginLeft = '5px';
 
   ctrl_container.appendChild(viz_state.genes.gene_search);
-  // The logo shares the search row, as in the Landscape: at the panel's right
-  // edge, a row of controls wider than the Yearbook ran under it.
   embed_logo_in_search(
     viz_state.genes.gene_search_input,
     'yearbook',
-    viz_state.genes.gene_search.style.width
+    viz_state.genes.gene_search.style.width,
+    { with_logo: false }
   );
+  // The logo, small, in the panel's top-right corner whatever its width.
+  pin_logo(ui_container, 'yearbook');
 
   return ui_container;
 };

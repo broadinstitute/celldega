@@ -134,6 +134,8 @@ export const set_nbhd_layer_onclick = (deck_ist, layers_obj, viz_state) => {
 };
 
 export const toggle_nbhd_layer_visibility = (layers_obj, visible) => {
+  // A Yearbook has no neighborhoods: turning TRX or CELL on hides none.
+  if (!layers_obj.nbhd_layer) return;
   layers_obj.nbhd_layer = layers_obj.nbhd_layer.clone({
     visible,
   });

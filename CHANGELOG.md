@@ -165,6 +165,16 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Changed
 
+- **The Yearbook's query box matches its control panel:** CLUSTER and GENE
+  inputs over QUERY | CLEAR in the panel's capitals, with the page controls in
+  one line under them (◀ 1 / 8 ▶ START MID END) instead of a column of their
+  own. QUERY is blue while the boxes hold a query not yet run and gray once it
+  has. On a web page, `celldega.yearbook` also gives `get_replay_state`,
+  `apply_state` and `get_state`, as the Landscape and Clustergram do, and
+  `update_zoom(zoom)`.
+- **The Celldega logo stays in the control panel's top-right corner:** small,
+  in the Landscape, CellCloud, Yearbook and Clustergram, whatever the panel's
+  width; a panel narrower than its controls scrolls them under it.
 - **Clerk's settings come from one table** (`celldega.clerk.settings`): the
   list in its prompt, the settings a request may hold and the settings a cited
   view may hold are generated from it, and a test fails when a widget gains an
@@ -241,6 +251,9 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Fixed
 
+- **The Yearbook's TRX and CELL buttons** no longer raise an error when they
+  turn their layer back on: they hid the neighborhoods, which a Yearbook does
+  not have.
 - **Clerk is told when a view change fails.** A request Clerk could not carry
   out (an unknown cluster or setting, a gene the Landscape lacks) used to end
   the turn with only "Couldn't do that" for you, and Clerk went on believing
@@ -343,10 +356,15 @@ All notable changes to Celldega are documented here. This project follows
 - **Linked visualizations:** a new guide explains how links work whichever
   visualizations are connected (what each sends and responds to, the Python
   helpers, layouts, and `link_models` on a web page). The Landscape–Clustergram–Enrich
-  guide is now an example under it, with a live linked view of a brain section;
-  pages with a live linked example are shown wide, like the gallery's.
-- **A demo in the Clustergram guide:** the play button on its live preview walks
-  through the guide's interactions with captions, then puts the Clustergram back.
+  guide is now an example under it, with a live, linked Landscape and Clustergram
+  of a brain section side by side in the page's column, and a demo showing the
+  messages each link carries between them.
+- **Demos in the visualization guides:** the play button on the live previews of
+  the Landscape, CellCloud, Yearbook and Clustergram guides walks through each
+  guide's interactions with captions, then puts the view back. A dot shows each
+  click, drag, pan and zoom where a person would make it; a bar along the bottom
+  grows a segment a section, names a section when pointed at and plays it when
+  clicked; the × or Escape stops the demo.
 - The Landscape and Yearbook guides show the dataset menu, a group landscape and a
   multiverse Yearbook.
 

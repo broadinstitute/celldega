@@ -267,10 +267,11 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
 }
 
 /* Live linked examples in the "Linked visualizations" guides
-   (docs/assets/js/linked_examples.js): the views side by side, across the
-   window. Their pages are shown wide (hide_notebook_sidebar.js), like the
-   gallery's; the text keeps a readable measure. Narrower windows wrap. */
+   (docs/assets/js/linked_examples.js): the views side by side in the page's
+   column, which hides its table of contents to make room (about 930px).
+   Narrower windows wrap. */
 .linked-example {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 1rem;
@@ -278,25 +279,16 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
     margin: 1em 0;
 }
 .linked-example [data-linked-view="landscape"] {
-    flex: 1 1 420px;
+    flex: 1 1 360px;
     min-width: 0;
-    min-height: 650px;
+    min-height: 520px;
 }
 .linked-example [data-linked-view="clustergram"] {
-    /* 450px matrix plus its 100px canvas margin for labels/dendrogram. */
-    flex: 0 0 550px;
+    /* 340px matrix plus its 100px canvas margin for labels/dendrogram. */
+    flex: 0 0 440px;
     max-width: 100%;
-    min-height: 650px;
+    min-height: 520px;
     overflow-x: auto;
-}
-.linked-example [data-linked-view="enrich"] {
-    flex: 1 1 260px;
-    max-width: 420px;
-    min-width: 0;
-}
-.celldega-wide-notebook .md-content__inner:has(.linked-example) > :not(.linked-example) {
-    /* About the width of the text on the other guide pages. */
-    max-width: 36rem;
 }
 
 /* Notebook pages style every form as a block (".jupyter-wrapper form"), which

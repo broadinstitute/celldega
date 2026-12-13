@@ -33,8 +33,8 @@ same scale.
 
 | | Control | What it does |
 | --- | --- | --- |
-| 1 | **Query Cells** | Find cells by cluster, gene, or both; see [Querying cells](#querying-cells). |
-| 2 | Pages | Move between pages of portraits. |
+| 1 | Query | Find cells by **CLUSTER**, **GENE**, or both; see [Querying cells](#querying-cells). |
+| 2 | Pages | Under the query box: move between pages of portraits. |
 | 3 | Image | **IMG** shows or hides the image, and **SNAP** saves a [Snapshot](index.md#snapshots); each channel button toggles a channel, and its slider sets the channel's brightness. |
 | 4 | **CELL** | Shows or hides the cells; the slider sets their size. The bars count the clusters of the cells shown; click a bar to show only that cluster's cells. |
 | 5 | **TRX** | Shows or hides transcripts; the slider sets their size. Click a gene's bar, or shift-click several, to show only those genes' transcripts. Two or more genes get distinct colors, and typed genes turn the bars into their key (see [Genes and transcripts](landscape/index.md#genes-and-transcripts)). |
@@ -51,16 +51,17 @@ when you zoom or change pages. Double-clicking does not zoom.
 
 ## Querying cells
 
-The **Query Cells** box finds cells in the browser, without Python:
+The query box, at the left of the control panel, finds cells in the browser,
+without Python:
 
 - **Cluster only**: a random sample of that cluster's cells.
 - **Gene only**: all cells, ranked by their expression of the gene, highest
   first; the portraits are colored by its expression.
 - **Cluster and gene**: that cluster's cells, ranked by the gene.
 
-Type a cluster or gene, choosing from the suggestions, and click **Query** or
-press ++enter++. The status line reports how many cells were found. **Clear**
-empties the boxes without changing the portraits.
+Type a cluster or gene, choosing from the suggestions, and click **QUERY** or
+press ++enter++. The status beside the buttons reports how many cells were
+found. **CLEAR** empties the boxes without changing the portraits.
 
 [![Querying glomerular endothelial cells by EMCN, zooming out, and checking cells across pages](../assets/img/visualizations/yearbook/query_review.webp){ width="880" loading=lazy }](../assets/img/visualizations/yearbook/query_review.webp)
 
@@ -71,8 +72,9 @@ are kept.*
 
 ## Paging
 
-The page indicator shows the current page and the total, such as `1 / 8`. Use
-◀ and ▶ to move one page, or **START**, **MID**, and **END** to jump.
+Under the query box, the page indicator shows the current page and the total,
+such as `1 / 8`. Use ◀ and ▶ to move one page, or **START**, **MID**, and
+**END** to jump.
 
 ## Marking cells for review
 

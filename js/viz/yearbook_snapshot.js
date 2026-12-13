@@ -132,6 +132,7 @@ export const create_yearbook_snapshot_api = ({
         yb.query_ui.cluster_input.value = saved.query.cluster?.value || '';
         yb.query_ui.gene_input.value = saved.query.gene || '';
         yb.query_ui.update_status(`${saved.cells.length} captured cells`);
+        yb.query_ui.mark_run?.();
       }
       return [
         'restored Yearbook portraits, page, zoom, selections and display',

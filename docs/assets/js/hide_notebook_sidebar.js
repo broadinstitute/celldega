@@ -26,13 +26,10 @@ function initializeNotebookLayout() {
     // generated markup is more reliable than coupling this behavior to URL
     // conventions, and makes every documentation notebook wide by default.
     // Gallery pages (docs/gallery/gallery_*.md) host full-width stand-alone
-    // visualizations, so they get the same toggle, and so do guide pages with a
-    // live linked example (a .linked-example element): several views side by
-    // side need the window's width.
+    // visualizations, so they get the same toggle.
     const isNotebookPage = Boolean(document.querySelector('.jupyter-wrapper'));
     const isGalleryExample = /\/gallery\/gallery_[^/]+\/?$/.test(window.location.pathname);
-    const isLinkedExample = Boolean(document.querySelector('.linked-example'));
-    if (!isNotebookPage && !isGalleryExample && !isLinkedExample) {
+    if (!isNotebookPage && !isGalleryExample) {
         document.body.classList.remove(WIDE_CLASS, NAV_OPEN_CLASS);
         return;
     }

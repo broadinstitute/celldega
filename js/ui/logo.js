@@ -40,10 +40,39 @@ export const make_logo_button = (docsPath) => {
 };
 
 /**
+ * Pin the logo button to the control panel's top-right corner, small: there
+ * whatever the panel's width, staying put (over a white patch) when a panel
+ * narrower than its controls scrolls them sideways.
+ *
+ * @param {HTMLElement} ui_container - The control panel (a scrolling flex row).
+ * @param {string} docsPath - Docs page the logo links to (see make_logo_button).
+ * @returns {HTMLElement} The logo button.
+ */
+export const pin_logo = (ui_container, docsPath) => {
+  const logo_button = make_logo_button(docsPath);
+  logo_button.classList.add('pinned_logo');
+  Object.assign(logo_button.style, {
+    position: 'sticky',
+    right: '0',
+    zIndex: '1',
+    display: 'flex',
+    alignSelf: 'flex-start',
+    margin: '0 0 0 auto',
+    padding: '4px 4px 3px 4px',
+    background: 'white',
+  });
+  logo_button.querySelector('img').style.height = '11px';
+  ui_container.appendChild(logo_button);
+  return logo_button;
+};
+
+/**
  * Place the logo button inside a search bar's row, right of the input, so the
  * pair spans exactly `width` (the width of the description box below it).
  * This keeps the logo out of the control panel's column flow, giving that
- * width back to the other controls.
+ * width back to the other controls. With `with_logo: false` the row holds the
+ * input alone, sized the same (the logo is pinned to the panel instead: see
+ * pin_logo).
  *
  * Must be called after `input` is attached to the DOM: the row takes the
  * input's place in its parent.
@@ -51,9 +80,15 @@ export const make_logo_button = (docsPath) => {
  * @param {HTMLInputElement} input - The search input.
  * @param {string} docsPath - Docs page the logo links to (see make_logo_button).
  * @param {string} width - CSS width of the input + logo row.
+ * @param {{with_logo?: boolean}} [options]
  * @returns {HTMLElement} The row element.
  */
-export const embed_logo_in_search = (input, docsPath, width) => {
+export const embed_logo_in_search = (
+  input,
+  docsPath,
+  width,
+  { with_logo = true } = {}
+) => {
   const row = document.createElement('div');
   row.className = 'search_logo_row';
   row.style.display = 'flex';
@@ -71,6 +106,7 @@ export const embed_logo_in_search = (input, docsPath, width) => {
   input.style.minWidth = '0';
   input.style.width = 'auto';
   row.appendChild(input);
+  if (!with_logo) return row;
 
   const logo_button = make_logo_button(docsPath);
   logo_button.style.margin = '0';

@@ -4,11 +4,12 @@
 tissue, each centered on one cell. Use it to compare many individual cells side
 by side, such as the cells with the highest expression of a gene or a sample of
 a cluster, and to mark cells for review. Its portraits can also show whole
-datasets, to compare analyses of one dataset or the datasets of a cohort; see
-[Portraits of datasets](#portraits-of-datasets). Where a
-[Landscape](landscape/index.md) is a group photo, one view under one camera, a
+datasets: a [multiverse Yearbook](#multiverse-yearbook) lets you view one dataset
+across a multiverse of different analysis approaches, and
+[portraits of datasets](#portraits-of-datasets) compare the datasets of a
+cohort. Where a [Landscape](landscape/index.md) is one view under one camera, a
 Yearbook is a page of portraits; see
-[Group photos and portraits](index.md#group-photos-and-portraits).
+[Group landscapes and multiverse Yearbooks](index.md#group-landscapes-and-portraits).
 
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
@@ -150,44 +151,55 @@ marker found in endothelial cells.
 
 For constructor arguments, see the [Viz Module API reference](../python/viz/api.md).
 
-## Portraits of datasets
+## Multiverse Yearbook {#multiverse-yearbook}
 
-With `entity="dataset"`, each portrait shows a whole dataset rather than a
-cell, so the Yearbook compares one of two things:
-
-- **One dataset in several colors**, in different outfits: pass several cell
-  attributes (`adata.obs` columns) as `color`, such as clusterings at several
-  resolutions or the domains of several spatial-domain methods. Each portrait
-  shows the same cells colored by one attribute and is titled with the
-  attribute and its number of categories. Hovering a cell lists its category
-  in every portrait.
-- **Several datasets in one color**, in the same outfit: pass the datasets'
-  names as `datasets` and the folder that holds them as `base_url`, or a list
-  of `base_url`, such as the sections of a cohort. Each portrait shows one
-  dataset, titled with its name.
-
-Several colors or several datasets make portraits of datasets on their own, so
-`entity` rarely needs to be given. A Yearbook compares one thing at a time: not
-several datasets in several colors, and not cells in several colors.
-
-The portraits share one camera: pan or zoom one and every portrait follows, each
-on its own dataset. Each portrait works like a [Landscape](landscape/index.md),
-with the same control panel, gene search, and bars. With several datasets, only
-the dataset in focus (its title in bold) loads transcripts and cell boundaries;
-zoom in on another, or click one of its cells, to bring it into focus. The grid
-is as square as fits unless `rows` or `cols` set it, and it is not paged.
+The multiverse Yearbook lets you view one dataset across a multiverse of
+different analysis approaches. Each portrait shows the whole dataset rather
+than a cell, colored by one result: pass the cell attributes (`adata.obs`
+columns) as `multiverse`, such as clusterings at several resolutions or the
+domains of several spatial-domain methods. Each portrait shows the same cells
+colored by one attribute and is titled with the attribute and its number of
+categories. Hovering a cell lists its category in every portrait.
 
 ```python
 import celldega as dega
 
+yb = dega.viz.Yearbook(
+    base_url=degafiles_url,
+    adata=adata,
+    multiverse=["leiden_0.5", "leiden_1", "banksy_domain"],
+)
+```
+
+A dictionary titles the portraits:
+`multiverse={"Leiden 0.5": "leiden_0.5", "BANKSY": "banksy_domain"}`.
+
+Categories from different runs don't correspond: cluster 3 of one clustering
+has nothing to do with cluster 3 of another, so shared colors would suggest
+links that aren't there. Match the colors to a reference first with
+[`dega.set.match_colors`](../python/set/api.md#matching-colors):
+
+```python
 # Clusterings at three resolutions, colored alike where their clusters match.
 resolutions = ["leiden_0.5", "leiden_1", "leiden_2"]
 clusterings = dega.set.concat_sets(
     [dega.SetCollection(adata, set_col=column) for column in resolutions]
 )
 dega.set.match_colors(clusterings, reference="leiden_1", adata=adata)
-yb = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, color=resolutions)
+yb = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, multiverse=resolutions)
+```
 
+A multiverse Yearbook shows whole datasets, so it does not take `cells`,
+`selection`, or `front_end_query`.
+
+## Portraits of datasets
+
+Several datasets make a portrait each, to compare the datasets of a cohort:
+pass the datasets' names as `datasets` and the folder that holds them as
+`base_url`, or a list of `base_url`, such as its sections. Each portrait shows
+one dataset, titled with its name.
+
+```python
 # The sections of a cohort, each in a folder of cohort_url named after it, and
 # one AnnData whose obs names start with each section's name (cell_name_prefix).
 yb = dega.viz.Yearbook(
@@ -199,14 +211,50 @@ yb = dega.viz.Yearbook(
 )
 ```
 
+`multiverse`, or several datasets, set `entity="dataset"` on their own, so
+`entity` rarely needs to be given. A Yearbook shows one of them at a time: not
+several datasets across a multiverse, and not cells in several colors.
+
+In a multiverse Yearbook and in portraits of datasets, the portraits share one
+camera: pan or zoom one and every portrait follows, each on its own dataset.
+Each portrait works like a [Landscape](landscape/index.md), with the same
+control panel, gene search, and bars. With several datasets, only the dataset
+in focus (its title in bold) loads transcripts and cell boundaries; zoom in on
+another, or click one of its cells, to bring it into focus. The grid is as
+square as fits unless `rows` or `cols` set it, and it is not paged.
+
 A Clustergram linked with [`dega.viz.spatial_clustergram`](../python/viz/api.md)
 works as it does with a Landscape, in the browser without a kernel. Its clusters
 show in every portrait. In a Clustergram of the overlaps of several methods'
 domains, a group of domains shows each method's domains in that method's
 portrait (see [consensus sets](../python/set/api.md#consensus-sets-across-yearbook-portraits)).
-To lay several datasets out side by side in one view instead, a group photo
+To lay several datasets out side by side in one view instead, a group landscape
 under a single camera, use a Landscape's
 [`grid`](landscape/index.md#several-datasets-in-one-view).
+
+## Cells from several datasets
+
+Portraits of cells come from one dataset at a time. To review cells across a
+cohort, give the datasets with `entity="cell"`: the Yearbook names the dataset
+shown under the **IMG** row, with a ▾, and picking another shows that
+dataset's cells. Each dataset opens on the current query (a cluster's cells,
+or the cells ranked by a gene), else on random cells.
+
+```python
+yb = dega.viz.Yearbook(
+    base_url=cohort_url,
+    datasets=["section_1", "section_2", "section_3"],
+    entity="cell",
+    front_end_query={"gene": "EPCAM"},
+)
+yb.dataset_index = 1  # show section_2 from Python
+```
+
+With one AnnData whose obs names start with each dataset's name
+(`cell_name_prefix=True`), `cells` and `selection` can name cells of any
+dataset: each dataset shows its own cells of the list, and none when it has
+none of them. The cells checked for review are kept per dataset, and
+`selected_cells` holds those of the dataset shown.
 
 ## Examples
 

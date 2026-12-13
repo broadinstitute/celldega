@@ -34,6 +34,7 @@ import {
   handle_snapshot_message,
 } from './viz/snapshot';
 import { yearbook } from './viz/yearbook';
+import { yearbook_of_datasets } from './viz/yearbook_datasets';
 import { render_clerk } from './widgets/clerk_widget';
 import { render_arrangement, render_stack_widget } from './widgets/compose';
 import { render_enrich } from './widgets/enrich_widget';
@@ -373,29 +374,70 @@ const render_yearbook = async ({ model, el }) => {
     );
   }
 
-  return yearbook(
-    el,
-    model,
-    token,
+  // The Yearbook of one dataset: `shown` says which of several it is.
+  const draw = (url, name, shown_cells, meta_cell, page, shown = null) =>
+    yearbook(
+      el,
+      model,
+      token,
+      url,
+      name,
+      shown_cells,
+      num_rows,
+      num_cols,
+      portrait_size_um,
+      portrait_gap,
+      width,
+      height,
+      meta_cell,
+      meta_cell_data.attr,
+      meta_cluster_data.result,
+      meta_cluster_data.attr,
+      segmentation,
+      creds,
+      scale_bar_microns_per_pixel,
+      page,
+      // The query now: one run since this render opens the next dataset too.
+      model.get('front_end_query') || query,
+      cell_name_prefix,
+      shown
+    );
+
+  // Cells from several datasets: one dataset at a time, chosen in the dataset
+  // menu, each with its own rows of the AnnData (viz/yearbook_datasets.js).
+  const datasets = model.get('base_urls') || [];
+  if (datasets.length > 1) {
+    let opened = false;
+    return yearbook_of_datasets({
+      model,
+      el,
+      datasets,
+      show_loading: (element, options) =>
+        show_loading(element, { ...options, delay: LOADING_DELAY_MS }),
+      draw: (index, dataset_cells, shown) => {
+        // The page the Yearbook opens on is the first dataset's.
+        const page = opened ? 0 : current_page;
+        opened = true;
+        return draw(
+          datasets[index].url,
+          datasets[index].label || dataset_name,
+          dataset_cells,
+          meta_cell_data.groups
+            ? (meta_cell_data.groups[index] ?? {})
+            : meta_cell_data.result,
+          page,
+          shown
+        );
+      },
+    });
+  }
+
+  return draw(
     base_url,
     dataset_name,
     cells,
-    num_rows,
-    num_cols,
-    portrait_size_um,
-    portrait_gap,
-    width,
-    height,
     meta_cell_data.result,
-    meta_cell_data.attr,
-    meta_cluster_data.result,
-    meta_cluster_data.attr,
-    segmentation,
-    creds,
-    scale_bar_microns_per_pixel,
-    current_page,
-    query,
-    cell_name_prefix
+    current_page
   );
 };
 

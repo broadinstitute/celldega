@@ -215,7 +215,10 @@ export const yearbook = async (
   scale_bar_microns_per_pixel = null,
   current_page = 0,
   query = {},
-  cell_name_prefix = false
+  cell_name_prefix = false,
+  // One of several datasets, shown one at a time (viz/yearbook_datasets.js):
+  // `{datasets, index, pick, cells, keep_empty}`.
+  datasets_shown = null
 ) => {
   if (width === 0) {
     width = '100%';
@@ -274,6 +277,13 @@ export const yearbook = async (
     cellCountScratch: null,
     activeCellIds: [],
   };
+
+  // The datasets and the one shown, as a Landscape keeps them: for the dataset
+  // menu (ui/dataset_dropdown.js).
+  if (datasets_shown) {
+    viz_state.base_urls = datasets_shown.datasets;
+    viz_state.obs_store.current_dataset_index.set(datasets_shown.index);
+  }
 
   viz_state.max_tiles_to_view = 50;
   viz_state.seg = {};
@@ -550,7 +560,8 @@ export const yearbook = async (
 
   // Process initial query or grab random cells if none provided
   // This must happen after ini_cell_layer which populates cell_names_array and dict_cell_cats
-  if (viz_state.yearbook.cells.length === 0) {
+  // (`keep_empty`: none of the cells Python named are in this dataset.)
+  if (viz_state.yearbook.cells.length === 0 && !datasets_shown?.keep_empty) {
     let initial_cells = [];
 
     if (Object.keys(query).length > 0) {
@@ -605,6 +616,15 @@ export const yearbook = async (
   // Viewport IDs are like "portrait-0"
   deck_yearbook.setProps({
     layerFilter: ({ layer, viewport }) => {
+      // A place on the page with no cell (the last page, or a dataset with none
+      // of the cells named) stays blank.
+      const place = /^portrait-(\d+)$/.exec(viewport.id);
+      if (
+        place &&
+        Number(place[1]) >= viz_state.yearbook.portrait_centers.length
+      ) {
+        return false;
+      }
       const layerId = layer.id;
       // Check if this is a per-portrait image layer (contains -pN- pattern)
       const portraitMatch = layerId.match(/-p(\d+)-/);
@@ -1173,8 +1193,13 @@ export const yearbook = async (
     layers_obj,
     viz_state,
     handle_page_change,
-    handle_query_change
+    handle_query_change,
+    datasets_shown?.pick
   );
+  // None of the cells Python named are in this dataset (of several).
+  if (datasets_shown?.keep_empty) {
+    viz_state.yearbook.query_ui?.update_status('No selected cells here');
+  }
   // The query the Yearbook opened with, in its query box.
   const opening_query = viz_state.yearbook.query || {};
   if (viz_state.yearbook.query_ui && Object.keys(opening_query).length) {
@@ -1228,9 +1253,15 @@ export const yearbook = async (
     );
   }
 
-  // Listen for model changes
+  // Listen for model changes, until the Yearbook is finalized: it may be drawn
+  // again for the same model (on another dataset, viz/yearbook_datasets.js).
+  const model_cleanups = [];
+  const listen = (event, handler) => {
+    viz_state.model.on(event, handler);
+    model_cleanups.push(() => viz_state.model.off?.(event, handler));
+  };
   if (Object.keys(viz_state.model).length > 0) {
-    viz_state.model.on('change:current_page', () => {
+    listen('change:current_page', () => {
       if (viz_state.yearbook.restoring) return;
       const new_page = viz_state.model.get('current_page');
       if (new_page !== viz_state.yearbook.current_page) {
@@ -1240,20 +1271,23 @@ export const yearbook = async (
 
     // Tracked so a snapshot taken right after new cells arrive (e.g. Clerk's
     // selection) waits for their portraits.
-    viz_state.model.on(
+    listen(
       'change:cells',
       tracked(async () => {
         if (viz_state.yearbook.restoring) return;
         const model_cells = viz_state.model.get('cells') || [];
         // Written back by a query just run here: already shown.
         if (same_cells(model_cells, viz_state.yearbook.cells)) return;
-        viz_state.yearbook.cells = model_cells;
+        // Of several datasets, the cells of the one shown.
+        viz_state.yearbook.cells = datasets_shown
+          ? datasets_shown.cells(model_cells)
+          : model_cells;
         await update_all_portraits();
         initViewStates();
       })
     );
 
-    viz_state.model.on('change:zoom_level', () => {
+    listen('change:zoom_level', () => {
       if (viz_state.yearbook.restoring) return;
       const new_zoom = viz_state.model.get('zoom_level');
       if (Math.abs(new_zoom - viz_state.yearbook.zoom_level) > 0.01) {
@@ -1261,7 +1295,7 @@ export const yearbook = async (
       }
     });
 
-    viz_state.model.on(
+    listen(
       'change:front_end_query',
       tracked(async () => {
         if (viz_state.yearbook.restoring) return;
@@ -1344,6 +1378,7 @@ export const yearbook = async (
     },
     finalize: () => {
       viz_state.disposed = true;
+      model_cleanups.splice(0).forEach((cleanup) => cleanup());
       snapshot_cleanups.splice(0).forEach((cleanup) => cleanup());
       review_selection.dispose();
       run_ui_cleanups(viz_state);

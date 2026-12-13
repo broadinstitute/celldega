@@ -6,10 +6,10 @@ ask where a cell type sits in the tissue, which cells express a gene, and which
 cells neighbor each other. The same cells can also be shown in a
 low dimensional embedding, such as a UMAP.
 
-A Landscape is a group photo: one view, under one camera, of one dataset or of
-several side by side. A [Yearbook](../yearbook.md) gives each dataset, or each
-analysis of one dataset, a portrait of its own; see
-[Group photos and portraits](../index.md#group-photos-and-portraits).
+A Landscape is one view, under one camera, of one dataset or of several side by
+side (a group landscape). A [Yearbook](../yearbook.md) gives each dataset, or
+each analysis of one dataset (a multiverse Yearbook), a portrait of its own; see
+[Group landscapes and multiverse Yearbooks](../index.md#group-landscapes-and-portraits).
 
 Spatial Landscapes read [DegaFiles](../../getting-started/file_formats.md#degafiles),
 loading the image, cell, and transcript tiles needed for the current view. This
@@ -284,9 +284,10 @@ walks through the same steps from a Scanpy analysis.
 
 ## Multiple datasets
 
-Pass a list of DegaFiles URLs to switch between datasets in one Landscape. A
-dropdown after **IMG** lists them, and switching keeps the selected clusters,
-genes, and view where possible:
+Pass a list of DegaFiles URLs to switch between datasets in one Landscape. The
+dataset shown is named under the **IMG** row, above the image channels, with a
+▾: click it to list the datasets. Switching keeps the selected clusters, genes,
+and view where possible:
 
 ```python
 landscape = dega.viz.Landscape(
@@ -316,12 +317,12 @@ landscape = dega.viz.Landscape(
 ### Several datasets in one view
 
 To see the datasets together, lay them out side by side with `grid`: a group
-photo, under one camera. Zoom in on a dataset, or click one of its cells, to
+landscape, under one camera. Zoom in on a dataset, or click one of its cells, to
 bring it into focus. Only the dataset in focus loads transcripts and cell
-boundaries, and the dropdown follows the focus. `grid=True` makes the grid as
-square as fits; `grid=(rows, cols)` sets it, with `None` for as many as needed,
-such as `(None, 3)`. Here one AnnData covering every dataset colors them all by
-one analysis; its obs names start with each dataset's name:
+boundaries, and a group landscape has no dataset menu. `grid=True` makes the
+grid as square as fits; `grid=(rows, cols)` sets it, with `None` for as many as
+needed, such as `(None, 3)`. Here one AnnData covering every dataset colors them
+all by one result; its obs names start with each dataset's name:
 
 ```python
 landscape = dega.viz.Landscape(

@@ -100,6 +100,37 @@ def kidney_landscape(**options) -> dict:
     }
 
 
+# Three Xenium sections of colorectal cancer (patients P1, P2 and P5): a cohort.
+CRC_COHORT = [
+    {
+        "url": (
+            "https://raw.githubusercontent.com/broadinstitute/"
+            f"celldega_Xenium_V1_Human_Colon_Cancer_{name}_CRC_Add_on_FFPE_outs/main/"
+            f"Xenium_V1_Human_Colon_Cancer_{name}_CRC_Add_on_FFPE_outs"
+        ),
+        "label": name,
+        "short_label": name,
+    }
+    for name in ("P1", "P2", "P5")
+]
+
+
+def cohort_landscape(**options) -> dict:
+    """The colorectal cancer cohort in one Landscape: one dataset at a time, picked
+    in the dataset menu, or side by side with `grid` (a group landscape)."""
+    return {
+        "kind": "landscape",
+        "width": 880,
+        "options": {
+            "base_url": CRC_COHORT[0]["url"],
+            "base_urls": CRC_COHORT,
+            "width": 880,
+            "height": 520,
+            **options,
+        },
+    }
+
+
 # Thick-tissue MERFISH as a CellCloud (point-cloud DegaFiles, centroids in µm).
 THICK_MERFISH = {
     "technology": "point-cloud",
@@ -434,6 +465,41 @@ enrich = dega.viz.Enrich(width=640, height=620)
 enrich.gene_list = genes
 enrich
 """
+# A multiverse Yearbook: the pancreas section across Leiden clusterings at three
+# resolutions (on the hosted AnnData's neighbor graph), colored alike where their
+# clusters match.
+PANCREAS_MULTIVERSE_NOTEBOOK = f"""
+from pathlib import Path
+from urllib.request import urlretrieve
+
+import anndata as ad
+import scanpy as sc
+import celldega as dega
+
+h5ad = Path("{PANCREAS_H5AD}")
+if not h5ad.exists():
+    h5ad = Path("pancreas.h5ad")
+    if not h5ad.exists():
+        urlretrieve("{PANCREAS_H5AD_URL}", h5ad)
+adata = ad.read_h5ad(h5ad)
+adata.obs_names = adata.obs["cell_id"].astype(str).to_numpy()
+
+multiverse = {{}}
+for resolution in (0.2, 0.5, 1):
+    key = f"leiden_{{resolution:g}}"
+    sc.tl.leiden(
+        adata, resolution=resolution, key_added=key,
+        flavor="igraph", n_iterations=2, directed=False, random_state=0,
+    )
+    multiverse[f"Leiden {{resolution:g}}"] = key
+clusterings = dega.set.concat_sets(
+    [dega.SetCollection(adata, set_col=key) for key in multiverse.values()]
+)
+dega.set.match_colors(clusterings, reference="leiden_1", adata=adata)
+dega.viz.Yearbook(
+    base_url="{PANCREAS}", adata=adata, multiverse=multiverse, rows=1, cols=3, height=210,
+)
+"""
 ENRICH_TERM = '.celldega-enrich svg text:text-is("{}")'
 ENRICH_GENE = '.celldega-enrich__paragraph span:text-matches("^{},")'
 
@@ -481,8 +547,8 @@ YEARBOOK_CALLOUTS = [
 ]
 YB_CHECK = "#panel-0 .yearbook-select-cell >> nth="
 
-# Positions in the linked pancreas Clustergram (".widget-hbox > :nth-child(2) .fill").
-PANCREAS_CGM = ".widget-hbox > :nth-child(2) .fill"
+# Positions in the linked pancreas Clustergram (".celldega-layout > :nth-child(2) .fill").
+PANCREAS_CGM = ".celldega-layout > :nth-child(2) .fill"
 PANCREAS_INS_LABEL = [50, 314]
 PANCREAS_ISLET_COLUMN = [80, 38]
 PANCREAS_ISLET_BRANCH = [500, 330]
@@ -832,6 +898,30 @@ CAPTURES = [
         cursor=True,
         anim="webp",
     ),
+    # Several datasets: one at a time with the dataset menu, or side by side.
+    Capture(
+        group="landscape",
+        name="dataset_menu",
+        # The colorectal cancer cohort: P1 is shown, and named under the IMG row.
+        spec={"panels": [cohort_landscape(height=330)]},
+        annotate=[
+            {"label": "1", "selector": "#panel-0 .dataset-dropdown-container", "place": "left"}
+        ],
+        pad_top=30,
+        pad_left=34,
+        settle_ms=12000,
+        scale=1.6,
+    ),
+    Capture(
+        group="landscape",
+        name="group_landscape",
+        # The cohort's three sections in one view, under one camera, colored by one
+        # gene: each section has clusters of its own, which share numbers, not meaning.
+        spec={"panels": [cohort_landscape(grid=[1, 3], height=330)]},
+        steps=[{"fill": GENE_SEARCH, "value": "CEACAM5", "enter": True, "wait": 8000}],
+        settle_ms=15000,
+        scale=1.6,
+    ),
     # "Visualize your own data" page: the linked pancreas views.
     Capture(
         group="your-data",
@@ -843,30 +933,30 @@ CAPTURES = [
         viewport=(1700, 1000),
         steps=[
             {"mouse": [80, 38], "relative_to": ".fill >> nth=1", "action": "click", "wait": 4000},
-            {"mouse": [5, 5], "relative_to": ".widget-hbox", "wait": 800},
+            {"mouse": [5, 5], "relative_to": ".celldega-layout", "wait": 800},
         ],
         annotate=[
             # 1: the clicked column label; 2: the Landscape; 3: Enrich.
             {
                 "label": "1",
-                "selector": ".widget-hbox > :nth-child(2) .fill",
+                "selector": ".celldega-layout > :nth-child(2) .fill",
                 "place": "at",
                 "xy": [80, 10],
             },
             {
                 "label": "2",
-                "selector": ".widget-hbox > :nth-child(1) .fill",
+                "selector": ".celldega-layout > :nth-child(1) .fill",
                 "place": "at",
                 "xy": [24, 24],
             },
             {
                 "label": "3",
-                "selector": ".widget-hbox > :nth-child(3)",
+                "selector": ".celldega-layout > :nth-child(3)",
                 "place": "at",
                 "xy": [-12, 44],
             },
         ],
-        crop=".widget-hbox",
+        crop=".celldega-layout",
         settle_ms=15000,
         scale=1.2,
     ),
@@ -919,6 +1009,15 @@ CAPTURES = [
         fps=6,
         cursor=True,
         anim="webp",
+    ),
+    Capture(
+        group="yearbook",
+        name="multiverse",
+        # One pancreas section across Leiden clusterings at three resolutions.
+        notebook=PANCREAS_MULTIVERSE_NOTEBOOK,
+        settle_ms=15000,
+        crop="#panel-0",
+        scale=1.4,
     ),
     # Enrich guide: the islet cluster's top markers.
     Capture(
@@ -1065,7 +1164,7 @@ CAPTURES = [
             },
             {
                 "mouse": [520, 60],
-                "relative_to": ".widget-hbox",
+                "relative_to": ".celldega-layout",
                 "steps": 4,
                 "wait": 3000,
                 "hold": 10,
@@ -1079,7 +1178,7 @@ CAPTURES = [
             },
             {
                 "mouse": [520, 60],
-                "relative_to": ".widget-hbox",
+                "relative_to": ".celldega-layout",
                 "steps": 4,
                 "wait": 4000,
                 "hold": 10,
@@ -1093,7 +1192,7 @@ CAPTURES = [
             },
             {
                 "mouse": [520, 60],
-                "relative_to": ".widget-hbox",
+                "relative_to": ".celldega-layout",
                 "steps": 4,
                 "wait": 4000,
                 "hold": 10,
@@ -1101,7 +1200,7 @@ CAPTURES = [
             # A term: its genes turn blue in the Clustergram.
             {"click": ".celldega-enrich svg text >> nth=0", "wait": 2500, "hold": 14},
         ],
-        crop=".widget-hbox",
+        crop=".celldega-layout",
         settle_ms=15000,
         scale=1,
         fps=6,
@@ -1765,6 +1864,7 @@ def screenshot(page: Page, item: Capture, path: Path) -> None:
 
 
 CACHE = Path(__file__).resolve().parent / ".cache"
+LOCAL_BUNDLE = REPO / "src" / "celldega" / "static" / "celldega.js"  # what widgets inline
 JUPYTER = Path(os.environ.get("DEGA_JUPYTER", REPO / "dega" / "bin" / "jupyter"))
 
 
@@ -1783,7 +1883,9 @@ def notebook_html(code: str) -> Path:
     env = {**os.environ}
     if not esm_version:
         env["CELLDEGA_LOCAL_ESM"] = "1"
-    key = f"{code}\n# esm: {esm_version or 'local'}"
+    # The local bundle's digest: a rebuilt bundle runs the notebook again.
+    bundle = esm_version or "local " + hashlib.sha1(LOCAL_BUNDLE.read_bytes()).hexdigest()[:12]
+    key = f"{code}\n# esm: {bundle}"
     name = "nb_" + hashlib.sha1(key.encode()).hexdigest()[:12]
     html = CACHE / f"{name}.html"
     if html.exists():
@@ -1865,11 +1967,13 @@ def capture(page: Page, port: int, item: Capture) -> Path:
         ).relative_to(REPO)
         page.goto(f"http://127.0.0.1:{port}/{html}")
         page.wait_for_selector(".ui_container, .celldega-enrich", timeout=300_000)
-        # Show only the widget: hide code, prompts, and page margins.
+        # Show only the widget: hide code, prompts, and page margins. The page's
+        # font is JupyterLab's (and viewer.html's), which widgets inherit there.
         page.add_style_tag(
             content=".jp-InputArea, .jp-InputPrompt, .jp-OutputPrompt { display: none !important; }"
             " body, .jp-Notebook, .jp-Cell, .jp-OutputArea-output { margin: 0 !important;"
             " padding: 0 !important; }"
+            " body, .jp-OutputArea-output { font-family: system-ui, sans-serif !important; }"
         )
         # Name the widget like viewer.html panels, so selectors are shared.
         page.evaluate(

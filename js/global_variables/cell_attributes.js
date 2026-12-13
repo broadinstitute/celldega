@@ -69,6 +69,13 @@ const capture_base = (cats) => {
   return cats.base;
 };
 
+// An attribute's name in the menu: the title of its portrait in a multiverse
+// Yearbook (`multiverse={title: attribute}`, see viz/yearbook_panels.js).
+const attribute_title = (viz_state, attr) => {
+  const index = viz_state.panels?.attrs?.indexOf(attr) ?? -1;
+  return (index >= 0 && viz_state.panels.labels?.[index]) || attr;
+};
+
 /**
  * The attributes the CELL menu offers: `{value, label, kind}`; `value` '' is the
  * clusters, `kind` 'cell' a per-cell attribute, 'labels' a label set.
@@ -79,7 +86,10 @@ export const cell_attribute_options = (viz_state) => {
   const options = [
     {
       value: '',
-      label: cats.has_meta_cell && base && base !== 'N.A.' ? base : 'cluster',
+      label:
+        cats.has_meta_cell && base && base !== 'N.A.'
+          ? attribute_title(viz_state, base)
+          : 'cluster',
       kind: null,
     },
   ];
@@ -87,7 +97,11 @@ export const cell_attribute_options = (viz_state) => {
     (cats.meta_cell_attr || [])
       .filter((attr) => attr !== base && attr !== 'color')
       .forEach((attr) =>
-        options.push({ value: attr, label: attr, kind: 'cell' })
+        options.push({
+          value: attr,
+          label: attribute_title(viz_state, attr),
+          kind: 'cell',
+        })
       );
   }
   Object.keys(get_label_sets(viz_state)).forEach((name) => {

@@ -313,38 +313,49 @@ def _color_option(color) -> list[str]:
     return list(dict.fromkeys(str(name) for name in color))
 
 
-def _check_yearbook_entity(entity, colors: list, datasets: list, kwargs: dict) -> None:
-    """Check that a Yearbook's portraits compare one thing at a time.
+def _multiverse_option(multiverse) -> tuple[list[str], dict[str, str]]:
+    """A Yearbook's ``multiverse``: its attributes, and each one's title when a
+    dict names them (``{title: attribute}``).
 
     Raises:
-        ValueError: For an unknown entity, portraits of cells with several datasets
-            or colors, several datasets in several colors, or cells chosen for
-            portraits of datasets.
+        ValueError: When two titles name the same attribute.
+    """
+    if isinstance(multiverse, Mapping):
+        names = [str(attr) for attr in multiverse.values()]
+        if len(set(names)) < len(names):
+            raise ValueError("multiverse={title: attribute}: each attribute takes one title.")
+        return names, {str(attr): str(title) for title, attr in multiverse.items()}
+    return _color_option(multiverse), {}
+
+
+def _check_yearbook_entity(entity, colors: list, datasets: list, kwargs: dict) -> None:
+    """Check that a Yearbook's portraits show one thing at a time.
+
+    Raises:
+        ValueError: For an unknown entity, portraits of cells in several colors,
+            several datasets in several colors, or cells chosen for portraits of
+            datasets.
     """
     if entity not in YEARBOOK_ENTITIES:
         raise ValueError(f"entity takes 'cell' or 'dataset', not {entity!r}.")
     if entity == "cell":
-        if len(datasets) > 1:
-            raise ValueError(
-                "Portraits of cells come from one dataset; several base_url make a "
-                "portrait per dataset (entity='dataset')."
-            )
         if len(colors) > 1:
             raise ValueError(
-                "Portraits of cells take one color; several colors make a portrait "
-                "each of one dataset (entity='dataset')."
+                "Portraits of cells take one color; several attributes make a "
+                "multiverse Yearbook, a portrait each of the whole dataset "
+                "(multiverse=[...], entity='dataset')."
             )
         return
     if len(datasets) > 1 and len(colors) > 1:
         raise ValueError(
-            "A Yearbook compares several datasets in one color, or one dataset in "
-            "several colors, not both."
+            "A Yearbook shows several datasets in one color, or one dataset across "
+            "a multiverse of attributes, not both."
         )
     chosen = [name for name in ("cells", "selection", "front_end_query") if kwargs.get(name)]
     if chosen:
         raise ValueError(
             f"{', '.join(chosen)} choose portraits of cells (entity='cell'); portraits "
-            "of datasets show whole datasets."
+            "of datasets, and a multiverse Yearbook, show whole datasets."
         )
 
 
@@ -1200,9 +1211,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     directly; optional ``adata`` supplies metadata, colors, and UMAP positions.
     See the Landscape guide and File Formats documentation for storage layouts.
 
-    A Landscape is a group photo: one view under one camera, of one dataset or,
-    with ``grid``, of several side by side. A :class:`Yearbook` gives each
-    dataset, or each analysis of one dataset, a portrait of its own.
+    A Landscape is one view under one camera, of one dataset or, with ``grid``,
+    of several side by side (a group landscape). A :class:`Yearbook` gives each
+    dataset, or each analysis of one dataset (a multiverse Yearbook), a
+    portrait of its own.
 
     Args:
         ini_x (float): The initial x-coordinate of the view.
@@ -1234,7 +1246,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             ``base_url``: each dataset's DegaFiles are at
             ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
             in ``base_url`` (``"https://host/cohort/{dataset}/degafiles"``). The
-            names label the datasets in the dropdown and in ``grid``, and are the
+            names label the datasets in the dataset menu and in ``grid``, and are the
             prefixes ``cell_name_prefix`` looks for.
         zarr_url (str or Path, optional): A single-cell AnnData Zarr store to read
             instead of DegaFiles (``technology="Chromium"``, the default with
@@ -1269,7 +1281,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             ``uns['viewport_signature']`` sets them. Spatial DegaFiles fall back
             to their own ``df_sig.parquet`` for their clusters.
         dataset_names (list, optional): Short names for the datasets to display in
-            the dropdown selector. Should match the length of base_urls.
+            the dataset menu (under the IMG row). Should match the length of base_urls.
             Example: ['Brain', 'Kidney'] for two datasets.
         rotate (float, optional): Degrees to rotate the 2D landscape visualization.
         adata (AnnData, optional): Cell metadata from ``obs``, cluster colors
@@ -1282,11 +1294,12 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         cell_attr (list of str, optional): Cell attributes to expose. The
             cluster_attr is always included. Default: ["leiden"].
         grid (bool or tuple, optional): With several datasets (a list of
-            ``base_url``), lay them out side by side in one view, a group photo
-            under one camera: zooming in on a dataset, or clicking one of its
-            cells, brings it into focus, and only the dataset in focus loads
-            transcripts and cell boundaries. ``True`` makes the grid as square as
-            fits; ``(rows, cols)`` sets it, e.g. ``(2, 2)`` or ``(1, 4)``, and
+            ``base_url``), lay them out side by side in one view, a group
+            landscape under one camera: zooming in on a dataset, or clicking
+            one of its cells, brings it into focus, and only the dataset in
+            focus loads transcripts and cell boundaries. ``True`` makes the
+            grid as square as fits; ``(rows, cols)`` sets it, e.g. ``(2, 2)``
+            or ``(1, 4)``, and
             ``None`` in one dimension means as many as needed, e.g.
             ``(None, 3)``. Not for point-cloud (3D) views. To compare several
             ``cell_attr`` columns of one dataset, or datasets each in a view of its
@@ -1311,7 +1324,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             ``dataset_names`` entry, a ``base_urls`` entry's ``short_label`` or
             ``label``, or with one dataset ``dataset_name``). One AnnData can then
             describe several datasets whose DegaFiles reuse cell names: each
-            dataset in the dropdown shows its own cells' metadata, UMAP
+            dataset in the dataset menu shows its own cells' metadata, UMAP
             positions and cluster counts. When no obs name starts with a
             dataset's name and ``_``, names are cut at their first ``_`` instead.
             Default: False.
@@ -6491,24 +6504,27 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
     """
     Parallel views in a grid: portraits of cells, or of whole datasets.
 
-    Where a :class:`Landscape` is a group photo, one view under one camera, a
-    Yearbook is a page of portraits, a view each. What they show is the
-    Yearbook's ``entity``:
+    Where a :class:`Landscape` is one view under one camera, a Yearbook is a
+    page of portraits, a view each. What they show is the Yearbook's
+    ``entity``:
 
     - ``"cell"`` (the default): portraits of cells, zoomed-in views centered on
       the cells of ``cells``, ``selection`` or ``front_end_query``, paged by
-      the grid. The portraits share their zoom but show different places.
-    - ``"dataset"``: portraits of whole datasets, either one dataset once per
-      ``color`` (comparing analyses of the same cells, such as clusterings at
-      several resolutions or the domains of several methods) or one portrait
-      per dataset of ``base_url`` (comparing datasets, such as the sections of a
-      cohort). The portraits share one camera: pan or zoom one and they all
-      follow, each on its own dataset. A dataset portrait works like a
-      Landscape, and links to a Clustergram as one does
+      the grid. The portraits share their zoom but show different places. With
+      several datasets (and ``entity="cell"``), the cells come from one dataset
+      at a time, chosen in the dataset menu under IMG or by ``dataset_index``.
+    - ``"dataset"``: portraits of whole datasets. A **multiverse Yearbook**
+      (``multiverse=[...]``) shows one dataset across a multiverse of analysis
+      approaches, a portrait per cell attribute, such as clusterings at several
+      resolutions or the domains of several methods. Several datasets
+      (``base_url``) make a portrait each, such as the sections of a cohort.
+      The portraits share one camera: pan or zoom one and they all follow,
+      each on its own dataset. A dataset portrait works like a Landscape, and
+      links to a Clustergram as one does
       (:func:`celldega.viz.spatial_clustergram`).
 
-    A portrait compares one thing at a time: several datasets in one color, or
-    one dataset in several colors.
+    A Yearbook shows one of them at a time: several datasets in one color, or
+    one dataset across a multiverse of attributes.
 
     The control panel works similarly to Landscape, showing gene and cell bars
     based on visible content.
@@ -6516,26 +6532,40 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
     Args:
         base_url (str or list): The dataset's DegaFiles URL. A list of URLs, or
             of ``{"url", "label"}`` dicts, makes a portrait per dataset
-            (``entity="dataset"``), titled by its label. With ``datasets``, the
-            folder that holds the datasets.
+            (``entity="dataset"``), titled by its label, or with
+            ``entity="cell"`` portraits of cells from one dataset at a time.
+            With ``datasets``, the folder that holds the datasets.
         datasets (list[str], optional): Datasets by name, in the folder
             ``base_url``: each dataset's DegaFiles are at
             ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
             in ``base_url``. Several make a portrait each, titled by its name.
         entity (str, optional): What each portrait shows: ``"cell"`` or
-            ``"dataset"``. Default: ``"dataset"`` with several datasets or
-            several ``color`` attributes, else ``"cell"``.
+            ``"dataset"``. Default: ``"dataset"`` with several datasets or with
+            ``multiverse``, else ``"cell"``.
+        multiverse (list[str] or dict, optional): The cell attributes
+            (``adata.obs`` columns) of a multiverse Yearbook: one dataset, a
+            portrait per attribute, each the result of a different algorithm or
+            parameter setting. Each portrait is titled by its attribute and
+            number of categories, and hovering a cell lists its category in
+            every portrait. A dict, ``{title: attribute}``, titles the portraits,
+            e.g. ``{"Leiden 0.5": "leiden_0.5"}``. Categories of different
+            attributes are unrelated unless their colors are matched first
+            (:func:`celldega.set.match_colors` writes
+            ``adata.uns[f"{attr}_colors"]``). Not with ``cells``, ``selection``
+            or ``front_end_query``, which choose portraits of cells.
         color (str or list[str], optional): The cell attribute (``adata.obs``
-            column) the cells are colored by. Several, with one dataset, make a
-            portrait each (``entity="dataset"``), titled by the attribute and its
-            number of categories; hovering a cell lists its category in every
-            portrait. ``adata.uns[f"{attr}_colors"]`` colors each attribute's
-            categories (see :func:`celldega.set.match_colors`). Default:
-            ``cluster_attr``.
+            column) the cells are colored by. A list of several is a
+            ``multiverse``. Default: ``cluster_attr``.
+        dataset_index (int, optional): With portraits of cells from several
+            datasets, the position in ``base_url`` of the dataset shown.
+            Assign another to switch datasets from Python. ``selected_cells``
+            then holds the marks of the dataset shown. Default: 0.
         dataset_names (list[str], optional): Short names for the datasets of a
             ``base_url`` list.
         cells (list, optional): List of cell identifiers to display as portraits.
             If not provided and no query is given, random cells will be selected.
+            With several datasets and ``cell_name_prefix``, obs names of any
+            dataset: each dataset shows its own cells of the list.
         selected_cells (list[str], optional): IDs checked in the portrait grid.
             Independent of the portrait candidates in ``cells`` and the input
             ``selection``. Checked IDs persist across page and query changes.
@@ -6622,11 +6652,20 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             portrait_size_um=100,
         )
 
-        # One dataset in several colors: a portrait per clustering
+        # A multiverse Yearbook: one dataset, a portrait per clustering
         yb = Yearbook(
             base_url="https://path-to-dataset",
             adata=adata,
-            color=["leiden_0.5", "leiden_1", "leiden_2"],
+            multiverse=["leiden_0.5", "leiden_1", "leiden_2"],
+        )
+
+        # Portraits of cells from a cohort, one section at a time (the dataset
+        # menu under IMG, or yb.dataset_index = 1)
+        yb = Yearbook(
+            base_url=cohort_url,
+            datasets=["section_1", "section_2", "section_3"],
+            entity="cell",
+            front_end_query={"gene": "EPCAM"},
         )
 
         # Several datasets in one color: a portrait per section, each in a
@@ -6646,8 +6685,9 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
     component = traitlets.Unicode("Yearbook").tag(sync=True)
 
     base_url = traitlets.Unicode("").tag(sync=True)
-    #: The datasets, ``[{"url", "label", "short_label"}, ...]``: a portrait each
-    #: when there are several (``entity="dataset"``).
+    #: The datasets, ``[{"url", "label", "short_label"}, ...]``. Several make a
+    #: portrait each (``entity="dataset"``), or portraits of cells from one at a
+    #: time (``entity="cell"``, see ``dataset_index``).
     base_urls = traitlets.List(trait=traitlets.Dict(), default_value=[]).tag(sync=True)
     token = traitlets.Unicode("").tag(sync=True)
     creds = traitlets.Dict({}).tag(sync=True)
@@ -6656,8 +6696,15 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
     #: construction: the two draw differently).
     entity = traitlets.Enum(YEARBOOK_ENTITIES, default_value="cell").tag(sync=True)
     #: The cell attributes the cells are colored by: a portrait each when there are
-    #: several (``entity="dataset"``, one dataset).
+    #: several (a multiverse Yearbook: ``entity="dataset"``, one dataset).
     color = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
+    #: Titles for the portraits of a multiverse Yearbook, by attribute
+    #: (``multiverse={title: attribute}``).
+    color_labels = traitlets.Dict({}).tag(sync=True)
+    #: The dataset shown, by its position in ``base_urls``, when portraits of
+    #: cells come from several datasets (one at a time; also chosen in the
+    #: dataset menu under IMG). Assign another to switch.
+    dataset_index = traitlets.Int(0).tag(sync=True)
 
     # Portraits of datasets link as a Landscape does (spatial_clustergram): a
     # Clustergram click, the clusters highlighted, a gene focused in Enrich.
@@ -6763,11 +6810,26 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         if datasets:
             kwargs["base_url"] = datasets[0]["url"]
         kwargs["base_urls"] = datasets
-        colors = _color_option(kwargs.pop("color", None))
+        multiverse = kwargs.pop("multiverse", None)
         entity = kwargs.pop("entity", None)
+        if multiverse is not None:
+            if kwargs.get("color") is not None:
+                raise ValueError(
+                    "Pass multiverse or color, not both: multiverse names the "
+                    "attributes shown, a portrait each."
+                )
+            kwargs["color"], kwargs["color_labels"] = _multiverse_option(multiverse)
+            # One attribute is still a portrait of the whole dataset.
+            entity = entity or "dataset"
+        colors = _color_option(kwargs.pop("color", None))
         if entity is None:
             entity = "dataset" if len(datasets) > 1 or len(colors) > 1 else "cell"
         _check_yearbook_entity(entity, colors, datasets, kwargs)
+        if not 0 <= kwargs.get("dataset_index", 0) < max(1, len(datasets)):
+            raise ValueError(
+                f"dataset_index takes 0 to {max(1, len(datasets)) - 1}, the position "
+                "of a dataset in base_url."
+            )
 
         selection = kwargs.pop("selection", None)
         if selection is not None:
@@ -6796,17 +6858,18 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             known = list(meta_cell_df.columns)
         else:
             known = None
+        given = "color" if multiverse is None else "multiverse"
         if colors and known is not None:
             missing = [name for name in colors if name not in known]
             colors = [name for name in colors if name in known]
             if not colors:
                 raise ValueError(
-                    "Yearbook(color=...) colors cells by adata.obs (or meta_cell) "
+                    f"Yearbook({given}=...) colors cells by adata.obs (or meta_cell) "
                     f"columns: {missing} not found."
                 )
             if missing:
                 warnings.warn(
-                    f"Yearbook: color {missing} not found in adata.obs; showing the others.",
+                    f"Yearbook: {given} {missing} not found in adata.obs; showing the others.",
                     stacklevel=2,
                 )
 
@@ -6865,16 +6928,18 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
                 meta_cell_df.index.name = "cell_id"
 
             # Keyed by DegaFiles cell name. With cell_name_prefix, obs names are
-            # "<dataset>_<cell>": portraits of cells keep the rows of their dataset
-            # (prefix dataset_name), and portraits of datasets find each row's
-            # dataset as a Landscape does.
+            # "<dataset>_<cell>": portraits of cells from one dataset keep its rows
+            # (prefix dataset_name); several datasets (portraits of datasets, or
+            # of cells from one dataset at a time) find each row's dataset as a
+            # Landscape does.
+            several = entity == "dataset" or len(datasets) > 1
             cell_names = _CellNames(
                 obs.index,
-                datasets if entity == "dataset" else (),
+                datasets if several else (),
                 kwargs.get("dataset_name") or "",
                 enabled=cell_name_prefix_setting,
             )
-            if entity == "dataset":
+            if several:
                 cell_names.record_prefixes(datasets)
             meta_cell_df = cell_names.frame(meta_cell_df)
             meta_cell_sent = cell_names.with_dataset(meta_cell_df)
@@ -6930,6 +6995,17 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         self._listen_for_raster()
         self._listen_for_state()
         self._listen_for_pics()
+
+    @traitlets.validate("dataset_index")
+    def _valid_dataset_index(self, proposal):
+        """The dataset shown is one of ``base_urls``."""
+        value = proposal["value"]
+        count = max(1, len(self.base_urls))
+        if not 0 <= value < count:
+            raise traitlets.TraitError(
+                f"dataset_index takes 0 to {count - 1}, the position of a dataset in base_url."
+            )
+        return value
 
     def get_selected_cells(self, adata=None):
         """Return checked IDs, or a copied AnnData subset in its original row order."""

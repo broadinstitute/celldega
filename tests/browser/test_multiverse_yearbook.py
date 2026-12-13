@@ -1,6 +1,7 @@
-"""One dataset, several analyses of its cells: the Landscape's attribute menu under
-CELL, and a Yearbook with a portrait per analysis (``color=[...]``) that share one
-camera."""
+"""One dataset across a multiverse of analysis approaches (the results of different
+algorithms or parameters on its cells): the Landscape's attribute menu under CELL,
+and a multiverse Yearbook, a portrait per attribute (``multiverse=...``) that share
+one camera."""
 
 from playwright.sync_api import expect
 
@@ -18,7 +19,14 @@ landscape = dega.viz.Landscape(
     cell_attr=["neighborhood", "dispute", *METHODS],
     height=520,
 )
-portraits = dega.viz.Yearbook(base_url=PANCREAS, adata=adata, color=COLUMNS, height=650)
+def portraits_titles():
+    return [(portraits.color_labels.get(c, c), c) for c in portraits.color]
+
+# Each portrait is titled by its attribute; a dict names them instead.
+TITLES = {"Method A": "domain_a", "domain_b": "domain_b", "domain_c": "domain_c"}
+portraits = dega.viz.Yearbook(
+    base_url=PANCREAS, adata=adata, multiverse={**TITLES, "neighborhood": "neighborhood"}, height=650
+)
 """
 )
 
@@ -81,8 +89,12 @@ def test_the_attribute_menu_under_cell_shows_another_attribute(notebook):
     )
 
 
-def test_each_portrait_is_titled_by_its_analysis(notebook):
-    expected = notebook.value("[f'{c} ({adata.obs[c].nunique()})' for c in COLUMNS]")
+def test_each_portrait_is_titled_by_its_attribute_or_as_named(notebook):
+    assert notebook.value("portraits.color") == notebook.value("COLUMNS")
+    expected = notebook.value(
+        "[f'{title} ({adata.obs[c].nunique()})' for title, c in portraits_titles()]"
+    )
+    assert expected[0].startswith("Method A (")
     titles = notebook.output("portraits").locator(".celldega-panel-title")
     expect(titles).to_have_text(expected, timeout=60_000)
 
@@ -102,7 +114,7 @@ def test_the_portraits_share_one_camera(notebook):
 
 def test_hovering_a_cell_lists_its_category_in_every_portrait(notebook):
     box = notebook.canvas_box(notebook.output("portraits"))
-    attrs = notebook.value("COLUMNS")
+    attrs = notebook.value("[title for title, _ in portraits_titles()]")
     tooltip = notebook.output("portraits").locator(".deck-tooltip")
     x0, y0 = box["x"] + box["width"] / 4, box["y"] + box["height"] / 4
     for dy in range(-40, 41, 8):

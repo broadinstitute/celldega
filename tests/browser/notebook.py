@@ -29,7 +29,7 @@ ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # (a UMAP, a favicon), which the browser logs as failed loads.
 IGNORED_CONSOLE = ("Failed to load resource",)
 
-# Records each loading mark a group photo shows (see make_dataset_loading_marks):
+# Records each loading mark a group landscape shows (see make_dataset_loading_marks):
 # a box when a dataset starts loading, the Celldega mark when it shows in the box,
 # and the box's removal, with where it sat on the page.
 MARK_RECORDER = """
@@ -114,22 +114,24 @@ _CELL_STATE = """([index, before]) => {
 
 _OUTPUT_TEXT = "(index) => window.__nb.content.widgets[index].outputArea?.node.innerText ?? ''"
 
-# Resolves on the kernel's reply: `future.done` also waits for an idle status, which
-# can be lost on its way to the page.
-_EXECUTE = """async (code) => {
+# Sends code to the kernel without waiting for its reply, which can be lost on its
+# way to the page: a probe reports how it ended in a file instead (see _PROBE).
+_EXECUTE = """(code) => {
   const kernel = window.__nb.sessionContext.session.kernel;
-  const future = kernel.requestExecute({ code, store_history: false, stop_on_error: true });
-  const { content } = await new Promise((resolve, reject) => {
-    future.onReply = resolve;
-    future.done.then(resolve, reject);
-  });
-  return {
-    status: content.status,
-    ename: content.ename ?? '',
-    evalue: content.evalue ?? '',
-    traceback: (content.traceback ?? []).join('\\n'),
-  };
+  kernel.requestExecute({ code, store_history: false, stop_on_error: true });
 }"""
+
+# What a probe runs in the kernel: the code, then a file saying how it ended.
+_PROBE = """
+import json as _json, pathlib as _pathlib, traceback as _traceback
+try:
+    exec(compile({code!r}, "<probe>", "exec"), globals())
+    _ended = {{"status": "ok", "traceback": ""}}
+except BaseException:
+    _ended = {{"status": "error", "traceback": _traceback.format_exc()}}
+_pathlib.Path({ended!r} + ".part").write_text(_json.dumps(_ended))
+_pathlib.Path({ended!r} + ".part").rename({ended!r})
+"""
 
 # The largest canvas in an element (a widget's deck.gl map or matrix), in page pixels.
 _CANVAS_BOX = """(el) => {
@@ -318,12 +320,26 @@ class Notebook:
 
     # The kernel
 
-    def python(self, code: str) -> None:
-        """Run code in the notebook's kernel (outside its cells)."""
-        reply = self.page.evaluate(_EXECUTE, textwrap.dedent(code))
-        if reply["status"] != "ok":
-            detail = ANSI.sub("", reply["traceback"]) or f"{reply['ename']}: {reply['evalue']}"
-            raise CellError(f"kernel code failed:\n{code}\n{detail}")
+    def python(self, code: str, timeout: float = 120) -> None:
+        """Run code in the notebook's kernel (outside its cells).
+
+        The code reports how it ended in a file, and that file is what is waited
+        for: the kernel's reply can be lost on its way to the page, which would
+        leave a wait for it pending forever.
+        """
+        code = textwrap.dedent(code)
+        ended = self.lab.root / "probes" / f"{uuid.uuid4().hex}.ended"
+        ended.parent.mkdir(exist_ok=True)
+        self.page.evaluate(_EXECUTE, _PROBE.format(code=code, ended=str(ended)))
+        deadline = time.monotonic() + timeout
+        while not ended.exists():
+            if time.monotonic() > deadline:
+                raise CellError(f"the kernel did not run, in {timeout:.0f} s:\n{code}")
+            time.sleep(0.02)
+        result = json.loads(ended.read_text())
+        ended.unlink()
+        if result["status"] != "ok":
+            raise CellError(f"kernel code failed:\n{code}\n{result['traceback']}")
 
     def value(self, expression: str):
         """The JSON value of a Python expression in the kernel."""

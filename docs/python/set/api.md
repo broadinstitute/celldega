@@ -117,7 +117,8 @@ domains or meta-clusters), which you then attach back to the collection's `obs`.
 ## Consensus sets across Yearbook portraits
 
 The `<source>::<set>` ids of `concat_sets` let a Clustergram of the overlap
-drive a `Yearbook` with a portrait per source column (`color=columns`):
+drive a multiverse `Yearbook`, with a portrait per source column
+(`multiverse=columns`):
 selecting a dendrogram group shows each source's member sets in that source's
 own portrait. A source matches the portrait of the column with its name, or
 ending in `_<source>` (`spagcn` matches `domain_spagcn`):
@@ -133,7 +134,7 @@ overlap = domains.add_relation_modality("overlap")
 mat = dega.clust.Matrix(overlap, row_entity="cell_cluster", col_entity="cell_cluster")
 mat.cluster()
 cgm = dega.viz.Clustergram(matrix=mat)
-yearbook = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, color=columns)
+yearbook = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, multiverse=columns)
 dega.viz.spatial_clustergram(yearbook, cgm)
 ```
 
@@ -199,7 +200,7 @@ contested:
 ```python
 dispute = dega.set.calc_dispute(domains, consensus, adata=adata)  # sources disputing, per cell
 yearbook = dega.viz.Yearbook(
-    base_url=degafiles_url, adata=adata, color=[*columns, "consensus", "dispute"]
+    base_url=degafiles_url, adata=adata, multiverse=[*columns, "consensus", "dispute"]
 )
 ```
 

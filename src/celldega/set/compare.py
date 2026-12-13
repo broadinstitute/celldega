@@ -108,8 +108,8 @@ def concat_sets(
     :meth:`~celldega.collection.CelldegaCollection.add_relation_modality` and a
     hierarchically clustered :class:`~celldega.clust.Matrix`.
 
-    A Clustergram of that overlap links to a ``Yearbook`` with a portrait per
-    source column (``color=[...]``): a selected ``spagcn::3`` shows set 3 in
+    A Clustergram of that overlap links to a multiverse ``Yearbook``, with a
+    portrait per source column (``multiverse=[...]``): a selected ``spagcn::3`` shows set 3 in
     the portrait of the ``spagcn`` (or ``domain_spagcn``) column, so a group of
     sets shows each source's members in its own portrait. A portrait none of
     the sets belong to, such as the consensus sets', shows those that a
@@ -479,7 +479,9 @@ def match_colors(
         )
         consensus = dega.SetCollection(adata, set_col="consensus")
         dega.set.match_colors(domains, consensus, adata=adata, key_added="consensus")
-        dega.viz.Yearbook(..., adata=adata, color=["spagcn", "graphst", "gaston", "consensus"])
+        dega.viz.Yearbook(
+            ..., adata=adata, multiverse=["spagcn", "graphst", "gaston", "consensus"]
+        )
     """
     obs = sets.obs
     membership = sets.mod[weights]
@@ -589,7 +591,7 @@ def calc_dispute(
     colors them from no dispute to the most dispute found (viridis, dark purple
     to yellow; consensus sets that at least half of the sources agree on are
     disputed by half of them at most): a Yearbook portrait
-    (``color=[..., key_added]``) or a Landscape (``cell_attr``, the menu beside
+    (``multiverse=[..., key_added]``) or a Landscape (``cell_attr``, the menu beside
     CELL) colors cells by it.
 
     Args:
@@ -621,7 +623,7 @@ def calc_dispute(
         neighborhoods = dega.SetCollection(adata, set_col="neighborhood")
         dega.set.match_colors(domains, neighborhoods, adata=adata)
         dega.set.calc_dispute(domains, neighborhoods, adata=adata)
-        dega.viz.Yearbook(..., adata=adata, color=[*methods, "neighborhood", "dispute"])
+        dega.viz.Yearbook(..., adata=adata, multiverse=[*methods, "neighborhood", "dispute"])
     """
     _, sources, order = _sources(sets)
     ref_label, ref_mod, _, _ = _reference_sets(sets, reference, weights, "calc_dispute")

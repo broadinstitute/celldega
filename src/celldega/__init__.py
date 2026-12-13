@@ -11,14 +11,16 @@ AI agents is at https://broadinstitute.github.io/celldega/llms.txt).
 Widgets (``celldega.viz``; the main ones are also on ``celldega``):
 
 - ``Landscape``: the tissue (image, cells, transcripts, neighborhoods) or a UMAP,
-  in one view: a group photo, of one dataset or of several side by side
-  (``grid``).
+  in one view, of one dataset or of several side by side (``grid``, a group
+  landscape).
 - ``Clustergram``: an interactive clustered heatmap of a ``clust.Matrix``, or of
   several matrices about the same objects (``matrix={name: Matrix}``, switched
   with a dropdown).
 - ``Yearbook``: a grid of portraits, a view each: of cells, for reviewing selected cells, or
-  of whole datasets, to compare analyses of one dataset (``color=[...]``) or
-  several datasets (a list of ``base_url``) under one camera.
+  of whole datasets under one camera: a multiverse Yearbook shows one dataset
+  across a multiverse of analysis approaches (``multiverse=[...]``, a portrait
+  per cell attribute), and several datasets (a list of ``base_url``) get a
+  portrait each.
 - ``Composition``: category counts or proportions compared across groups.
 - ``CellCloud`` / ``NeighborhoodCloud``: 3D views of cells or neighborhood shapes.
 - ``Enrich``: Enrichr gene-set enrichment of a gene list.

@@ -1,9 +1,10 @@
 /**
  * A Yearbook of datasets (entity 'dataset', drawn by viz/landscape_ist.js): a
- * portrait (panel) per `color` attribute of one dataset, comparing analyses of
- * the same cells (kind 'attrs', e.g. clusterings at four resolutions), or per
- * dataset of `base_urls`, comparing datasets (kind 'datasets', e.g. the
- * sections of a cohort), in a grid of [num_rows, num_cols].
+ * portrait (panel) per `color` attribute of one dataset, a multiverse Yearbook
+ * (kind 'attrs': the same cells across a multiverse of analysis approaches,
+ * e.g. clusterings at four resolutions), or per dataset of `base_urls`,
+ * comparing datasets (kind 'datasets', e.g. the sections of a cohort), in a
+ * grid of [num_rows, num_cols].
  *
  * One deck.gl canvas holds a grid of views, 'panel-0', 'panel-1', ... (see
  * deck-gl/core/views.js make_panel_views), that share one camera.
@@ -98,12 +99,13 @@ const dataset_label = (dataset, index) =>
  * `shape` [num_rows, num_cols]. Null for anything else, and for 3D point clouds
  * (one orbiting camera has no grid).
  *
- * @param {{entity?: string, color?: string[], base_urls?: object[],
- *   shape?: number[]}} options - The Yearbook's model values.
+ * @param {{entity?: string, color?: string[], color_labels?: object,
+ *   base_urls?: object[], shape?: number[]}} options - The Yearbook's model
+ *   values. `color_labels` titles attributes (`multiverse={title: attribute}`).
  * @param {string} [technology]
  */
 export const ini_panels = (
-  { entity, color, base_urls, shape } = {},
+  { entity, color, color_labels, base_urls, shape } = {},
   technology = ''
 ) => {
   if (entity !== 'dataset' || is_orbit_technology(technology)) return null;
@@ -111,7 +113,7 @@ export const ini_panels = (
   const datasets = Array.isArray(base_urls) ? base_urls : [];
   const by_attrs = datasets.length < 2 && attrs.length > 1;
   const labels = by_attrs
-    ? attrs
+    ? attrs.map((attr) => String(color_labels?.[attr] || attr))
     : (datasets.length ? datasets : [{}]).map(dataset_label);
   return {
     kind: by_attrs ? 'attrs' : 'datasets',
@@ -316,8 +318,10 @@ export const update_panel_titles = (viz_state, infos = null) => {
     });
     return;
   }
+  const { labels } = viz_state.panels;
   (infos || panel_info(viz_state)).forEach(({ attr, count }, index) => {
-    if (titles[index]) titles[index].textContent = `${attr} (${count})`;
+    if (titles[index])
+      titles[index].textContent = `${labels[index] ?? attr} (${count})`;
   });
 };
 
@@ -523,9 +527,10 @@ export const panel_tooltip_html = (viz_state, cell_index, view_id, escape) => {
   )
     return '';
   const hovered = panel_index(view_id);
+  const { labels } = viz_state.panels;
   return panel_info(viz_state)
     .map(({ attr, cell_cats }, index) => {
-      const line = `${escape(attr)}: ${escape(cell_cats[cell_index] ?? 'N.A.')}`;
+      const line = `${escape(labels[index] ?? attr)}: ${escape(cell_cats[cell_index] ?? 'N.A.')}`;
       return index === hovered
         ? `<div><b>${line}</b></div>`
         : `<div>${line}</div>`;

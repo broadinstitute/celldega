@@ -25,6 +25,7 @@ import {
   bar_callback_gene,
   get_bar_highlight_opacity,
 } from './bar_plot';
+import { add_dataset_menu } from './dataset_dropdown';
 import { set_gene_search } from './gene_search';
 import { make_image_source_control } from './image_source';
 import { embed_logo_in_search } from './logo';
@@ -541,7 +542,9 @@ export const make_yearbook_ui_container = (
   layers_obj,
   viz_state,
   handle_page_change,
-  handle_query_change
+  handle_query_change,
+  // Shows another of several datasets (viz/yearbook_datasets.js).
+  pick_dataset = null
 ) => {
   const ui_container = make_ui_container();
   const ctrl_container = make_ctrl_container();
@@ -613,6 +616,19 @@ export const make_yearbook_ui_container = (
   viz_state.containers.image.appendChild(spatial_toggle_container);
   // The IMG row also holds SNAP, as in the Landscape (see add_pic_button).
   viz_state.containers.image_row = spatial_toggle_container;
+
+  // The dataset shown, of several: named under the IMG row, above the image
+  // channels, as in the Landscape (ui/dataset_dropdown.js).
+  if (pick_dataset) {
+    add_dataset_menu(
+      viz_state.containers.image,
+      img_layers_container,
+      viz_state,
+      deck_yearbook,
+      layers_obj,
+      { on_pick: pick_dataset }
+    );
+  }
 
   // Image layer sliders
   const get_slider_by_name = (img, name) => {

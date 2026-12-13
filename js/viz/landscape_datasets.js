@@ -1,7 +1,7 @@
 /**
  * Dataset comparison: with `grid` and several datasets (`base_urls`), a
  * Landscape lays its datasets out side by side in a grid of `grid_shape`
- * [rows, cols], a small gap apart, under one camera (a class photo).
+ * [rows, cols], a small gap apart, under one camera (a group landscape).
  *
  * A Yearbook's portraits of datasets stack them instead: each is centered
  * where the dataset in focus is, and each portrait (a view of its own, see

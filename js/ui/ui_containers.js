@@ -50,7 +50,7 @@ import {
   bar_callback_gene,
 } from './bar_plot';
 import { CONTROL_FONT_SIZE, control_width } from './control_style';
-import { make_dataset_dropdown } from './dataset_dropdown';
+import { add_dataset_menu } from './dataset_dropdown';
 import { update_dendro_from_slider } from './dendro_slider';
 import { is_gene_axis, make_gene_info_box } from './gene_info';
 import { set_gene_search, set_matrix_row_search } from './gene_search';
@@ -770,15 +770,15 @@ export const make_ist_ui_container = (
     viz_state.containers.view_modes = spatial_toggle_container;
     viz_state.containers.image.appendChild(spatial_toggle_container);
 
-    // Add dataset dropdown if multiple datasets are available
-    const dataset_dropdown = make_dataset_dropdown(
+    // The dataset shown, of several: named under the IMG row, above the image
+    // channels (ui/dataset_dropdown.js).
+    add_dataset_menu(
+      viz_state.containers.image,
+      img_layers_container,
       viz_state,
       deck_ist,
       layers_obj
     );
-    if (dataset_dropdown) {
-      spatial_toggle_container.appendChild(dataset_dropdown);
-    }
 
     const get_slider_by_name = (img, name) => {
       return img.image_layer_sliders.filter((slider) => slider.name === name);

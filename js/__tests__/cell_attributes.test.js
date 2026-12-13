@@ -31,6 +31,7 @@ const SHIMS = `
 const api = new Function(
   `${SHIMS}
    ${strip('../global_variables/cell_attributes.js')}
+   ${strip('../ui/text_menu.js')}
    ${strip('../ui/cell_attribute_menu.js')}
    return { set_cell_attribute, cell_attribute_options, group_bar_data,
      clusters_of_bar, selected_bar_names, bar_name_of, reset_cell_attribute,
@@ -103,6 +104,25 @@ describe('label sets: clusters shown by their labels', () => {
     expect(api.cell_attribute_options(make_viz_state())[0].label).toBe(
       'cluster'
     );
+  });
+
+  test("a multiverse Yearbook's titles name its attributes in the menu", () => {
+    const viz_state = make_viz_state({ meta_cell: true });
+    viz_state.panels = {
+      attrs: ['leiden', 'cell_type'],
+      labels: ['Leiden 1', 'Cell types'],
+    };
+    expect(
+      api.cell_attribute_options(viz_state).map((o) => [o.value, o.label])
+    ).toEqual([
+      ['', 'Leiden 1'],
+      ['cell_type', 'Cell types'],
+    ]);
+    // Portraits of datasets have no attribute titles: the names as they are.
+    viz_state.panels = { attrs: [], labels: ['P1', 'P2'] };
+    expect(
+      api.cell_attribute_options(viz_state).map((o) => o.label)
+    ).toEqual(['leiden', 'cell_type']);
   });
 
   test('labeled clusters take their label color; bars group by label', () => {

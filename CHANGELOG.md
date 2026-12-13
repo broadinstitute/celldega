@@ -72,26 +72,37 @@ All notable changes to Celldega are documented here. This project follows
   as Squidpy's neighborhood enrichment z-scores between a SetCollection's sets),
   matching rows and columns by name rather than position, which a tool's own
   order would otherwise silently mislabel.
+- **Multiverse Yearbook:** `Yearbook(base_url=url, adata=adata,
+  multiverse=[...])` views one dataset across a multiverse of analysis
+  approaches: a portrait per cell attribute, each showing the whole dataset
+  colored by one result, such as clusterings at several resolutions or the
+  domains of several spatial-domain methods. Each portrait is titled with its
+  attribute and category count (a dict, `multiverse={title: attribute}`, titles
+  them), and hovering a cell lists its category in every portrait. A list of
+  several `color` attributes means the same. Match the attributes' colors first
+  (`dega.set.match_colors`), since categories of different runs are unrelated.
 - **Yearbook portraits of datasets:** `Yearbook(entity="dataset")` shows a
   whole dataset in each portrait instead of a cell, and its portraits share one
   camera: pan or zoom one and they all follow, each on its own dataset. Several
-  cell attributes, `Yearbook(base_url=url, adata=adata, color=[...])`, show one
-  dataset once per attribute, to compare analyses of the same cells, such as
-  clusterings at several resolutions or the domains of several spatial-domain
-  methods. Each portrait is titled with its attribute and category count, and
-  hovering a cell lists its category in every portrait. Several datasets, a list
-  of `base_url`, show one portrait per dataset, such as the sections of a
-  cohort: only the dataset in focus loads transcripts and boundaries, and
-  zooming in on another, or clicking one of its cells, focuses it. Several
-  colors or datasets imply `entity="dataset"`; the grid is as square as fits
-  unless `rows` or `cols` set it. A portrait of a dataset works like a
-  Landscape, and `spatial_clustergram` links it to a Clustergram in the
+  datasets, a list of `base_url`, show one portrait per dataset, such as the
+  sections of a cohort: only the dataset in focus loads transcripts and
+  boundaries, and zooming in on another, or clicking one of its cells, focuses
+  it. `multiverse` or several datasets imply `entity="dataset"`; the grid is as
+  square as fits unless `rows` or `cols` set it. A portrait of a dataset works
+  like a Landscape, and `spatial_clustergram` links it to a Clustergram in the
   browser, as it links a Landscape.
+- **Yearbook cells from several datasets:** `Yearbook(base_url=[...],
+  entity="cell")` shows portraits of cells from one dataset at a time. The
+  dataset shown is named under the IMG row; picking another there, or setting
+  `dataset_index`, shows that dataset's cells, found again by the query (or at
+  random). With `cell_name_prefix`, `cells` and `selection` name cells of any
+  dataset, and each dataset shows its own. The cells checked for review are
+  kept per dataset.
 - **Landscape grids:** `Landscape(grid=True)`, or `grid=(rows, cols)` with
   `None` for as many as needed, lays several datasets (a list of `base_url`s)
-  out side by side under one camera, a group photo: only the focused one loads
-  transcripts and boundaries, and zooming in on another, or clicking it, focuses
-  it. The web page API takes `landscape(el, {grid: [rows, cols]})`.
+  out side by side under one camera, a group landscape: only the focused one
+  loads transcripts and boundaries, and zooming in on another, or clicking it,
+  focuses it. The web page API takes `landscape(el, {grid: [rows, cols]})`.
 - **Datasets by name:** `Landscape(base_url=folder, datasets=["P1", "P2"])`,
   and the same for a `Yearbook`, finds each dataset's DegaFiles in the folder
   under its name, or where its name replaces `{dataset}` in `base_url`
@@ -144,6 +155,11 @@ All notable changes to Celldega are documented here. This project follows
   above the cell bars, with a ▾ to pick another, in the Landscape and the
   Yearbook. It replaces the ▾ beside the CELL button, and shows only when there
   is more than one attribute to pick from.
+- **The dataset shown is named under the IMG row**, in small text above the
+  image channels, with a ▾ to pick another, in a Landscape of several datasets
+  shown one at a time. It replaces the dropdown box at the end of the IMG row,
+  so that row no longer widens with the datasets' names; the image channels
+  give up one line of height instead.
 - **Clustergram clicks replace a linked Yearbook's query** instead of adding to
   it: a cluster's column shows a random sample of its cells, a gene's row the
   cells expressing it most, and a tile (now outlined in blue until the next
@@ -243,10 +259,11 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Documentation
 
-- **Group photos and portraits:** the Visualizations overview explains when to
-  use a Landscape (a group photo: one view) or a Yearbook (portraits: a view
-  each), for one dataset with several analyses or several datasets with one,
-  and how a cohort analysis goes from the first to the second. The Landscape
+- **Group landscapes and multiverse Yearbooks:** the Visualizations overview
+  explains when to use a Landscape (one view; of several datasets, a group
+  landscape) or a Yearbook (portraits: a view each), for one dataset across a
+  multiverse of analyses (a multiverse Yearbook) or several datasets with one
+  result, and how a cohort analysis goes from the first to the second. The Landscape
   guide covers `grid`.
 - Gallery pages put all their text above the visualization; long notes fold
   into collapsible blocks.
@@ -259,9 +276,9 @@ All notable changes to Celldega are documented here. This project follows
 
 - **Browser tests** (`tests/browser`, see its README): notebooks run in a live
   JupyterLab and are checked in headless Chrome with Playwright, for stacks and
-  rows, captions, a Clustergram of several matrices, group photos (loading marks,
-  focus by click and zoom), the attribute menu under CELL, and Yearbook portraits
-  of analyses and of datasets. They run only with `CELLDEGA_BROWSER_TESTS=1`
+  rows, captions, a Clustergram of several matrices, group landscapes (loading
+  marks, focus by click and zoom), the attribute menu under CELL, the dataset
+  menu under IMG, a multiverse Yearbook, and Yearbook portraits of datasets. They run only with `CELLDEGA_BROWSER_TESTS=1`
   (install the `browser-tests` extra), so `pytest` and CI skip them.
 
 ## [0.30.0a1] - 2026-11-25

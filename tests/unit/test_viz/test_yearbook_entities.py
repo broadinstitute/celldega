@@ -1,5 +1,6 @@
 """A Yearbook's ``entity``: portraits of cells, or of whole datasets, either one
-dataset once per ``color`` or one portrait per dataset of ``base_url``."""
+dataset once per attribute (a multiverse Yearbook, ``multiverse=[...]``) or one
+portrait per dataset of ``base_url``."""
 
 import io
 import warnings
@@ -194,9 +195,16 @@ def test_one_color_colors_portraits_of_cells() -> None:
     [
         ({"entity": "neighborhood"}, "entity takes 'cell' or 'dataset'"),
         ({"entity": "cell", "color": ["L1", "L2"]}, "Portraits of cells take one color"),
-        ({"entity": "cell", "base_url": URLS}, "Portraits of cells come from one dataset"),
+        ({"entity": "cell", "multiverse": ["L1", "L2"]}, "Portraits of cells take one color"),
         ({"base_url": URLS, "color": ["L1", "L2"]}, "not both"),
+        ({"base_url": URLS, "multiverse": ["L1", "L2"]}, "not both"),
         ({"color": ["L1", "L2"], "cells": ["cell0"]}, "cells choose portraits of cells"),
+        ({"multiverse": ["L1", "L2"], "cells": ["cell0"]}, "a multiverse Yearbook"),
+        ({"multiverse": ["L1"], "selection": ["cell0"]}, "selection choose portraits of cells"),
+        ({"multiverse": ["L1", "L2"], "color": "L1"}, "multiverse or color, not both"),
+        ({"multiverse": {"One": "L1", "Uno": "L1"}}, "each attribute takes one title"),
+        ({"dataset_index": 1}, "dataset_index takes 0 to 0"),
+        ({"entity": "cell", "base_url": URLS, "dataset_index": 3}, "dataset_index takes 0 to 2"),
         (
             {"entity": "dataset", "front_end_query": {"gene": "G"}},
             "front_end_query choose portraits of cells",
@@ -207,6 +215,93 @@ def test_a_portrait_compares_one_thing_at_a_time(kwargs, message) -> None:
     kwargs.setdefault("base_url", URL)
     with pytest.raises(ValueError, match=message):
         Yearbook(adata=_adata(), **kwargs)
+
+
+# --- a multiverse Yearbook ----------------------------------------------------
+
+
+def test_multiverse_makes_a_portrait_per_attribute() -> None:
+    yearbook = Yearbook(base_url=URL, adata=_adata(), multiverse=RESOLUTIONS)
+    by_color = Yearbook(base_url=URL, adata=_adata(), color=RESOLUTIONS)
+
+    assert yearbook.entity == "dataset"
+    assert yearbook.color == RESOLUTIONS == by_color.color
+    assert yearbook.color_labels == {}
+    assert [yearbook.num_rows, yearbook.num_cols] == [by_color.num_rows, by_color.num_cols]
+    assert yearbook.cluster_attr == "L1"
+
+
+def test_multiverse_titles_its_portraits_from_a_dict() -> None:
+    yearbook = Yearbook(
+        base_url=URL,
+        adata=_adata(),
+        multiverse={"Coarse": "L1", "Fine": "L4"},
+    )
+
+    assert yearbook.color == ["L1", "L4"]
+    assert yearbook.color_labels == {"L1": "Coarse", "L4": "Fine"}
+    assert yearbook.cell_attr == ["L1", "L4"]
+
+
+def test_one_universe_is_still_a_portrait_of_the_dataset() -> None:
+    yearbook = Yearbook(base_url=URL, adata=_adata(), multiverse=["L2"])
+
+    assert yearbook.entity == "dataset"
+    assert yearbook.color == ["L2"]
+    assert [yearbook.num_rows, yearbook.num_cols] == [1, 1]
+
+
+def test_multiverse_names_what_is_missing() -> None:
+    with pytest.warns(UserWarning, match=r"multiverse \['L9'\] not found"):
+        yearbook = Yearbook(base_url=URL, adata=_adata(), multiverse=["L1", "L2", "L9"])
+    assert yearbook.color == ["L1", "L2"]
+    with pytest.raises(ValueError, match=r"Yearbook\(multiverse=\.\.\.\)"):
+        Yearbook(base_url=URL, adata=_adata(), multiverse=["L8", "L9"])
+
+
+# --- portraits of cells from several datasets, one at a time -----------------
+
+
+def test_cells_come_from_one_of_several_datasets_at_a_time() -> None:
+    names = ["A_c1", "A_c2", "B_c1", "C_c1"]
+    yearbook = Yearbook(
+        base_url=URLS,
+        dataset_names=["A", "B", "C"],
+        entity="cell",
+        adata=_adata(names),
+        color="L2",
+        cell_name_prefix=True,
+        cells=["A_c2", "C_c1"],
+    )
+
+    assert yearbook.entity == "cell"
+    assert yearbook.dataset_index == 0
+    assert yearbook.base_url == URLS[0]
+    assert [entry["label"] for entry in yearbook.base_urls] == ["A", "B", "C"]
+    # Each row keeps its dataset, and each dataset its prefix: the front end shows
+    # the dataset picked its own rows, and its own cells of `cells`.
+    meta = _meta_cell(yearbook)
+    assert list(meta["cell_id"]) == ["c1", "c2", "c1", "c1"]
+    assert list(meta["__dataset_index__"]) == [0, 0, 1, 2]
+    assert [entry["cell_name_prefix"] for entry in yearbook.base_urls] == ["A", "B", "C"]
+    assert yearbook.cells == ["A_c2", "C_c1"]
+    # The grid is the page of portraits, not a portrait per dataset.
+    assert [yearbook.num_rows, yearbook.num_cols] == [2, 3]
+
+
+def test_the_dataset_shown_is_one_of_the_datasets() -> None:
+    yearbook = Yearbook(base_url=URLS, entity="cell", dataset_index=1)
+
+    assert yearbook.dataset_index == 1
+    yearbook.dataset_index = 2
+    assert yearbook.dataset_index == 2
+    with pytest.raises(Exception, match="dataset_index takes 0 to 2"):
+        yearbook.dataset_index = 3
+    assert yearbook.dataset_index == 2
+
+
+def test_several_datasets_still_default_to_a_portrait_each() -> None:
+    assert Yearbook(base_url=URLS, front_end_query={}).entity == "dataset"
 
 
 # --- linking -------------------------------------------------------------------

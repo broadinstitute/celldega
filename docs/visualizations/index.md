@@ -32,52 +32,53 @@ landscape (UMAP/XY).
   neighborhoods over tissue, or switch to UMAP and gene-expression XY views.
 - **[Yearbook](yearbook.md)**: What do individual cells look like? Compare a
   grid of cell portraits, each centered on one cell from the same spatial
-  dataset, and mark cells for review. Portraits of whole datasets compare
-  analyses of one dataset, such as clusterings or spatial domains, or the
-  datasets of a cohort.
+  dataset, and mark cells for review. Its portraits can also show whole
+  datasets: a multiverse Yearbook views one dataset across a multiverse of
+  analysis approaches, such as clusterings or spatial domains, and portraits
+  of datasets compare a cohort.
 - **[CellCloud](cell-cloud.md)**: How are cells arranged in 3D? Explore thick
   tissue and aligned serial sections.
 - **[NeighborhoodCloud](neighborhood-cloud.md)**: How do tissue neighborhoods
   extend across slices? Explore neighborhoods and their cells in 3D.
 
-### Group photos and portraits {#group-photos-and-portraits}
+### Group landscapes and multiverse Yearbooks {#group-landscapes-and-portraits}
 
-Landscape and Yearbook borrow from a school yearbook. A **Landscape** is a group
-photo: one view, under one camera. A **Yearbook** is a page of portraits: a view
-for each subject, side by side. Either one can show one subject in different
-outfits, or different subjects in the same outfit:
+A **Landscape** is one view, under one camera. A **Yearbook** is a page of
+portraits: a view for each subject, side by side. Either one can show one
+dataset across a multiverse of analysis approaches (the results of different
+algorithms or parameters), or several datasets with one result:
 
-| | One dataset, several analyses: different outfits | Several datasets, one analysis: the same outfit |
+| | One dataset, a multiverse of results | Several datasets, one result |
 | --- | --- | --- |
-| **Landscape**, a group photo | One view of the dataset. Give the analyses as `cell_attr` and switch between them with the attribute menu under **CELL**. | The datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
-| **Yearbook**, portraits | A portrait per analysis (`color=[...]`), each of the same cells. | A portrait per dataset (a list of `base_url`). |
+| **Landscape** | One view of the dataset. Give the results as `cell_attr` and switch between them with the attribute menu under **CELL**. | A **group landscape**: the datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
+| **Yearbook**, portraits | A **multiverse Yearbook**: a portrait per result (`multiverse=[...]`), each of the same cells. | A portrait per dataset (a list of `base_url`). |
 
 Portraits of datasets share one camera: pan or zoom one and the others follow.
-The Yearbook's original portraits are of cells: different cells of one dataset in
-the same outfit, each portrait centered on its own cell.
+The Yearbook's original portraits are of cells: different cells of one dataset,
+each portrait centered on its own cell.
 
-Working with a cohort takes the same two steps as comparing analyses of one
-dataset. First, compare outfits on one dataset of the cohort: run several
-spatial-domain methods on it, for example, and decide which works best, which
-ones agree, and what consensus to define from them. Then dress the whole cohort
-in the outfit you chose: run that analysis on every dataset, and compare niches,
+Working with a cohort takes two steps. First, look across the multiverse on one
+dataset of the cohort: run several spatial-domain methods on it, for example,
+or one method with several parameters, and decide which works best, which ones
+agree, and what consensus to define from them. Then give the whole cohort the
+result you chose: run that analysis on every dataset, and compare niches,
 cell-type composition, or gene expression across the cohort.
 
 ```python
 import celldega as dega
 
-# 1. Different outfits: the domains of three methods on one section.
+# 1. A multiverse Yearbook: the domains of three methods on one section.
 yb = dega.viz.Yearbook(
     base_url=section_url,
     adata=section,
-    color=["domain_a", "domain_b", "domain_c"],
+    multiverse=["domain_a", "domain_b", "domain_c"],
 )
 
-# 2. The same outfit: neighborhoods on every section of the cohort, each in a
+# 2. One result on the cohort: neighborhoods on every section, each in a
 #    folder of cohort_url named after it, from one AnnData whose obs names
 #    start with each section's name.
 sections = ["section_1", "section_2", "section_3"]
-landscape = dega.viz.Landscape(  # a group photo
+landscape = dega.viz.Landscape(  # a group landscape
     base_url=cohort_url,
     datasets=sections,
     adata=adata,

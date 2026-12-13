@@ -1,4 +1,4 @@
-"""A Landscape of three datasets side by side (a group photo): drawn in a row, no
+"""A Landscape of three datasets side by side (a group landscape): drawn in a row, no
 dataset menu, a loading mark on each dataset while it loads, and focus moving to a
 dataset clicked or zoomed in on."""
 
@@ -12,19 +12,19 @@ SETUP = f"""
 import celldega as dega
 
 COHORT = {COHORT!r}
-group_photo = dega.viz.Landscape(
+group_landscape = dega.viz.Landscape(
     technology="Xenium", base_url=COHORT, datasets=["P1", "P2", "P5"], grid=(1, 3), height=450
 )
 """
 
-CELLS = {"setup": SETUP, "group_photo": "group_photo"}
+CELLS = {"setup": SETUP, "group_landscape": "group_landscape"}
 
 # The datasets, left to right; P1 is in focus first.
 P1, P2, P5 = range(3)
 
 
 def canvas(notebook):
-    return notebook.canvas_box(notebook.output("group_photo"))
+    return notebook.canvas_box(notebook.output("group_landscape"))
 
 
 def dataset_columns(notebook) -> list[tuple[float, float]]:
@@ -58,13 +58,13 @@ def dataset_under(columns, mark) -> int | None:
 
 
 def wait_marks_gone(notebook, timeout=90_000):
-    boxes = notebook.output("group_photo").locator(".celldega-dataset-loading > *")
+    boxes = notebook.output("group_landscape").locator(".celldega-dataset-loading > *")
     expect(boxes).to_have_count(0, timeout=timeout)
 
 
-def test_a_group_photo_has_no_dataset_menu(notebook):
-    expect(notebook.output("group_photo").locator("canvas").first).to_be_visible(timeout=60_000)
-    expect(notebook.output("group_photo").locator("select.dataset-dropdown")).to_have_count(0)
+def test_a_group_landscape_has_no_dataset_menu(notebook):
+    expect(notebook.output("group_landscape").locator("canvas").first).to_be_visible(timeout=60_000)
+    expect(notebook.output("group_landscape").locator("select.dataset-dropdown")).to_have_count(0)
 
 
 def test_the_datasets_are_drawn_side_by_side(notebook):

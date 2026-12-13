@@ -786,6 +786,7 @@ export const landscape_ist = async (
     {
       entity: model_option('entity'),
       color: model_option('color'),
+      color_labels: model_option('color_labels'),
       base_urls,
       shape: [model_option('num_rows'), model_option('num_cols')],
     },

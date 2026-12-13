@@ -538,6 +538,30 @@ describe('panel selections', () => {
     );
     expect(panel_tooltip_html(viz_state, -1, 'panel-1', escape)).toBe('');
   });
+
+  it("titles a multiverse Yearbook's portraits as named, in the tooltip too", () => {
+    const viz_state = make_viz_state();
+    viz_state.panels = ini_panels(
+      {
+        entity: 'dataset',
+        color: ['L1', 'L2'],
+        color_labels: { L2: 'Leiden 2' },
+      },
+      'Xenium'
+    );
+    expect(viz_state.panels.labels).toEqual(['L1', 'Leiden 2']);
+    // The attributes themselves still drive the coloring.
+    expect(viz_state.panels.attrs).toEqual(['L1', 'L2']);
+    viz_state.panels.titles = [{}, {}];
+    update_panel_titles(viz_state);
+    expect(viz_state.panels.titles.map((title) => title.textContent)).toEqual([
+      'L1 (2)',
+      'Leiden 2 (3)',
+    ]);
+    expect(panel_tooltip_html(viz_state, 2, 'panel-1', String)).toBe(
+      '<div>L1: L1-1</div><div><b>Leiden 2: L2-1</b></div>'
+    );
+  });
 });
 
 describe('selections across panels', () => {

@@ -7,13 +7,14 @@ reaches Python, and that the page logs no errors.
 
 They cover the interactions unit tests can't reach:
 
-| Module                          | What it checks                                                                                                                                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `test_layouts.py`               | `spatial_clustergram` with a `Stack`: widgets side by side, one stack panel shown at a time, the switch and `Stack.selected` in step, a CLERK and ENRICH stack, caption links bringing the Landscape forward |
-| `test_clustergram_matrices.py`  | A Clustergram of several matrices: the MAT dropdown and descriptions, `active_matrix` both ways, each matrix's own zoom, a caption view switching matrices                                              |
-| `test_group_photo.py`           | `Landscape(grid=...)` of a cohort: datasets drawn side by side, no dataset menu, loading marks, focus by click and by zoom                                                                               |
-| `test_compare_analyses.py`      | The attribute menu under CELL, a Landscape opened by a `cluster_attr` other than `leiden`, and `Yearbook(color=[...])` portraits: titles, one shared camera, tooltips listing every portrait's category       |
-| `test_yearbook_datasets.py`     | A Yearbook with a portrait per dataset: titles, the dataset in focus in bold, focus by click and by zoom                                                                                                |
+| Module                         | What it checks                                                                                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_layouts.py`              | `spatial_clustergram` with a `Stack`: widgets side by side, one stack panel shown at a time, the switch and `Stack.selected` in step, a CLERK and ENRICH stack, caption links bringing the Landscape forward                        |
+| `test_clustergram_matrices.py` | A Clustergram of several matrices: the MAT dropdown and descriptions, `active_matrix` both ways, each matrix's own zoom, a caption view switching matrices                                                                          |
+| `test_group_landscape.py`      | `Landscape(grid=...)` of a cohort: datasets drawn side by side, no dataset menu, loading marks, focus by click and by zoom                                                                                                          |
+| `test_multiverse_yearbook.py`  | The attribute menu under CELL, a Landscape opened by a `cluster_attr` other than `leiden`, and a multiverse Yearbook (`multiverse=...`): titles (as named by a dict), one shared camera, tooltips listing every portrait's category |
+| `test_yearbook_datasets.py`    | A Yearbook with a portrait per dataset: titles, the dataset in focus in bold, focus by click and by zoom                                                                                                                            |
+| `test_dataset_menu.py`         | The dataset menu under the IMG row: a Landscape of several datasets switching with it, and a Yearbook of cells showing one dataset's cells at a time, from the menu and from `dataset_index`                                        |
 
 ## Running them
 
@@ -31,7 +32,7 @@ skipped (not collected) unless `CELLDEGA_BROWSER_TESTS=1`, so `pytest` and CI
 don't run them. A run takes a few minutes.
 
 - `CELLDEGA_BROWSER_HEADED=1` shows the browser window.
-- `-k group_photo` (or any pattern) runs some of them.
+- `-k group_landscape` (or any pattern) runs some of them.
 - When a test fails, a screenshot of the page is saved and its path printed under
   "browser" in the report. The JupyterLab server's log is next to the screenshots
   (`jupyterlab.log`, in pytest's temporary folder).

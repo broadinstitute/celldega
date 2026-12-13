@@ -1,5 +1,5 @@
 """``Landscape(grid=...)``: several datasets side by side under one camera (a
-group photo). Several attributes of one dataset are a Yearbook's portraits
+group landscape). Several attributes of one dataset are a Yearbook's portraits
 (``test_yearbook_entities.py``)."""
 
 import numpy as np

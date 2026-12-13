@@ -252,6 +252,12 @@ def test_a_request_selects_a_dendrogram_group_by_the_name_clerk_was_shown() -> N
     assert cgm.active_matrix == "Neighborhood enrichment"
 
     sent.clear()
+    # A selection or dendrogram that is no object is refused as any bad setting.
+    for key in ("selection", "dendrogram"):
+        malformed = {"clustergram": {"dendrogram_group": named, key: ["col"]}}
+        with pytest.raises(ValueError, match=f"{key} must be an object"):
+            clerk._apply_actions(malformed, seen=seen)
+    assert sent == []
     missing = {"clustergram": {"dendrogram_group": {"axis": "col", "name": "no such group"}}}
     with pytest.raises(ValueError, match="no col dendrogram group 'no such group'.*listed"):
         clerk._apply_actions(missing, seen=seen)

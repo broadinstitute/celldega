@@ -194,6 +194,26 @@ def test_a_caption_takes_no_snapshots(tmp_path) -> None:
     assert [item["title"] for item in clerk.attachments] == ["Border"]
 
 
+def test_each_view_of_a_snapshot_of_several_is_labeled(tmp_path) -> None:
+    from celldega.viz.widget import _snapshot_attachment
+
+    png = tmp_path / "both.png"
+    png.write_bytes(base64.b64decode(_png(10, 10)))
+    panel = {"source": {"widget": "Landscape"}, "observed_state": STATE}
+    # (a snap entry: the record, and where its PNG was saved)
+    one = _snapshot_attachment({"_path": str(png), "widgets": [panel]})
+    assert one["state"].startswith("Space: spatial")
+    several = _snapshot_attachment(
+        {
+            "_path": str(png),
+            "widgets": [panel, {"source": {"widget": "Yearbook"}, "observed_state": STATE}],
+        }
+    )
+    assert several["widget"] == "landscape + yearbook"
+    # The first view's state says whose it is, as the others do.
+    assert several["state"].startswith("Landscape:\nSpace: spatial")
+
+
 def test_the_prompt_numbers_the_sent_snapshots_after_the_views() -> None:
     attachments = [
         {"title": "Border", "note": "GENE1 high", "widget": "landscape", "state": "Space: spatial"},

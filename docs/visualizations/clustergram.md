@@ -24,6 +24,13 @@ Data: Tabula Sapiens Consortium, via
 [CZ CELLxGENE Discover](https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5)
 · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
+Press the **play button** in the middle of the preview for a short demo. It
+walks through the interactions this page describes (zooming, reordering,
+dendrograms, the number of markers, the marks' size, searching and cropping),
+with a caption for each step and a green circle where a click would go, and
+then puts the Clustergram back as it was. Click anywhere or press ++esc++ to
+stop it.
+
 ## Reading a Clustergram
 
 A Clustergram arranges a matrix so that similar rows sit next to each other, and
@@ -45,7 +52,7 @@ such as *PPBP* and *PF4* in cluster 8, and NK-cell genes such as *GZMB* and
 | --- | --- | --- |
 | 1 | **COL** / **ROW** | Order each axis (**CLUST**, **SUM**, **VAR**, or **INI**), and cut its dendrogram with the slider. |
 | 2 | **DIM** | Choose how many genes to show, from views precomputed in Python; here, five markers per cluster. |
-| 3 | **CROP** · **UNDO** · **PROP** · **UNIT** | Crop to a region and undo the crop; switch dot-plot marks between proportional and full size. |
+| 3 | **CROP** · **UNDO** · **PROP** · **UNIT** · **SNAP** | Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a [Snapshot](index.md#snapshots). |
 | 4 | Category bars | Count the categories in view, such as clusters. Hover a bar to highlight its rows or columns. |
 | 5 | Search | Find a gene and zoom to it. The box below describes a clicked gene. |
 | 6 | Celldega logo | Opens this page. |
@@ -520,5 +527,5 @@ and [browser view controls](https://github.com/broadinstitute/celldega/blob/main
 Screenshots and animations show the PBMC 3k marker dot plot that the
 [Chromium PBMC tutorial](../examples/tutorial_notebooks/Scanpy_Chromium.ipynb)
 saves with `Matrix.write_zarr` (`pbmc3k_leiden_markers.zarr`), from 10x Genomics
-PBMC 3k data. They were captured with Celldega 0.28.0 using
+PBMC 3k data. They were captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

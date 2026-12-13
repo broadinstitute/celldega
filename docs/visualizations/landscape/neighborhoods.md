@@ -137,5 +137,5 @@ Animations show the
 [Atera kidney](../../examples/tutorial_notebooks/Atera_Kidney_Landscape-Clustergram.ipynb)
 DegaFiles and the PBMC 3k AnnData Zarr store from the
 [Chromium PBMC tutorial](../../examples/tutorial_notebooks/Scanpy_Chromium.ipynb),
-captured with Celldega 0.28.0 using
+captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

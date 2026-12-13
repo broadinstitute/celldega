@@ -113,6 +113,30 @@ def test_apply_state_switches_and_checks_names_of_the_target_matrix(matrices):
         single.apply_state({"matrix": "Gene expression"})
 
 
+def test_selections_are_checked_against_the_matrix_they_are_for(matrices):
+    """Rows of the second matrix are clusters, not the first matrix's genes."""
+    cgm = Clustergram(matrix=matrices)
+    sent = []
+    cgm.send = sent.append
+    other = "Neighborhood enrichment"
+
+    cgm.apply_state({"matrix": other, "selection": {"rows": ["0", "1"], "cols": ["2"]}})
+    assert sent[-1]["changes"]["selection"] == {"rows": ["0", "1"], "cols": ["2"]}
+    group = {"axis": "row", "members": ["0", "3"]}
+    cgm.apply_state({"matrix": other, "selection": {"dendrogram": group}})
+    assert sent[-1]["changes"]["selection"]["dendrogram"] == group
+    with pytest.raises(ValueError, match=r"not row names of this Clustergram: \['GENE1'\]"):
+        cgm.apply_state({"matrix": other, "selection": {"rows": ["GENE1"]}})
+    # And the first matrix's rows are still its genes.
+    cgm.apply_state({"matrix": "Gene expression", "selection": {"rows": ["GENE1"]}})
+    with pytest.raises(ValueError, match="not row names"):
+        cgm.apply_state({"matrix": "Gene expression", "selection": {"rows": ["0"]}})
+    # Manual annotations are kept in the first matrix whichever is shown.
+    labels = {"attribute": "cell_type", "values": {"9": "x"}, "colors": {}}
+    with pytest.raises(ValueError, match="not col names"):
+        cgm.apply_state({"matrix": other, "annotations": {"col": labels}})
+
+
 def test_names_follow_a_switch_before_the_browser_has_drawn_it(matrices):
     cgm = Clustergram(matrix=matrices)
     cgm.send = lambda *args, **kwargs: None

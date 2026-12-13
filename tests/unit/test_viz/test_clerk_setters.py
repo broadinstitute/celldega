@@ -346,10 +346,266 @@ def test_failed_browser_action_is_not_recorded_as_success(monkeypatch, reply, ki
                 [],
             )
 
+    told = []
+
+    def fake_ask(question, **kwargs):
+        told.append(kwargs)
+        return "I couldn't show it."
+
     monkeypatch.setattr(widget, "send", send)
+    monkeypatch.setattr(clerk_llm, "ask", fake_ask)
     w.record = [{"steps": []}]
     changes = {"clusters": ["4"]} if kind == "landscape" else {"marker_level": 5}
     w._work("show it", {}, 0, answer=f"```celldega-actions\n{json.dumps({kind: changes})}\n```")
-    assert w.messages[-1]["role"] == "error"
+    # The scientist sees the failure, and Clerk is told of it, once.
+    assert [m["role"] for m in w.messages] == ["error", "assistant"]
     assert all(m["role"] != "action" for m in w.messages)
-    assert w.record[0]["steps"][-1]["kind"] == "error"
+    assert [s["kind"] for s in w.record[0]["steps"]][-3:] == ["error", "correction", "answer"]
+    assert len(told) == 1
+    expected = "no matching cells" if reply == "error" else "before the timeout"
+    assert any(note.startswith("Not carried out") and expected in note for note in told[0]["notes"])
+    assert w._untold == []
+
+
+# ---- A request is checked whole, and Clerk hears what became of it -------------------
+
+
+def _both_views(monkeypatch, landscape_reply=None, clustergram_reply=None):
+    """A Clerk with a Landscape and a Clustergram whose 'browsers' answer setters
+    with the given replies (default: applied) and record what they were sent."""
+    ls, cgm = _landscape(), _clustergram()
+    w = Clerk(landscape=ls, clustergram=cgm, capture_on_select=False)
+    w.snapshot_timeout = 0.05
+    sent = {"landscape": [], "clustergram": []}
+
+    def browser(name, widget, reply):
+        def send(content):
+            if content.get("event") != "apply_state":
+                return
+            sent[name].append(content["changes"])
+            widget._on_apply_msg(
+                widget, {"event": "applied", "done": [], **(reply or {}), "id": content["id"]}, []
+            )
+
+        monkeypatch.setattr(widget, "send", send)
+
+    browser("landscape", ls, landscape_reply)
+    browser("clustergram", cgm, clustergram_reply)
+    return w, ls, cgm, sent
+
+
+@pytest.mark.parametrize(
+    ("actions", "problem"),
+    [
+        (
+            {"clustergram": {"marker_level": 10}, "landscape": {"genes": ["G"] * 21}},
+            "at most 20",
+        ),
+        ({"clustergram": {"mode": "bars"}, "landscape": {"space": "umap"}}, "mode must be"),
+        (
+            {"clustergram": {"marker_level": 10}, "landscape": {"zoom": 3}},
+            "unknown Landscape setting",
+        ),
+        ({"landscape": {"space": "umap"}, "lookup": {"markers": {"n": "many"}}}, "whole number"),
+        (
+            {"landscape": {"space": "umap"}, "lookup": {"enrichr": {"genes": ["A"], "n": [3]}}},
+            "whole number",
+        ),
+        ({"landscape": {"space": "umap"}, "lookup": {"markers": {"n": 0}}}, "must be positive"),
+        ({"landscape": {"space": "umap"}, "clustergram": ["marker_level"]}, "object of settings"),
+        ({"landscape": {"space": "umap"}, "yearbook": {"cluster": "4"}}, "no Yearbook"),
+    ],
+)
+def test_a_request_with_a_bad_part_changes_nothing(monkeypatch, actions, problem) -> None:
+    w, _ls, cgm, sent = _both_views(monkeypatch)
+    before = (cgm.rank_dim, cgm.viz_mode)
+    with pytest.raises(ValueError, match=problem):
+        w._apply_actions(actions)
+    assert sent == {"landscape": [], "clustergram": []}
+    assert (cgm.rank_dim, cgm.viz_mode) == before
+
+
+def test_apply_state_dry_run_checks_without_changing(monkeypatch) -> None:
+    w, ls, cgm, sent = _both_views(monkeypatch)
+    assert ls.apply_state({"space": "umap"}, dry_run=True) == ["switched to the umap view"]
+    assert cgm.apply_state({"marker_level": 5}, dry_run=True) == ["DIM -> 5 markers per cluster"]
+    with pytest.raises(ValueError, match="space must be"):
+        ls.apply_state({"space": "tsne"}, dry_run=True)
+    assert sent == {"landscape": [], "clustergram": []}
+    assert (ls.apply_request_id, cgm.apply_request_id) == (0, 0)
+    assert w._apply_actions({"landscape": {"space": "umap"}})[0] == [
+        "the Landscape: switched to the umap view"
+    ]
+    assert sent["landscape"] == [{"space": "umap"}]
+
+
+def test_clerk_hears_what_one_view_changed_when_the_other_refuses(monkeypatch) -> None:
+    w, _ls, _cgm, sent = _both_views(
+        monkeypatch,
+        landscape_reply={"event": "apply_error", "error": "unknown Landscape genes: NOPE"},
+        clustergram_reply={"done": ["DIM -> 10 markers per cluster"]},
+    )
+    told = []
+
+    def fake_ask(question, **kwargs):
+        told.append(kwargs)
+        return "The Landscape has no gene NOPE; the Clustergram shows 10 markers."
+
+    monkeypatch.setattr(clerk_llm, "ask", fake_ask)
+    w.record = [{"steps": []}]
+    block = {"clustergram": {"marker_level": 10}, "landscape": {"genes": ["NOPE"]}}
+    w._work("show NOPE", {}, 0, answer=f"```celldega-actions\n{json.dumps(block)}\n```")
+
+    assert len(sent["clustergram"]) == len(sent["landscape"]) == 1
+    assert [m["role"] for m in w.messages] == ["action", "error", "assistant"]
+    assert w.messages[0]["content"] == "Changed the Clustergram: DIM -> 10 markers per cluster"
+    assert w.messages[1]["content"] == (
+        "Couldn't do that: Landscape view change failed: unknown Landscape genes: NOPE"
+    )
+    correction = told[0]["notes"][-1]
+    assert "Not carried out: Landscape view change failed: unknown Landscape genes: NOPE." in (
+        correction
+    )
+    assert "Carried out from the same request: the Clustergram: DIM -> 10 markers" in correction
+    assert "may be partly changed" in correction
+    # What was done stays on the question's record for later rounds.
+    assert any("changed the Clustergram: DIM -> 10" in note for note in told[0]["notes"])
+
+
+def test_a_change_is_described_in_the_browsers_words(monkeypatch) -> None:
+    done = ["cell attribute tissue isn't available here; showing clusters"]
+    w, _ls, _cgm, _sent = _both_views(monkeypatch, landscape_reply={"done": done})
+    monkeypatch.setattr(clerk_llm, "ask", lambda question, **kw: "unused")
+    w.record = [{"steps": []}]
+    block = {"landscape": {"cell_attribute": "tissue"}}
+    w._work("by tissue", {}, 0, answer=f"```celldega-actions\n{json.dumps(block)}\n```")
+    assert w.messages[0] == {"role": "action", "content": f"Changed the Landscape: {done[0]}"}
+
+
+def test_a_matrix_switch_stays_in_the_report_when_the_browser_omits_it(monkeypatch) -> None:
+    w, _ls, _cgm, _sent = _both_views(monkeypatch)
+    w._submitted = {"clustergram": ["matrix -> B", "DIM -> 5 markers per cluster"]}
+    w._pending_clustergram_apply = 7
+    cgm = w._linked_widgets["clustergram"]
+    cgm._on_apply_msg(
+        cgm, {"event": "applied", "id": 7, "done": ["DIM -> 5 markers per cluster"]}, []
+    )
+    assert w._wait_for_landscape_apply() == [
+        "the Clustergram: matrix -> B",
+        "the Clustergram: DIM -> 5 markers per cluster",
+    ]
+
+
+def test_unknown_landscape_clusters_are_refused_where_its_names_are_known(monkeypatch) -> None:
+    w, ls, _cgm, sent = _both_views(monkeypatch)
+    # Not known in Python and no list from the browser: the browser decides.
+    w._apply_actions({"landscape": {"clusters": ["9"]}})
+    assert sent["landscape"] == [{"clusters": ["9"]}]
+
+    listed = {"landscape_available": {"clusters": {"names": ["1", "2"]}}}
+    with pytest.raises(ValueError, match="no cluster 9; its clusters are: 1, 2"):
+        w._apply_actions({"landscape": {"clusters": ["1", "9"]}}, seen=listed)
+    partial = {"landscape_available": {"clusters": {"names": ["1"], "truncated": True}}}
+    w._apply_actions({"landscape": {"clusters": ["9"]}}, seen=partial)
+    # A list of another attribute's categories says nothing about the clusters.
+    other = {"landscape_available": {"clusters": {"names": ["1"], "attribute": "tissue"}}}
+    w._apply_actions({"landscape": {"clusters": ["9"]}}, seen=other)
+
+    ls.meta_cell = pd.DataFrame({"leiden": ["1", "2", "2"], "tissue": ["crypt", "villus", "crypt"]})
+    with pytest.raises(ValueError, match="no cluster 9; its clusters are: 1, 2"):
+        w._apply_actions({"landscape": {"zoom_to": {"clusters": ["9"]}}})
+    with pytest.raises(ValueError, match="its categories of tissue are: crypt, villus"):
+        w._apply_actions({"landscape": {"cell_attribute": "tissue", "clusters": ["1"]}})
+    sent["landscape"].clear()
+    w._apply_actions({"landscape": {"cell_attribute": "tissue", "clusters": ["crypt"]}})
+    # A label set's names are the browser's to know.
+    w._apply_actions({"landscape": {"cell_attribute": "my labels", "clusters": ["anything"]}})
+    w._apply_actions({"landscape": {"clusters": ["2"]}})
+    assert len(sent["landscape"]) == 3
+
+
+# ---- Clerk is offered only what the views have ------------------------------------------
+
+
+def test_clerk_is_told_the_names_the_landscape_has(monkeypatch) -> None:
+    ls = _landscape()
+    cgm = _clustergram()
+    w = Clerk(landscape=ls, clustergram=cgm, capture_on_select=False)
+    w.snapshot_timeout = 5
+    asked_for, applied = [], []
+
+    def landscape_browser(content):
+        event = content.get("event")
+        if event == "apply_state":
+            applied.append(content["changes"])
+        elif event == "capture_raster":
+            ls._on_custom_msg(ls, {"event": "raster", "id": content["id"], "png": "P"}, [])
+        elif event == "get_state":
+            asked_for.append(dict(content.get("options") or {}))
+            state = {
+                "kind": "landscape",
+                "space": "umap",
+                "cell_attribute": "region",
+                "layers": {"image": True, "cells": True, "transcripts": False},
+                "available": {
+                    "spaces": ["spatial", "umap"],
+                    "clusters": {"attribute": "", "names": ["A", "B", "C"], "total": 3},
+                    "cell_attributes": [
+                        {"value": "", "label": "leiden", "kind": None},
+                        {"value": "region", "label": "region", "kind": "cell"},
+                    ],
+                },
+            }
+            ls._on_state_msg(ls, {"event": "state", "id": content["id"], "state": state}, [])
+
+    def clustergram_browser(content):
+        if content.get("event") == "get_state":
+            state = {"kind": "clustergram", "marker_level": {"current": 25}}
+            cgm._on_state_msg(cgm, {"event": "state", "id": content["id"], "state": state}, [])
+
+    monkeypatch.setattr(ls, "send", snapshot_browser(ls, landscape_browser))
+    monkeypatch.setattr(cgm, "send", snapshot_browser(cgm, clustergram_browser))
+    calls = []
+    replies = ['```celldega-actions\n{"landscape": {"clusters": ["Z"]}}\n```', "There is no Z."]
+    monkeypatch.setattr(
+        clerk_llm, "ask", lambda question, **kw: calls.append(kw) or replies[len(calls) - 1]
+    )
+    w.request = {"id": "1", "question": "Show me cluster Z"}
+    assert w.wait(timeout=5)
+
+    assert asked_for == [{"available": True}]
+    guide = calls[0]["actions_help"]
+    assert "Its clusters (3): A, B, C" in guide
+    assert '"space" switches the view: "spatial" or "umap".' in guide
+    assert 'Cells can be shown by: "" (the clusters, leiden); "region" (a cell attribute).' in guide
+    assert "Its columns (4, whether or not in view): 4, 5, 6, 7" in guide
+    # What it offers is guidance, kept out of the view's state and the record.
+    assert "available" not in calls[0]["landscape_state"]
+    assert "landscape_available" not in calls[0]
+    assert "available" not in json.dumps(w.record)
+    text = clerk_llm.format_landscape_state(calls[0]["landscape_state"])
+    assert "Cells shown by region (not their clusters)" in text
+    assert "Layers: image on, cells on, transcripts off" in text
+    # The browser's list checks a request before it is sent, and Clerk is told.
+    assert applied == []
+    assert w.messages[1]["content"] == (
+        "Couldn't do that: the Landscape has no cluster Z; its clusters are: A, B, C"
+    )
+    assert "Nothing was changed." in calls[1]["notes"][-1]
+    assert w.messages[-1]["content"] == "There is no Z."
+
+
+@pytest.mark.parametrize(
+    ("actions", "setting"),
+    [
+        ({"landscape": {"selected_cells": ["c1"]}}, "selected_cells"),
+        ({"landscape": {"sliders": {"cell": 50}}}, "sliders"),
+        ({"clustergram": {"annotations": {"col": None}}}, "annotations"),
+        ({"clustergram": {"view": {"zoom": [1, 1]}}}, "view"),
+    ],
+)
+def test_clerk_cannot_use_settings_it_is_not_offered(monkeypatch, actions, setting) -> None:
+    w, _ls, _cgm, sent = _both_views(monkeypatch)
+    with pytest.raises(ValueError, match=rf"unknown \w+ setting\(s\) \['{setting}'\]"):
+        w._apply_actions(actions)
+    assert sent == {"landscape": [], "clustergram": []}

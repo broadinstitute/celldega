@@ -43,7 +43,7 @@ are what is in view.*
 
 | | Control | What it does |
 | --- | --- | --- |
-| 1 | View and image | **SPATIAL**, **UMAP**, and **XY** switch views; **IMG** shows or hides the image; each channel button toggles a channel, and its slider sets the channel's brightness. |
+| 1 | View and image | The view menu (here **SPATIAL**) switches between the tissue, a **UMAP**, and an **XY** view of two genes, when the data have them. The image menu (**IMG**) shows or hides the image, and **SNAP** saves a [Snapshot](../index.md#snapshots). Each channel button toggles a channel, and its slider sets the channel's brightness. |
 | 2 | **CELL** | Shows or hides cells; the slider sets their size. The bars rank clusters by the number of cells in view. |
 | 3 | **TRX** | Transcripts and gene expression. Its button and slider depend on the zoom; see [Genes and transcripts](#genes-and-transcripts). The bars rank genes. |
 | 4 | Gene search | Color cells by one or more genes. The box below describes the selected gene. |
@@ -298,6 +298,11 @@ landscape = dega.viz.Landscape(
 
 Each item can also be a dictionary with `url`, `label`, and `short_label`.
 
+[![A Landscape of a colorectal cancer section with its dataset menu, numbered 1, under the IMG row](../../assets/img/visualizations/landscape/dataset_menu.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/dataset_menu.webp)
+
+*Three colorectal cancer sections in one Landscape: the dataset menu (1) names
+the section shown, P1, and lists the others.*
+
 Datasets kept in one folder can be given by name instead: `base_url` is the
 folder, and each dataset's DegaFiles are in the folder named after it. The
 names label the datasets. For DegaFiles kept deeper, `{dataset}` in `base_url`
@@ -334,6 +339,11 @@ landscape = dega.viz.Landscape(
     grid=True,
 )
 ```
+
+[![Three colorectal cancer sections side by side in one Landscape, colored by CEACAM5](../../assets/img/visualizations/landscape/group_landscape.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/group_landscape.webp)
+
+*A group landscape of the three sections (`grid=(1, 3)`), with every section's
+cells colored by CEACAM5 expression.*
 
 To give each dataset a view of its own instead, with the cameras in step, use a
 Yearbook's [portraits of datasets](../yearbook.md#portraits-of-datasets).
@@ -427,6 +437,10 @@ from the [Atera kidney tutorial](../../examples/tutorial_notebooks/Atera_Kidney_
 the Xenium pancreas DegaFiles and AnnData from the
 [Scanpy–Squidpy pancreas tutorial](../../examples/tutorial_notebooks/Scanpy-Squidpy_Xenium_Pancreas.ipynb),
 the Visium HD colorectal cancer DegaFiles from the
-[Visium HD CRC tutorial](../../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich.ipynb), and the [Tabula Sapiens atlas](../../gallery/gallery_tabula_sapiens.md)
-(Tabula Sapiens Consortium, via CZ CELLxGENE Discover, CC BY 4.0). They were captured with Celldega 0.28.0 using
+[Visium HD CRC tutorial](../../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich.ipynb), the Xenium colorectal cancer DegaFiles of three patients
+([P1](https://github.com/broadinstitute/celldega_Xenium_V1_Human_Colon_Cancer_P1_CRC_Add_on_FFPE_outs),
+[P2](https://github.com/broadinstitute/celldega_Xenium_V1_Human_Colon_Cancer_P2_CRC_Add_on_FFPE_outs),
+[P5](https://github.com/broadinstitute/celldega_Xenium_V1_Human_Colon_Cancer_P5_CRC_Add_on_FFPE_outs)),
+and the [Tabula Sapiens atlas](../../gallery/gallery_tabula_sapiens.md)
+(Tabula Sapiens Consortium, via CZ CELLxGENE Discover, CC BY 4.0). They were captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

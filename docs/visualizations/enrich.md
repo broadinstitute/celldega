@@ -105,5 +105,5 @@ connect Enrich to a Clustergram and Landscape.
 
 The screenshot and animation show the top 20 Scanpy marker genes of the islet
 cluster in the [hosted Xenium pancreas AnnData](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/blob/main/Xenium_V1_human_Pancreas_FFPE_outs.h5ad),
-captured with Celldega 0.28.0 using
+captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

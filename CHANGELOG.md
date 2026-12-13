@@ -24,6 +24,9 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Added
 
+- **`celldega.enrich(el, options)` for web pages:** an Enrich panel without
+  Python, linked to a Clustergram and a Landscape with `link_models`, as
+  `spatial_clustergram(..., enrich=True)` links them in a notebook.
 - **A Clustergram with several matrices:** `Clustergram(matrix={"Gene
   expression": expression, "Neighborhood enrichment": enrichment})` shows
   different matrices about the same objects (for example clusters by genes, and
@@ -142,6 +145,24 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Changed
 
+- **Clerk's settings come from one table** (`celldega.clerk.settings`): the
+  list in its prompt, the settings a request may hold and the settings a cited
+  view may hold are generated from it, and a test fails when a widget gains an
+  `apply_state` key the table lacks. Clerk is now told each setting's limits
+  and the names the session has (the Landscape's clusters, views, cell
+  attributes and label sets, and the Clustergram's columns), and it is offered
+  settings it could not use before: `cell_attribute`, `xy`, `layers`,
+  `image_source` and `channels` on the Landscape, `order`, `crop`, `dendrogram`
+  and `selection` on the Clustergram. A request can no longer set what Clerk
+  isn't offered (`selected_cells`, `sliders`, `annotations`, the Clustergram's
+  camera). Cited views and captions may also set `cell_attribute` and `xy`.
+- **`apply_state(changes, dry_run=True)`** on a Landscape or Clustergram checks
+  a change and returns what it would do, without changing anything.
+- **`get_state({available: true})`** on a Landscape adds what its setters can be
+  given: its views, cluster names, cell attributes and image sources.
+- **The Clerk engine protocol is version 2:** `run_turn` asks its host to
+  `correct` the model after a refused `apply`, which may return `applied`
+  changes with its error (see the hosting guide).
 - **The linking helpers return a Celldega `Row` or `Column`** instead of an
   ipywidgets `HBox` or `VBox` (`spatial_clustergram`, `landscape_yearbook`,
   `landscape_yearbook_clustergram`, `clustergram_enrich`, `landscape_clerk`).
@@ -196,6 +217,30 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Fixed
 
+- **Clerk is told when a view change fails.** A request Clerk could not carry
+  out (an unknown cluster or setting, a gene the Landscape lacks) used to end
+  the turn with only "Couldn't do that" for you, and Clerk went on believing
+  the view had changed. Clerk now hears what went wrong and what did change,
+  and gets one chance to correct the request or say what it couldn't do. A
+  request it repeats is reported instead of ending the turn without a word,
+  and problems it wasn't told about go with your next question.
+- **Clerk's request is checked whole before any of it is applied.** A request
+  with a valid Clustergram change and an invalid Landscape one used to change
+  the Clustergram and then fail. Lookup counts that aren't numbers are
+  refused instead of raising an unexpected error, and Landscape cluster names
+  are checked where they are known (the browser highlights nothing for a name
+  it doesn't have, without an error). When one widget's browser refuses its
+  part, the conversation and Clerk both get what the other widget changed.
+- **Clerk and a Clustergram with several matrices:** selecting rows, columns or
+  a dendrogram group of a matrix other than the first was checked against the
+  first matrix's names and refused.
+- **Clerk can select a dendrogram group in a request** (`dendrogram_group`), as
+  in a cited view; it was offered only for views and refused in a request.
+- **Clerk reads what its actions produced:** the summary of an analysis
+  notebook that Claude Code ran, and the cell types it recorded, now go to
+  Clerk with the next question (only the one-line label did).
+- **Clerk is told what the Clustergram's value table leaves out** (it holds 25
+  rows and 20 columns), and which rows it asked about did not fit.
 - **Widgets open with what they draw first:** a Landscape colored by a column
   other than `leiden` (such as `cluster_attr="dispute"`) could list category
   codes (1, 2, 6, ...) in its legend and draw no cells, and a Landscape's
@@ -271,6 +316,15 @@ All notable changes to Celldega are documented here. This project follows
   from Hugging Face, and a brief notebook (`Atera_Kidney_Clerk_Case`) reopens
   the same case in Python, its Landscape and a Yearbook sharing a stack (TISSUE |
   CELLS) beside the Clustergram, and Clerk and Enrich sharing one (CLERK | ENRICH).
+- **Linked visualizations:** a new guide explains how links work whichever
+  visualizations are connected (what each sends and responds to, the Python
+  helpers, layouts, and `link_models` on a web page). The Landscape–Clustergram–Enrich
+  guide is now an example under it, with a live linked view of a brain section;
+  pages with a live linked example are shown wide, like the gallery's.
+- **A demo in the Clustergram guide:** the play button on its live preview walks
+  through the guide's interactions with captions, then puts the Clustergram back.
+- The Landscape and Yearbook guides show the dataset menu, a group landscape and a
+  multiverse Yearbook.
 
 ### Validation
 

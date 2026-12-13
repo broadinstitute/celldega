@@ -33,12 +33,12 @@ same scale.
 
 | | Control | What it does |
 | --- | --- | --- |
-| 1 | Image | **IMG** shows or hides the image; each channel button toggles a channel, and its slider sets the channel's brightness. |
-| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars count the clusters of the cells shown; click a bar to show only that cluster's cells. |
-| 3 | **TRX** | Shows or hides transcripts; the slider sets their size. Click a gene's bar, or shift-click several, to show only those genes' transcripts. Two or more genes get distinct colors, and typed genes turn the bars into their key (see [Genes and transcripts](landscape/index.md#genes-and-transcripts)). |
-| 4 | Gene search | Choose genes by name, as in a Landscape. |
-| 5 | **Query Cells** | Find cells by cluster, gene, or both; see [Querying cells](#querying-cells). |
-| 6 | Pages | Move between pages of portraits. |
+| 1 | **Query Cells** | Find cells by cluster, gene, or both; see [Querying cells](#querying-cells). |
+| 2 | Pages | Move between pages of portraits. |
+| 3 | Image | **IMG** shows or hides the image, and **SNAP** saves a [Snapshot](index.md#snapshots); each channel button toggles a channel, and its slider sets the channel's brightness. |
+| 4 | **CELL** | Shows or hides the cells; the slider sets their size. The bars count the clusters of the cells shown; click a bar to show only that cluster's cells. |
+| 5 | **TRX** | Shows or hides transcripts; the slider sets their size. Click a gene's bar, or shift-click several, to show only those genes' transcripts. Two or more genes get distinct colors, and typed genes turn the bars into their key (see [Genes and transcripts](landscape/index.md#genes-and-transcripts)). |
+| 6 | Gene search | Choose genes by name, as in a Landscape. |
 | 7 | Celldega logo | Opens this page. |
 | 8 | Portrait | One cell, centered. Hover a cell for its ID and cluster. |
 | 9 | Review checkbox | Marks the cell for review; see [Marking cells for review](#marking-cells-for-review). |
@@ -189,6 +189,11 @@ dega.set.match_colors(clusterings, reference="leiden_1", adata=adata)
 yb = dega.viz.Yearbook(base_url=degafiles_url, adata=adata, multiverse=resolutions)
 ```
 
+[![A multiverse Yearbook of a pancreas section: three portraits titled Leiden 0.2, Leiden 0.5 and Leiden 1](../assets/img/visualizations/yearbook/multiverse.webp){ width="880" loading=lazy }](../assets/img/visualizations/yearbook/multiverse.webp)
+
+*One Xenium pancreas section across Leiden clusterings at resolutions 0.2, 0.5
+and 1, with colors matched to resolution 1.*
+
 A multiverse Yearbook shows whole datasets, so it does not take `cells`,
 `selection`, or `front_end_query`.
 
@@ -271,7 +276,9 @@ to judge whether it looks like spillover from neighboring cells.
 
 ## Screenshot sources
 
-The screenshot and animation show the
+The screenshots and animation show the
 [Atera whole-transcriptome kidney DegaFiles](https://github.com/broadinstitute/Celldega_Atera_v1_WTA_Kidney_non_diseased_FFPE),
-captured with Celldega 0.28.0 using
+and, for the multiverse Yearbook, the Xenium pancreas DegaFiles with the
+[hosted Scanpy AnnData](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/blob/main/Xenium_V1_human_Pancreas_FFPE_outs.h5ad),
+captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

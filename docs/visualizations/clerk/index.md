@@ -585,7 +585,32 @@ genes" moves the DIM slider. A view change ends Clerk's
 reply, unless Clerk asked to look at the result and continue (`"continue": true` in its
 actions); lookups always continue with their results. Lookup results add up over a
 question, so Clerk remembers what it already checked, and an action identical to the
-previous one is not repeated.
+previous one is not repeated: the panel says so if Clerk's reply held nothing else.
+
+**What Clerk can set.** With each question Clerk gets the list of settings it may
+use, written from the same table that decides what is accepted
+(`celldega.clerk.settings`), with their limits and the names your session has: the
+Landscape's clusters, the views it has (spatial, UMAP, XY), the cell attributes and
+label sets its cells can be shown by, a second image where there is one, and the
+Clustergram's matrices and columns.
+
+| Widget | Clerk can set | Left to you |
+| --- | --- | --- |
+| Landscape | `clusters`, `genes` (up to 20), `zoom_to`, `view`, `reset_view` (one of these three at a time), `space`, `cell_attribute`, `xy`, `layers`, `image_source`, `channels` | `sliders`, `selected_cells` |
+| Clustergram | `matrix`, `marker_level`, `mode`, `size`, `focus_gene`, `order`, `crop`, `dendrogram`, `selection`, `dendrogram_group`, and `categories` when you ask for labels | `view` (the heatmap camera), `annotations` |
+
+**A request is checked whole.** Before anything changes, Clerk's whole request is
+checked: every setting, every lookup, and cluster names against the Landscape's own
+where they are known. A request with one part that can't be done changes nothing.
+What only a browser can tell (whether a Landscape has a gene, say) is checked there,
+and a "↻ Changed …" line then lists what the browser reports it did, in its own
+words.
+
+**Clerk hears what went wrong.** When a request is refused, you see "Couldn't do
+that: …" and Clerk is told the same, with anything that did change, and gets one
+chance to send a corrected request or to say what it couldn't do. It no longer
+carries on as if the view had changed. A problem Clerk wasn't told about in the same
+turn (a second refusal, a block it wrote badly) goes with your next question.
 
 Each lookup or change is one round, and Clerk makes at most `clerk.max_action_rounds`
 (default 6) per question. At that point it pauses with a **Continue** button rather
@@ -601,11 +626,15 @@ cgm.apply_state({"focus_gene": "MUC2"})        # zoom to a gene, like the search
 cgm.apply_state({"order": {"row": "rank"}, "crop": {"col": ["4", "5"]}})
 cgm.apply_state({"view": {"target": [250, 250], "zoom": [1, 2]}})
 landscape.apply_state({"layers": {"image": True, "cells": False}})
+cgm.apply_state({"dendrogram": {"col": 40}})  # cut the column dendrogram at 40%
+cgm.apply_state({"selection": {"cols": ["4", "5"]}})
+landscape.apply_state({"space": "umap"}, dry_run=True)  # check it, change nothing
 ```
 
 Landscape also exposes image channels, layer sliders and the image source selector.
-See [Viz API](../../javascript/viz-api.md) for the complete shapes. Dendrogram cut and
-linked selections remain future controls.
+See [Viz API](../../javascript/viz-api.md) for the complete shapes. `dry_run=True`
+validates a change and returns what it would do without sending it, which is how
+Clerk checks a whole request first.
 
 For a simple side-by-side layout of one Landscape + Clerk:
 
@@ -637,7 +666,8 @@ counterpart of a Snapshot: an artifact you can inspect, change, rerun and share.
    tools and commands are refused, and your Claude Code settings, hooks and MCP
    servers aren't loaded.
 4. **Clerk interprets the results.** Claude Code's summary appears in the
-   conversation, so your next question can ask what it means.
+   conversation and goes to Clerk with your next question, so you can ask what it
+   means.
 
 Tell Clerk where the data lives when the linked widgets don't say (for example an
 AnnData file behind an in-memory Landscape):

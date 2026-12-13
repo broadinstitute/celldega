@@ -10,20 +10,30 @@ to the user's saved view, export and reopen. Reports, the saved-view schema and 
 workflow can be reused separately. Batch annotation, Make-tier execution and video
 remain outside this acceptance path.
 
-## Engine protocol v1
+## Engine protocol v2
 
 `celldega.clerk.engine.PROTOCOL_VERSION` identifies the event protocol. Start with
 `run_turn(answer, max_rounds=6)`. Resume a `pause` using its `actions` as
-`pending_actions` in a new invocation. The engine suppresses repeated consecutive
-actions and stops on missing/failed completion before gathering further evidence.
+`pending_actions` in a new invocation. The engine does not run a request identical
+to the previous one (it reports the repeat when the reply said nothing else), and it
+stops on a missing completion before gathering further evidence.
+
+Version 2 adds the `correct` request. When the host refuses an `apply` (it returns
+`{error: ...}`), the model would otherwise never learn that nothing changed. The
+engine reports the error, then asks the host to tell the model what went wrong and
+what did change, once per turn (`max_corrections=1`; `0` turns it off). The model's
+next reply is interpreted like any other: a corrected request, or an answer that says
+what could not be done. A second refusal ends the turn.
 
 | Event `kind` | Host responsibility | Value sent back to the generator |
 | --- | --- | --- |
 | `answer` | Display/store `text` and cited `views` | `None` |
 | `findings` | Store proposals separately from accepted scientist annotations | `None` |
+| `notebook` | Offer or write the drafted analysis notebook; never run it | `None` |
 | `error` | Display/store `text` | `None` |
 | `pause` | Store `actions`; offer explicit continuation with a fresh budget | `None` |
-| `apply` | Validate `actions`, execute supported API operations, await completion | `{changes: [...], reads: {...}}` or `{error: "..."}` |
+| `apply` | Validate the whole of `actions` before changing anything, execute supported API operations, await completion | `{changes: [...], reads: {...}}`, or `{error: "...", applied: [...]}` with any changes that were made |
+| `correct` | Tell the model that `actions` were refused: the `error` and what was `applied` | Next reply string, or `None` to end the turn |
 | `observe` | Capture coordinated Snapshots, run requested reads, preserve evidence | A host-defined plain-data evidence envelope |
 | `follow_up` | Send that evidence to the chosen model backend | Next reply string |
 
@@ -41,7 +51,7 @@ while True:
     except StopIteration:
         break
     response = None
-    if event["kind"] in {"apply", "observe", "follow_up"}:
+    if event["kind"] in {"apply", "correct", "observe", "follow_up"}:
         response = await host.resolve(event)
     else:
         await host.publish(event)
@@ -50,8 +60,15 @@ while True:
 `host` is supplied by the embedding application. It owns model/session lifetime,
 validation of allowed operations, widget addressing, cancellation, lookups, UI and
 durable storage. The engine owns interpretation of action/view blocks, round budgets,
-duplicate suppression and the decision to continue. This keeps provider-specific
-sessions out of the visualization API.
+duplicate suppression, the one correction after a refusal, and the decision to
+continue. This keeps provider-specific sessions out of the visualization API.
+
+A host that checks requests the way the notebook's Clerk does can reuse its pieces:
+`Landscape.apply_state(changes, dry_run=True)` and
+`Clustergram.apply_state(changes, dry_run=True)` validate without changing anything,
+`celldega.clerk.settings` holds the settings Clerk is offered (`ACTION_KEYS`,
+`VIEW_KEYS`, and `describe(widget, available)` for the prompt), and
+`build_follow_up(correction=...)` writes the message for a `correct` request.
 
 ## celldega-app integration points
 

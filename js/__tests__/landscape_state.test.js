@@ -16,6 +16,9 @@ const load_landscape_state = (shims) => {
      const get_landscape_layers = () => ({});
      const validate_landscape_layers = () => {};
      const apply_landscape_layers = async () => [];
+     const get_aligned_he = (img) => img?.he || null;
+     const cell_attribute_options = (viz_state) => viz_state.attribute_options || [];
+     const normalize_cell_attribute = (viz_state, name) => String(name ?? '');
      ${source}
      return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells };`
   )(shims);
@@ -125,6 +128,55 @@ describe('landscape state', () => {
         genes: [{ name: 'MUC2', value: 512 }],
       },
     });
+  });
+
+  test('available lists what the setters can be given, only when asked', () => {
+    const { get_landscape_state } = load_landscape_state(make_shims());
+    const viz = make_viz_state();
+    expect(get_landscape_state(viz).available).toBeUndefined();
+    // A Landscape with nothing more to offer names the view it is in.
+    expect(get_landscape_state(viz, { available: true }).available).toEqual({
+      spaces: ['spatial'],
+    });
+
+    viz.cats.cluster_counts = [
+      { name: 4, value: 20 },
+      { name: '5', value: 10 },
+    ];
+    viz.cats.attribute = 'tissue';
+    viz.buttons = { buttons: { spatial: {}, umap: {} } };
+    viz.show_cell_attribute = () => {};
+    viz.attribute_options = [
+      { value: '', label: 'leiden', kind: null, extra: 1 },
+      { value: 'tissue', label: 'tissue', kind: 'cell' },
+      { value: 'my labels', label: 'my labels', kind: 'labels' },
+    ];
+    viz.img = { he: {} };
+    expect(get_landscape_state(viz, { available: true }).available).toEqual({
+      spaces: ['spatial', 'umap'],
+      clusters: {
+        attribute: 'tissue',
+        names: ['4', '5'],
+        total: 2,
+        truncated: false,
+      },
+      cell_attributes: [
+        { value: '', label: 'leiden', kind: null },
+        { value: 'tissue', label: 'tissue', kind: 'cell' },
+        { value: 'my labels', label: 'my labels', kind: 'labels' },
+      ],
+      image_sources: ['primary', 'he'],
+    });
+
+    viz.cats.cluster_counts = Array.from({ length: 250 }, (_, i) => ({
+      name: `c${i}`,
+    }));
+    const { clusters } = get_landscape_state(viz, {
+      available: true,
+    }).available;
+    expect(clusters.names).toHaveLength(200);
+    expect(clusters.total).toBe(250);
+    expect(clusters.truncated).toBe(true);
   });
 
   test('clusters select exactly (no toggling) and clear genes and cells', async () => {

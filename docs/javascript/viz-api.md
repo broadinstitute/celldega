@@ -65,7 +65,13 @@ the same state and Snapshot APIs; their `view` also supports orbit rotation.
 ### `get_state(options)`
 
 What the Landscape shows. `options.max_bars` caps the per-cluster and per-gene counts
-(25 by default).
+(25 by default). `options.available: true` adds `available`: what the setters can be
+given here, as the controls offer it. It holds `spaces` (the views this Landscape
+has), `clusters` (`{attribute, names, total, truncated}`: up to 200 names of what
+cells are shown by, their clusters unless `attribute` names another), and, where
+there are any, `cell_attributes` (`[{value, label, kind}]`, the other cell attributes
+and label sets) and `image_sources`. Clerk asks for it so its requests use only names
+the Landscape has.
 
 ```json
 {
@@ -320,6 +326,13 @@ request_id = cgm.apply_request_id
 
 ```python
 cgm.get_apply_result(request_id)  # {"event": "applied", "done": [...]} or apply_error
+```
+
+To check a change without making it, pass `dry_run=True`: Python validates it and
+returns what it would do, and nothing is sent to the browser.
+
+```python
+landscape.apply_state({"genes": genes, "space": "umap"}, dry_run=True)
 ```
 
 `get_apply_result` returns `None` while pending and never substitutes another

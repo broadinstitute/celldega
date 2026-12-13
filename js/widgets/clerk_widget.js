@@ -54,6 +54,8 @@ const VIEW_SETTINGS = {
     'zoom_to',
     'reset_view',
     'space',
+    'cell_attribute',
+    'xy',
     'layers',
     'channels',
     'sliders',

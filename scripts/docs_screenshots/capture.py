@@ -533,14 +533,28 @@ def kidney_yearbook(query: dict, rows: int = 2, cols: int = 4) -> dict:
     return {"panels": [{"kind": "yearbook", "width": 920, "args": args}]}
 
 
+# The Landscape's view menu (SPATIAL, UMAP, XY), a <select> in its image row.
+VIEW_MENU = "#panel-0 .view_mode_select"
+
+
+def pick_view(view: str) -> list[dict]:
+    """Steps that move to the view menu and pick a view, as a reader would."""
+    return [
+        {"mouse": [24, 10], "relative_to": "#panel-0", "steps": 4, "wait": 250},
+        {"select": VIEW_MENU, "value": view, "wait": 80},
+    ]
+
+
 PODOCYTES = {"cluster": {"attr": "cluster", "value": "16"}, "gene": "NPHS2", "max_cells": 64}
+# Numbered left to right: a Yearbook's query and pages come before its layers.
 YEARBOOK_CALLOUTS = [
-    {"label": "1", "selector": "#panel-0 .image_container"},
-    {"label": "2", "selector": "#panel-0 .cell_container"},
-    {"label": "3", "selector": "#panel-0 .gene_container"},
-    {"label": "4", "selector": "#panel-0 .ctrl_container > div:nth-child(4)"},
-    {"label": "5", "selector": "#panel-0 .query_container"},
-    {"label": "6", "selector": "#panel-0 .pagination_container"},
+    {"label": "1", "selector": "#panel-0 .query_container"},
+    {"label": "2", "selector": "#panel-0 .pagination_container"},
+    {"label": "3", "selector": "#panel-0 .image_container"},
+    {"label": "4", "selector": "#panel-0 .cell_container"},
+    {"label": "5", "selector": "#panel-0 .gene_container"},
+    # The gene search box follows the TRX bars.
+    {"label": "6", "selector": "#panel-0 .gene_container + div"},
     {"label": "7", "selector": "#panel-0 .logo_button", "place": "at", "xy": [-14, 8]},
     {"label": "8", "selector": "#panel-0 .yearbook-portrait-selection", "place": "inside"},
     {"label": "9", "selector": "#panel-0 .yearbook-select-cell", "place": "left"},
@@ -798,7 +812,7 @@ CAPTURES = [
             {"click": gene_bar("IGKC"), "wait": 600},
             {"mouse": PANEL_BLANK, "steps": 6, "wait": 1800, "hold": 4},
             # Hide the H&E so the IGKC transcripts stand out.
-            {"click_text": "IMG", "within": "#panel-0", "wait": 1000, "hold": 2},
+            {"select": "#panel-0 .image_source_select", "value": "none", "wait": 1000, "hold": 2},
             {
                 "set_range": "#panel-0 .trx_container input.slider",
                 "value": 45,
@@ -843,11 +857,11 @@ CAPTURES = [
                 for _ in range(4)
             ],
             {"wait": 300, "hold": 3},
-            {"click_text": "UMAP", "within": "#panel-0", "wait": 80},
+            *pick_view("umap"),
             *[{"wait": 120} for _ in range(12)],
             {"wait": 300, "hold": 6},
             {"click": cluster_bar("9"), "wait": 1500, "hold": 8},
-            {"click_text": "SPATIAL", "within": "#panel-0", "wait": 80},
+            *pick_view("spatial"),
             *[{"wait": 120} for _ in range(12)],
             {"wait": 2500, "hold": 12},
         ],
@@ -1337,10 +1351,10 @@ CAPTURES = [
         notebook=KIDNEY_UMAP_NOTEBOOK,
         frames=[
             {"mouse": [440, 260], "relative_to": LS, "steps": 4, "wait": 300, "hold": 6},
-            {"click_text": "UMAP", "within": "#panel-0", "wait": 80},
+            *pick_view("umap"),
             *[{"wait": 120} for _ in range(14)],
             {"wait": 300, "hold": 12},
-            {"click_text": "SPATIAL", "within": "#panel-0", "wait": 80},
+            *pick_view("spatial"),
             *[{"wait": 120} for _ in range(14)],
             {"wait": 3000, "hold": 12},
         ],

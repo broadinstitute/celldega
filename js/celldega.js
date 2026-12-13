@@ -1028,6 +1028,73 @@ const clerk = async (
   });
 };
 
+// The Enrichr libraries Enrich offers by default (as the Python widget's).
+const ENRICH_LIBRARIES = [
+  'CellMarker_2024',
+  'ARCHS4_Tissues',
+  'GO_Biological_Process_2025',
+  'GO_Cellular_Component_2025',
+  'GO_Molecular_Function_2025',
+  'GTEx_Tissue_Expression_Up',
+  'KEGG_2019_Human',
+  'ChEA_2022',
+  'MGI_Mammalian_Phenotype_Level_4_2024',
+  'Disease_Perturbations_from_GEO_up',
+  'Ligand_Perturbations_from_GEO_up',
+  'LINCS_L1000_Chem_Pert_down',
+  'Ligand_Perturbations_from_GEO_down',
+];
+
+/**
+ * Render an Enrich panel in a web page, without Python: gene-set enrichment of a
+ * gene list against Enrichr libraries. Link it to a Clustergram with
+ * `link_models`, in both directions where Python uses `jslink`:
+ * `enrichment_genes` and `gene_list` (the Clustergram's selected genes, after
+ * `cgm.model.set('row_enrich_enabled', true)`), `focused_gene` and `focused_gene`
+ * (a gene clicked in Enrich), and Enrich's `term_genes` to the Clustergram's
+ * `highlighted_genes` (a clicked term's genes turn blue).
+ *
+ * @param {HTMLElement} el - Container element for the panel
+ * @param {object} [options]
+ * @param {string[]} [options.gene_list=[]] - Genes to look up first
+ * @param {string} [options.library='CellMarker_2024'] - The Enrichr library
+ * @param {string[]} [options.libraries] - The libraries offered in its menu
+ * @param {number} [options.num_terms=50] - Terms to list
+ * @param {string[]} [options.background_list] - Background genes, if any
+ * @param {number} [options.width=650] - Width in px; 0 fills the container
+ * @param {number} [options.height=650] - Height in px
+ * @returns {Promise<object>} The panel, with its `model` (see link_models) and
+ *   `finalize()`
+ */
+const enrich = async (
+  el,
+  {
+    gene_list = [],
+    library = 'CellMarker_2024',
+    libraries = ENRICH_LIBRARIES,
+    num_terms = 50,
+    background_list = null,
+    width = 650,
+    height = 650,
+  } = {}
+) => {
+  const model = make_options_model({
+    width,
+    height,
+    gene_list,
+    source_label: '',
+    background_list,
+    available_libs: [...new Set([library, ...libraries])],
+    inst_lib: library,
+    num_terms,
+    term_genes: [],
+    selected_term: 'Select Term',
+    focused_gene: '',
+  });
+  const finalize = await render_enrich({ model, el });
+  return { model, finalize };
+};
+
 const from_png = create_from_png({ landscape, clustergram });
 
 export default {
@@ -1035,6 +1102,7 @@ export default {
   // Options-object entry points for web pages without Python.
   landscape,
   clustergram,
+  enrich,
   // Several visualizations in one place, one shown at a time.
   stack,
   link_models,

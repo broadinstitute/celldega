@@ -513,3 +513,18 @@ def test_a_reopened_case_links_its_clusters(tmp_path) -> None:
     drawn = clustergram()
     drawn.col_names = ["4", "9"]
     assert link_clerk(Clerk(clerk_files=folder), clustergram=drawn).cluster_names == ["4", "9"]
+
+
+def test_work_lists_what_clerk_was_told_after_a_refused_request() -> None:
+    work = report._work_markdown(
+        [
+            {"kind": "error", "text": "Couldn't do that: mode must be 'heatmap' or 'dotplot'"},
+            {"kind": "correction", "text": "Not carried out: mode must be 'heatmap' or 'dotplot'."},
+            {"kind": "action", "text": "Changed the Clustergram: mode -> dotplot"},
+        ]
+    )
+    assert work.split("\n\n") == [
+        "- **Error:** Couldn't do that: mode must be 'heatmap' or 'dotplot'",
+        "- **Clerk was told:** Not carried out: mode must be 'heatmap' or 'dotplot'.",
+        "- ↻ Changed the Clustergram: mode -> dotplot",
+    ]

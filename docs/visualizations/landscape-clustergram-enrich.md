@@ -6,6 +6,41 @@ them, and what those genes mean. The Landscape shows the cells, in tissue or in
 a UMAP; the Clustergram organizes expression across genes and cell groups; and
 Enrich interprets a selected group of genes through gene-set enrichment.
 
+This is one way to link Celldega's visualizations;
+[Linked visualizations](linked/index.md) explains how links work and how to make
+your own.
+
+## Try the linked selections
+
+The three views below are live and linked:
+
+1. **Click a gene in the Clustergram.** The Landscape colors cells by that
+   gene's expression, in tissue or the UMAP.
+2. **Select a cell group in the Clustergram.** The Landscape shows those cells,
+   and Enrich receives the group's top marker genes.
+3. **Select a gene group with the row dendrogram.** Enrich looks up the genes
+   in the selected library.
+4. **Select an enriched term.** Its genes are highlighted in the Clustergram.
+5. **Click a gene in Enrich.** The Clustergram zooms to that gene and the
+   Landscape colors cells by its expression.
+
+A focused gene and the enrichment gene set are kept separate: inspecting one
+gene does not replace the multi-gene enrichment query.
+
+<div class="linked-example" data-linked-example="spatial">
+  <div data-linked-view="landscape" aria-label="Tissue view of an Atera brain hippocampus section"></div>
+  <div data-linked-view="clustergram" aria-label="Clustergram of the section's cluster marker genes"></div>
+  <div data-linked-view="enrich" aria-label="Enrich panel for the selected genes"></div>
+</div>
+
+*A non-diseased human brain hippocampus section (Atera whole-transcriptome,
+fresh frozen; 91,381 cells in 26 Leiden clusters), read from
+[DegaFiles on GitHub](https://github.com/broadinstitute/celldega_atera-wta-ff-human-nd-brain)
+and a
+[clustered Matrix on Hugging Face](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/tree/main/Atera/Atera_v1_WTA_S4A_Brain_Hippocampus_ND_FF/cgm/default_clusters.zarr).
+The page is shown wide to fit the three views; the button at the left of the
+header brings the navigation back.*
+
 ## How the views connect
 
 | In the Clustergram | Landscape | Enrich |
@@ -20,7 +55,8 @@ Enrich interprets a selected group of genes through gene-set enrichment.
 | Click a term | Its genes' labels turn blue | — |
 | Click a gene | Zooms to the gene | Colors cells by the gene |
 
-Selections made in the Landscape do not change the other views. The links run
+Clusters selected in the Landscape turn their column labels blue in the
+Clustergram; its other selections do not change the other views. The links run
 in the browser, so they keep working in a published
 [notebook report](index.md#two-ways-to-use-a-visualization).
 
@@ -107,21 +143,6 @@ example a single-cell Clustergram of a selected population; the
 [Chromium PBMC tutorial](../examples/tutorial_notebooks/Scanpy_Chromium.ipynb)
 links both kinds to UMAP Landscapes.
 
-## Try the linked selections
-
-1. **Click a gene in the Clustergram.** The Landscape colors cells by that
-   gene's expression, in tissue or the UMAP.
-2. **Select a cell group in the Clustergram.** The Landscape shows those cells,
-   and Enrich receives the group's top marker genes.
-3. **Select a gene group with the row dendrogram.** Enrich looks up the genes
-   in the selected library.
-4. **Select an enriched term.** Its genes are highlighted in the Clustergram.
-5. **Click a gene in Enrich.** The Clustergram zooms to that gene and the
-   Landscape colors cells by its expression.
-
-A focused gene and the enrichment gene set are kept separate: inspecting one
-gene does not replace the multi-gene enrichment query.
-
 ## Examples and reference
 
 - [Visium HD tutorial](../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich.ipynb):
@@ -131,6 +152,8 @@ gene does not replace the multi-gene enrichment query.
 - [Chromium PBMC tutorial](../examples/tutorial_notebooks/Scanpy_Chromium.ipynb)
   and [Tabula Sapiens tutorial](../examples/tutorial_notebooks/Tabula_Sapiens_Landscape-Clustergram-Enrich.ipynb):
   single-cell UMAP Landscapes linked to Clustergrams and Enrich.
+- [Linked visualizations](linked/index.md): how links work, the linking
+  helpers, and linking on a web page.
 - [Python linking API](../python/viz/api.md#celldega.viz.spatial_clustergram):
   layout and enrichment options.
 - [CellCloud–Clustergram](cell-cloud-clustergram.md): the same linking for
@@ -144,5 +167,5 @@ The animations show the Xenium pancreas DegaFiles with the
 [hosted Scanpy AnnData](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/blob/main/Xenium_V1_human_Pancreas_FFPE_outs.h5ad),
 and the [Tabula Sapiens tutorial](../examples/tutorial_notebooks/Tabula_Sapiens_Landscape-Clustergram-Enrich.ipynb)
 (Tabula Sapiens Consortium, via CZ CELLxGENE Discover, CC BY 4.0),
-captured with Celldega 0.28.0 using
+captured with Celldega 0.30.0 (the Tabula Sapiens animation with 0.28.0) using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

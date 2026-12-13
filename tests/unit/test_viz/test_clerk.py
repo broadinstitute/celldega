@@ -68,6 +68,60 @@ def test_build_prompt_includes_history() -> None:
     assert prompt.rstrip().endswith("Why the stripes?")
 
 
+def test_history_carries_what_an_action_produced() -> None:
+    """A notebook's results and the recorded cell types are folded in the panel;
+    Clerk reads them with the next question."""
+    from celldega.clerk.llm import MAX_HISTORY_DETAIL, _format_history
+
+    history = [
+        {"role": "user", "content": "Score the signature."},
+        {
+            "role": "action",
+            "content": "Claude Code ran the analysis notebook Signature score",
+            "detail": "signature.ipynb\n\nCluster A scores highest (0.82); cluster B 0.11.",
+        },
+        {"role": "action", "content": "Looked up GENE1"},
+        {"role": "assistant", "content": "Done.", "detail": "not an action's"},
+        {"role": "action", "content": "Ran a long one", "detail": "x" * (MAX_HISTORY_DETAIL + 50)},
+    ]
+    text = _format_history(history)
+    assert (
+        "Clerk did: Claude Code ran the analysis notebook Signature score\n"
+        "signature.ipynb\n\nCluster A scores highest (0.82); cluster B 0.11." in text
+    )
+    assert "Clerk did: Looked up GENE1\n\nClerk: Done." in text
+    assert "not an action's" not in text
+    assert "x" * MAX_HISTORY_DETAIL + " [cut short]" in text
+    assert "x" * (MAX_HISTORY_DETAIL + 1) not in text
+    assert "## Conversation so far" in clerk_llm.build_prompt("q", history=history)
+
+
+def test_clustergram_state_says_what_its_table_leaves_out() -> None:
+    rows = [f"GENE{i}" for i in range(30)]
+    cols = [f"c{j}" for j in range(24)]
+    state = {
+        "kind": "clustergram",
+        "rows": {"names": rows, "total": 30, "added": ["GENE28", "GENE29"]},
+        "cols": {"names": cols, "total": 24},
+        "values": {"values": [[float(i)] * 24 for i in range(30)]},
+    }
+    text = clerk_llm.format_clustergram_state(state)
+    table = text.split("rows x columns:\n")[1]
+    assert (
+        "(The table holds 25 of the 30 rows and the first 20 of the 24 columns listed "
+        "above. For others, look up the genes, or crop the Clustergram to the columns.)"
+    ) in table
+    # Rows asked about make the table ahead of the others.
+    assert "\nGENE29\t" in table and "\nGENE23\t" not in table
+    assert "left out of the table" not in text
+
+    small = clerk_llm.format_clustergram_state(state, max_value_rows=1, max_value_cols=24)
+    assert "(The table holds 1 of the 30 rows listed above." in small
+    assert "Asked about but left out of the table: GENE29" in small
+    whole = clerk_llm.format_clustergram_state(state, max_value_rows=30, max_value_cols=24)
+    assert "The table holds" not in whole
+
+
 def test_build_prompt_caps_history_by_questions() -> None:
     history = []
     for i in range(5):
@@ -829,7 +883,17 @@ def test_clerk_does_not_repeat_an_action(monkeypatch) -> None:
     w.request = {"id": "1", "question": "check MUC2"}
     assert w.wait(timeout=5)
     assert len(calls) == 2
-    assert [m["role"] for m in w.messages] == ["user", "action"]
+    # The repeat is not run again, and the turn doesn't end without a word.
+    assert [m["role"] for m in w.messages] == ["user", "action", "error"]
+    assert "same lookups or view changes again" in w.messages[-1]["content"]
+    # Clerk hears of it with the next question.
+    monkeypatch.setattr(
+        clerk_llm, "ask", lambda question, **kw: calls.append(kw) or "MUC2 is high."
+    )
+    w.request = {"id": "2", "question": "and?"}
+    assert w.wait(timeout=5)
+    assert any("same lookups or view changes again" in note for note in calls[-1]["notes"])
+    assert w._untold == []
 
 
 def test_clerk_pauses_at_the_round_cap_and_continues(monkeypatch) -> None:
@@ -866,11 +930,65 @@ def test_clerk_pauses_at_the_round_cap_and_continues(monkeypatch) -> None:
 def test_clerk_reports_invalid_actions(monkeypatch) -> None:
     w2, _ = _clerk_with_live_clustergram(monkeypatch)
     bad = '```celldega-actions\n{"landscape": {"zoom": 3}}\n```'
-    monkeypatch.setattr(clerk_llm, "ask", lambda question, **kw: bad)
+    calls = []
+    monkeypatch.setattr(clerk_llm, "ask", lambda question, **kw: calls.append(kw) or bad)
     w2.request = {"id": "1", "question": "zoom the landscape"}
     assert w2.wait(timeout=5)
-    assert w2.messages[-1]["role"] == "error"
-    assert "Couldn't do that" in w2.messages[-1]["content"]
+    # Refused, Clerk told once, and its same request again ends the turn.
+    assert [m["role"] for m in w2.messages] == ["user", "error", "error"]
+    assert "Couldn't do that: no Landscape is linked" in w2.messages[1]["content"]
+    assert "same lookups or view changes again" in w2.messages[2]["content"]
+    assert len(calls) == 2
+
+
+def test_clerk_tells_the_model_what_was_refused_and_applies_its_correction(monkeypatch) -> None:
+    w, cgm = _clerk_with_live_clustergram(monkeypatch)
+    calls = []
+    replies = [
+        "Switching.\n```celldega-actions\n"
+        '{"clustergram": {"marker_level": 10, "mode": "bars"}}\n```',
+        'Dot plot instead.\n```celldega-actions\n{"clustergram": {"mode": "dotplot"}}\n```',
+    ]
+
+    def fake_ask(question, **kwargs):
+        calls.append(kwargs)
+        return replies[len(calls) - 1]
+
+    monkeypatch.setattr(clerk_llm, "ask", fake_ask)
+    w.request = {"id": "1", "question": "show it as bars"}
+    assert w.wait(timeout=5)
+
+    # The bad setting stopped the whole request: the marker level did not change.
+    assert cgm.rank_dim != 10
+    assert cgm.viz_mode == "dotplot"
+    assert [m["role"] for m in w.messages] == ["user", "assistant", "error", "assistant", "action"]
+    assert "mode must be 'heatmap' or 'dotplot'" in w.messages[2]["content"]
+    # The model was told what went wrong and that nothing changed, with its own reply.
+    correction = calls[1]["notes"][-1]
+    assert correction.startswith("Not carried out: mode must be 'heatmap' or 'dotplot'.")
+    assert correction.endswith("Nothing was changed.")
+    assert [m["role"] for m in calls[1]["history"]] == ["assistant", "error"]
+    assert w._untold == []
+    assert [s["kind"] for s in w.record[-1]["steps"]].count("correction") == 1
+
+
+def test_a_second_refusal_ends_the_turn(monkeypatch) -> None:
+    w, cgm = _clerk_with_live_clustergram(monkeypatch)
+    calls = []
+
+    def fake_ask(question, **kwargs):
+        calls.append(kwargs)
+        mode = ["bars", "lines", "pies"][len(calls) - 1]
+        return f'```celldega-actions\n{{"clustergram": {{"mode": "{mode}"}}}}\n```'
+
+    monkeypatch.setattr(clerk_llm, "ask", fake_ask)
+    w.request = {"id": "1", "question": "show it as bars"}
+    assert w.wait(timeout=5)
+    assert len(calls) == 2  # the question and one correction
+    assert [m["role"] for m in w.messages] == ["user", "error", "error"]
+    assert cgm.viz_mode not in ("bars", "lines")
+    # The second refusal wasn't sent back; the next question carries it.
+    assert len(w._untold) == 1
 
 
 def test_clerk_keeps_earlier_lookup_results(monkeypatch) -> None:

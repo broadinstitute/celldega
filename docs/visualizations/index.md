@@ -117,6 +117,8 @@ Interpret the genes that distinguish a selected group.
 
 Connect views of the same dataset to explore cell positions, expression
 patterns, and gene-set enrichment together.
+[Linked visualizations](linked/index.md) explains how links work and how to
+make your own.
 
 - **[Landscape–Clustergram–Enrich](landscape-clustergram-enrich.md)**: connect
   tissue or embedding views with expression patterns and gene-set interpretation.

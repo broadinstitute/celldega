@@ -3,7 +3,7 @@
 The JavaScript component of Celldega is used within the Jupyter Widgets framework to provide interactive visualization in the context of a Jupyter notebook but can also be used as a standalone JavaScript library.
 
 
-## Visualizations without Python: `landscape`, `clustergram`, and `link_models`
+## Visualizations without Python: `landscape`, `clustergram`, `enrich`, and `link_models`
 
 `landscape` and `clustergram` render Celldega visualizations in a plain web
 page, without a Python kernel, from data on any static file server that allows
@@ -79,6 +79,31 @@ Standalone SNAP uses this export, and Python saves the same PNG metadata record
 alongside a human-readable Markdown companion. See
 [Portable Snapshots](saved-views.md#reopen-a-png-as-an-interactive-visualization).
 The earlier `celldega.screenshot_png()` spelling remains a compatibility alias.
+
+### `enrich(el, options)`
+
+An Enrich panel: gene-set enrichment of a gene list against Enrichr libraries,
+looked up in the browser. The options are `gene_list` (`string[]`, the genes to
+look up first), `library` (`'CellMarker_2024'` by default) and `libraries` (the
+ones offered in its menu), `num_terms` (50), `background_list`, and `width` and
+`height` (650; a `width` of 0 fills the container). It returns the panel's
+`model` and a `finalize()` method. Link it to a Clustergram as Python's
+`spatial_clustergram(..., enrich=True)` does:
+
+```javascript
+const enrich = await celldega.enrich(document.getElementById('enrich'));
+
+// Selected gene groups are looked up; Enrich's CLEAR empties the selection.
+clustergram.model.set('row_enrich_enabled', true);
+celldega.link_models(clustergram.model, 'enrichment_genes', enrich.model, 'gene_list');
+celldega.link_models(enrich.model, 'gene_list', clustergram.model, 'enrichment_genes');
+// A clicked term's genes turn blue; a clicked gene is zoomed to.
+celldega.link_models(enrich.model, 'term_genes', clustergram.model, 'highlighted_genes');
+celldega.link_models(enrich.model, 'focused_gene', clustergram.model, 'focused_gene');
+```
+
+[Linked visualizations](../visualizations/linked/index.md) lists what each
+visualization sends and responds to.
 
 ### `link_models(source, source_key, target, target_key)`
 

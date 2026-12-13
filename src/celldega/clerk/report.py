@@ -141,6 +141,9 @@ def _work_markdown(steps: list[dict]) -> str:
             parts.append(_quote(step.get("text", "")))
         elif kind == "error":
             parts.append(f"- **Error:** {step.get('text', '')}")
+        elif kind == "correction":
+            # What Clerk was told about a request that was not carried out.
+            parts.append(f"- **Clerk was told:** {step.get('text', '')}")
         elif kind == "pause":
             parts.append(f"- _{step.get('text', '')}_")
     return "\n\n".join(parts)
@@ -286,7 +289,8 @@ def build_notebook(
         work = [
             s
             for i, s in enumerate(steps)
-            if s.get("kind") in ("action", "lookups", "answer", "error", "pause") and i != final
+            if s.get("kind") in ("action", "lookups", "answer", "error", "correction", "pause")
+            and i != final
         ]
         if captures:
             cells.append(_capture_cell(nbformat, captures[0], names))

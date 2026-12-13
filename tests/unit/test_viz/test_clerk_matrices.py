@@ -4,6 +4,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from tests.unit.test_viz.snapshot_helpers import snapshot_browser
 
@@ -220,6 +221,49 @@ def test_views_naming_another_matrix_use_its_groups() -> None:
     settings = resolved["1A"]["clustergram"]
     assert settings["matrix"] == "Neighborhood enrichment"
     assert settings["selection"]["dendrogram"] == {"axis": "col", "members": group["members"]}
+
+
+def test_a_request_selects_a_dendrogram_group_by_the_name_clerk_was_shown() -> None:
+    from celldega.clerk.matrices import matrix_state
+    from celldega.viz import Clerk
+
+    cgm = _clustergram()
+    sent = []
+    cgm.send = sent.append
+    clerk = Clerk(clustergram=cgm)
+    summary = matrix_state(_enrichment("nhood_request"), "Neighborhood enrichment")
+    groups = summary["cols"]["groups"]
+    group = groups["groups"][0]
+    seen = {
+        "clustergram_state": _browser_state("Gene expression", ["GENE1"], CLUSTERS),
+        "matrix_states": {"Neighborhood enrichment": summary},
+    }
+    named = {"axis": "col", "name": group["name"]}
+    request = {"clustergram": {"matrix": "Neighborhood enrichment", "dendrogram_group": named}}
+
+    changes, _reads = clerk._apply_actions(request, seen=seen)
+
+    applied = sent[-1]["changes"]
+    assert "dendrogram_group" not in applied
+    # The cut Clerk saw the group at, and the group by its members.
+    assert applied["dendrogram"] == {"col": float(groups["cut_percent"])}
+    assert applied["selection"]["dendrogram"] == {"axis": "col", "members": group["members"]}
+    assert changes[0] == "the Clustergram: matrix -> Neighborhood enrichment"
+    assert cgm.active_matrix == "Neighborhood enrichment"
+
+    sent.clear()
+    missing = {"clustergram": {"dendrogram_group": {"axis": "col", "name": "no such group"}}}
+    with pytest.raises(ValueError, match="no col dendrogram group 'no such group'.*listed"):
+        clerk._apply_actions(missing, seen=seen)
+    both = {
+        "clustergram": {
+            "dendrogram_group": named,
+            "selection": {"dendrogram": {"axis": "col", "members": ["0"]}},
+        }
+    }
+    with pytest.raises(ValueError, match="not both"):
+        clerk._apply_actions(both, seen=seen)
+    assert sent == []
 
 
 def test_continuing_session_sends_only_changed_matrices() -> None:

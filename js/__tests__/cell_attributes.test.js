@@ -120,9 +120,10 @@ describe('label sets: clusters shown by their labels', () => {
     ]);
     // Portraits of datasets have no attribute titles: the names as they are.
     viz_state.panels = { attrs: [], labels: ['P1', 'P2'] };
-    expect(
-      api.cell_attribute_options(viz_state).map((o) => o.label)
-    ).toEqual(['leiden', 'cell_type']);
+    expect(api.cell_attribute_options(viz_state).map((o) => o.label)).toEqual([
+      'leiden',
+      'cell_type',
+    ]);
   });
 
   test('labeled clusters take their label color; bars group by label', () => {

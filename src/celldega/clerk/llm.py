@@ -45,6 +45,7 @@ from .prompts import (
     actions_help,
     relabel_views,
 )
+from .settings import VIEW_KEYS
 
 
 DEFAULT_TIMEOUT = 180
@@ -84,6 +85,9 @@ CLUSTERGRAM_ACTIONS_HELP = actions_help(clustergram=True)
 # history_chars).
 MAX_HISTORY_QUESTIONS = 10
 MAX_HISTORY_CHARS = 40_000
+# An action's detail (what it produced, e.g. an analysis notebook's results) kept in
+# the history, in characters.
+MAX_HISTORY_DETAIL = 3000
 # Cap on a briefing (earlier work the scientist shares with Clerk), in characters.
 MAX_BRIEFING_CHARS = 60_000
 
@@ -471,10 +475,12 @@ def format_clustergram_state(
     values = block.get("values") or []
     rows_state = state.get("rows") or {}
     all_rows = [str(n) for n in rows_state.get("names") or []]
-    col_names = [str(n) for n in (state.get("cols") or {}).get("names") or []][:max_value_cols]
+    all_cols = [str(n) for n in (state.get("cols") or {}).get("names") or []]
+    col_names = all_cols[:max_value_cols]
     # Rows asked about always make the table; fill the rest from the selection.
     added = {str(n) for n in rows_state.get("added") or []}
-    added_idx = [i for i, n in enumerate(all_rows) if n in added][:max_value_rows]
+    asked_idx = [i for i, n in enumerate(all_rows) if n in added]
+    added_idx = asked_idx[:max_value_rows]
     other_idx = [i for i, n in enumerate(all_rows) if n not in added]
     row_idx = sorted(other_idx[: max(0, max_value_rows - len(added_idx))] + added_idx)
     if values and row_idx and col_names:
@@ -496,6 +502,20 @@ def format_clustergram_state(
         lines.extend(
             "\t".join([all_rows[i], *(cell(i, j) for j in range(len(col_names)))]) for i in row_idx
         )
+        # Say what the table leaves out, so missing values aren't read as absent.
+        cut = []
+        if len(row_idx) < len(all_rows):
+            cut.append(f"{len(row_idx)} of the {len(all_rows)} rows")
+        if len(col_names) < len(all_cols):
+            cut.append(f"the first {len(col_names)} of the {len(all_cols)} columns")
+        if cut:
+            lines.append(
+                f"(The table holds {' and '.join(cut)} listed above. For others, look up "
+                "the genes, or crop the Clustergram to the columns.)"
+            )
+        left_out = [all_rows[i] for i in asked_idx[max_value_rows:]]
+        if left_out:
+            lines.append("Asked about but left out of the table: " + ", ".join(left_out))
 
     return "\n".join(lines)
 
@@ -513,6 +533,32 @@ def format_landscape_state(state: dict | None, neighborhoods: list[dict] | None 
             else ""
         )
         lines.append(f"Space: {state.get('space') or 'unknown'}{camera}")
+        if state.get("cell_attribute"):
+            lines.append(
+                f"Cells shown by {state['cell_attribute']} (not their clusters): the "
+                "categories named here are its"
+            )
+        layers = state.get("layers")
+        if isinstance(layers, dict) and layers:
+            shown = ", ".join(f"{name} {'on' if on else 'off'}" for name, on in layers.items())
+            if state.get("image_source") == "he":
+                shown += "; the image is the H&E"
+            lines.append(f"Layers: {shown}")
+        channels = state.get("channels")
+        if isinstance(channels, dict) and channels:
+            lines.append(
+                "Image channels: "
+                + ", ".join(
+                    f"{name} ({'on' if (channel or {}).get('visible', True) else 'off'}"
+                    + (
+                        f", intensity {channel['intensity']:g}"
+                        if isinstance((channel or {}).get("intensity"), int | float)
+                        else ""
+                    )
+                    + ")"
+                    for name, channel in list(channels.items())[:12]
+                )
+            )
         color_by = state.get("color_by")
         if color_by and color_by != "cluster":
             lines.append(f"Cells colored by gene expression: {color_by}")
@@ -751,32 +797,8 @@ _FINDINGS_BLOCK = re.compile(
 _VIEWS_BLOCK = re.compile(
     rf"```{re.escape(VIEWS_FENCE)}[ \t]*\n(.*?)\n?```", re.DOTALL | re.IGNORECASE
 )
-# Settings a cited view may use, per widget (the apply_state keys, minus edits).
-VIEW_KEYS = {
-    "landscape": (
-        "clusters",
-        "genes",
-        "view",
-        "zoom_to",
-        "reset_view",
-        "space",
-        "layers",
-        "channels",
-        "sliders",
-        "image_source",
-    ),
-    "clustergram": (
-        "matrix",
-        "marker_level",
-        "mode",
-        "size",
-        "focus_gene",
-        "view",
-        "order",
-        "crop",
-        "dendrogram_group",
-    ),
-}
+# Settings a cited view may use, per widget: see celldega.clerk.settings, the one
+# table Clerk's prompts and these keys come from.
 #: Settings a view holds once :func:`resolve_dendrogram_groups` has expanded a
 #: ``dendrogram_group`` (the cut it was seen at, and that group selected).
 RESOLVED_VIEW_KEYS = {"clustergram": ("dendrogram", "selection")}
@@ -1022,6 +1044,13 @@ def _format_history(
         else:
             # Earlier answers with the current view label (older ones say "Fig 1A").
             text = relabel_views(m.get("content", ""))
+        # What an action produced (the cell types recorded, an analysis notebook's
+        # results): the panel folds it under the line, and Clerk needs it too.
+        detail = str(m.get("detail") or "").strip() if m["role"] == "action" else ""
+        if detail:
+            if len(detail) > MAX_HISTORY_DETAIL:
+                detail = detail[:MAX_HISTORY_DETAIL].rstrip() + " [cut short]"
+            text = f"{str(text).strip()}\n{detail}"
         groups[-1].append(f"{labels[m['role']]}: {str(text).strip()}")
     lines = [line for group in groups[-max_questions:] for line in group] if max_questions else []
     # Drop the oldest lines until the transcript fits the character budget.
@@ -1124,6 +1153,15 @@ def _remove_stale_sessions(max_age: float) -> None:
             continue
 
 
+#: What Clerk is asked for after a request that was not carried out.
+CORRECTION_REQUEST = (
+    "Send a corrected celldega-actions block that uses only the settings and names "
+    "you were given, or answer without one and tell the scientist what could not be "
+    "done. Don't send the same block again, and don't describe a change that was not "
+    "made as made."
+)
+
+
 def build_follow_up(
     notes: list[str] | None = None,
     lookups: list[str] | None = None,
@@ -1135,9 +1173,18 @@ def build_follow_up(
     has_image: bool = False,
     matrix_states: dict[str, dict] | None = None,
     has_yearbook_image: bool = False,
+    correction: str = "",
 ) -> str:
-    """The message for a follow-up round: only what is new since the last message."""
+    """The message for a follow-up round: only what is new since the last message.
+
+    ``correction`` is for a ``celldega-actions`` request that was not carried out:
+    what went wrong and what, if anything, did change. The message then leads with
+    it and asks for a corrected request, or an answer without one, instead of a
+    continuation.
+    """
     parts: list[str] = []
+    if correction.strip():
+        parts += ["## Your request was not carried out", correction.strip(), ""]
     landscape_text = format_landscape_state(landscape_state, neighborhoods)
     if landscape_text:
         parts += ["## Landscape now", landscape_text, ""]
@@ -1157,10 +1204,13 @@ def build_follow_up(
         parts += ["## Notes", *(f"- {note}" for note in notes), ""]
     if lookups:
         parts += ["## Lookup results", *lookups, ""]
-    parts += [
-        "Continue answering the scientist's question with this. Don't repeat what you "
-        "already said or request anything you already did."
-    ]
+    if correction.strip():
+        parts += [CORRECTION_REQUEST]
+    else:
+        parts += [
+            "Continue answering the scientist's question with this. Don't repeat what "
+            "you already said or request anything you already did."
+        ]
     return "\n".join(parts)
 
 
@@ -1515,8 +1565,11 @@ def follow_up(
     effort: str = "",
     matrix_states: dict[str, dict] | None = None,
     yearbook_image_b64: str | None = None,
+    correction: str = "",
 ) -> str:
-    """Continue a started :class:`Session` with only what is new (see :func:`build_follow_up`)."""
+    """Continue a started :class:`Session` with only what is new (see
+    :func:`build_follow_up`; ``correction`` reports a request that was not carried
+    out)."""
     if not session.started:
         raise ValueError("start the session with ask(..., session=session) first")
     prompt = build_follow_up(
@@ -1530,6 +1583,7 @@ def follow_up(
         yearbook_state=yearbook_state,
         has_image=bool(image_b64),
         has_yearbook_image=bool(yearbook_image_b64),
+        correction=correction,
     )
     return run_claude(
         prompt,

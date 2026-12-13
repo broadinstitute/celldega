@@ -11,8 +11,10 @@ happens to match it.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import re
+
+from .settings import describe, view_settings_summary
 
 
 ACTIONS_FENCE = "celldega-actions"
@@ -158,11 +160,11 @@ figures, e.g. "the cells form a ring [{VIEW_LABEL} 1A](view:1A)":
   {{"clusters": ["A"]}}, "genes": ["GENE1", "GENE2"]}}, "clustergram": {{"focus_gene":
   "GENE1"}}}}}}
 ```
-Landscape settings: clusters, genes, zoom_to ({{"clusters": [...]}}), reset_view, view
-({{"target": [x, y], "zoom": z}}), space ("spatial" or "umap"). Clustergram settings:
-marker_level, mode, size, focus_gene, and dendrogram_group ({{"axis": "col", "name":
-"<group name as listed in the Clustergram snapshot>"}}) to select a dendrogram group,
-e.g. when you discuss one, so the scientist can return to it. With several matrices,
+A view's settings are written like the ones for changing a view, which are described
+with each question (with the names this session has); a view may use these.
+{view_settings_summary()}
+Use dendrogram_group to select a dendrogram group, e.g. when you discuss one, so the
+scientist can return to it. With several matrices,
 add "matrix": "<name>" to a view whose claim rests on that matrix (its groups are
 then the ones listed for it), so the link shows it. Write gene and cluster
 names as plain text, with no brackets: the panel links them by itself. Keep figure links
@@ -179,10 +181,29 @@ def actions_help(
     yearbook: bool = False,
     anndata: str = "",
     matrices: Sequence[str] = (),
+    available: Mapping | None = None,
 ) -> str:
     """How Clerk can look things up, and change the linked Clustergram / Landscape /
-    Yearbook (``anndata``: a description of the cells it can select from, or "";
-    ``matrices``: the names of the Clustergram's matrices when it has several)."""
+    Yearbook.
+
+    The widgets' settings, with their limits, come from the table in
+    :mod:`celldega.clerk.settings`.
+
+    Args:
+        clustergram: Whether a Clustergram is linked.
+        landscape: Whether a Landscape is linked.
+        yearbook: Whether a Yearbook is linked.
+        anndata: A description of the cells Clerk can select from, or "".
+        matrices: The names of the Clustergram's matrices when it has several.
+        available: The names this session has, per widget, so Clerk uses only
+            those: ``{"landscape": {...}}`` as the Landscape's browser lists them
+            (its views, clusters, cell attributes and image sources) and
+            ``{"clustergram": {"columns": [...]}}``.
+
+    Returns:
+        str: The guide added to a question.
+    """
+    available = dict(available or {})
     libraries = ", ".join(DEFAULT_ENRICHR_LIBRARIES)
     lines = [
         f"End a reply with one fenced block tagged `{ACTIONS_FENCE}` containing one JSON "
@@ -223,29 +244,15 @@ def actions_help(
     if clustergram:
         lines += [
             "",
-            "To change the Clustergram the scientist sees, only when they ask or when "
-            'seeing it helps them: {"clustergram": {"marker_level": 25}}. Other settings: '
-            'mode ("heatmap" or "dotplot"), size ("prop" or "unit"), focus_gene (zoom to a '
-            'gene), categories (label columns when asked: {"values": {"A": "<cell '
-            'type>"}}).',
+            *describe(
+                "clustergram",
+                {**(available.get("clustergram") or {}), "matrices": list(matrices)},
+            ),
         ]
         if len(matrices) > 1:
-            names = ", ".join(f'"{name}"' for name in matrices)
-            lines += [
-                'The Clustergram holds several matrices; "matrix" shows one by name '
-                f"({names}), e.g. "
-                '{"clustergram": {"matrix": "<name>"}}; the other settings then apply to '
-                "it. Marker and gene lookups work whichever matrix is shown.",
-            ]
+            lines += ["Marker and gene lookups work whichever matrix is shown."]
     if landscape:
-        lines += [
-            "",
-            "To change the Landscape the scientist sees: "
-            '{"landscape": {"clusters": ["A"]}} highlights clusters ([] clears); '
-            '"genes": ["GENE1", "GENE2"] colors cells by genes ([] returns to clusters); '
-            '"zoom_to": {"clusters": ["A"]} frames those cells; "reset_view": true; '
-            '"space": "spatial" or "umap".',
-        ]
+        lines += ["", *describe("landscape", available.get("landscape"))]
     if yearbook:
         lines += [
             "",

@@ -167,5 +167,5 @@ shows how to build the stack and write DegaFiles. For thick tissue, see the
 
 The screenshot and animation show the
 [Broad–Allen developing mouse brain](../gallery/gallery_broad_allen_mouse_brain_3d.md)
-compact DegaFiles, captured with Celldega 0.28.0 using
+compact DegaFiles, captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

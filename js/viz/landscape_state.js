@@ -12,6 +12,7 @@ import {
   cell_attribute_options,
   normalize_cell_attribute,
 } from '../global_variables/cell_attributes';
+import { get_aligned_he } from '../global_variables/image_info';
 import { select_genes } from '../global_variables/select_genes';
 import { force_set_selected_genes } from '../global_variables/selected_genes';
 import { refresh_layer } from '../utils/refresh_layer';
@@ -40,6 +41,9 @@ export const LANDSCAPE_APPLY_KEYS = [
   'xy',
   'cell_attribute',
 ];
+const SPACES = ['spatial', 'umap', 'xy'];
+// Most names `available` lists for one setting.
+const MAX_AVAILABLE = 200;
 // Margin around a zoom_to target, and the share of cells kept per axis (drops
 // stray outliers so one far-off cell doesn't zoom the view all the way out).
 const ZOOM_PADDING = 1.15;
@@ -71,13 +75,57 @@ const is_orbit_view = (viz_state) =>
 const CAMERA_ROTATION = ['rotationOrbit', 'rotationX'];
 
 /**
+ * What the setters can be given here, as the controls offer it: the categories
+ * cells are shown by (their clusters, unless another attribute is shown), the
+ * other cell attributes and label sets, the views, and the image sources.
+ * Lets a caller (e.g. Clerk) name only what this Landscape has.
+ */
+export const get_landscape_available = (viz_state) => {
+  const names = (viz_state.cats?.cluster_counts || []).map((item) =>
+    String(item?.name)
+  );
+  const buttons = viz_state.buttons?.buttons || {};
+  const spaces = SPACES.filter((space) => buttons[space]);
+  const attributes = viz_state.show_cell_attribute
+    ? cell_attribute_options(viz_state)
+    : [];
+  return {
+    spaces: spaces.length ? spaces : [current_space(viz_state)],
+    ...(names.length
+      ? {
+          clusters: {
+            // '' for the clusters, else the attribute these are categories of.
+            attribute: viz_state.cats.attribute || '',
+            names: names.slice(0, MAX_AVAILABLE),
+            total: names.length,
+            truncated: names.length > MAX_AVAILABLE,
+          },
+        }
+      : {}),
+    ...(attributes.length > 1
+      ? {
+          cell_attributes: attributes.map(({ value, label, kind }) => ({
+            value,
+            label,
+            kind,
+          })),
+        }
+      : {}),
+    ...(viz_state.img && get_aligned_he(viz_state.img)
+      ? { image_sources: ['primary', 'he'] }
+      : {}),
+  };
+};
+
+/**
  * What the Landscape shows, as plain JSON.
  * @param {object} viz_state
- * @param {{max_bars?: number}} [options]
+ * @param {{max_bars?: number, available?: boolean}} [options] - `available`
+ *   adds what the setters can be given (see `get_landscape_available`).
  */
 export const get_landscape_state = (
   viz_state,
-  { max_bars = MAX_BARS } = {}
+  { max_bars = MAX_BARS, available = false } = {}
 ) => {
   const color_by = viz_state.cats?.cat ?? null;
   const view =
@@ -136,6 +184,7 @@ export const get_landscape_state = (
         ? { gene_summary: { ...viz_state.viewport_gene_summary } }
         : {}),
     },
+    ...(available ? { available: get_landscape_available(viz_state) } : {}),
   };
 };
 

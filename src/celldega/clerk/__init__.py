@@ -17,6 +17,12 @@ lookups it asks for, and free-text context. A conversation continues in one CLI 
 follow-up rounds and later questions resume it and send only what changed, so the
 conversation so far is read from the API's cache.
 
+The view settings Clerk may use are one table, :mod:`celldega.clerk.settings`: its
+prompts list them from it and its requests are checked against it. A turn is run by
+:func:`run_turn` (:mod:`celldega.clerk.engine`), which is independent of widgets and
+of the model: a request the host refuses is reported back to the model once, so it
+can correct it.
+
 Example::
 
     import celldega as dega

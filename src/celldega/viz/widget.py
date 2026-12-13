@@ -1489,7 +1489,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         """
         return self._send_state_request({"max_bars": int(max_bars)})
 
-    def apply_state(self, changes: dict) -> list[str]:
+    def apply_state(self, changes: dict, *, dry_run: bool = False) -> list[str]:
         """Change what the Landscape shows, as its controls would.
 
         Input structure is validated here, so mistakes raise in the calling cell.
@@ -1522,6 +1522,9 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                   clusters), another ``cell_attr`` column, or a label set's name
                   (see :attr:`label_sets`). One that isn't available shows the
                   clusters.
+            dry_run: Check ``changes`` and return what they would do, without
+                changing anything (Clerk checks a whole request this way before
+                applying any of it).
 
         Returns:
             list[str]: What was submitted; not confirmation that the browser applied it.
@@ -1650,7 +1653,8 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         if space is not None:
             browser["space"] = space
             described.append(f"switched to the {space} view")
-        self._send_apply_request(browser)
+        if not dry_run:
+            self._send_apply_request(browser)
         return described
 
     def neighborhood_summary(self, max_clusters: int = 8) -> list[dict]:
@@ -2541,6 +2545,8 @@ class Clerk(CelldegaWidget):
         # One entry per question: steps, screenshots and the state behind them.
         self.record: list[dict] = []
         self._paused: dict | None = None
+        # Problems shown to the scientist that Clerk hasn't been told of yet.
+        self._untold: list[str] = []
         # Labels Clerk put on the Clustergram, per axis, so it never overwrites yours.
         self._clerk_marks: dict[str, dict] = {}
         # A reopened case's saved annotations, and the Clustergram they went on.
@@ -3049,6 +3055,7 @@ class Clerk(CelldegaWidget):
             "matrix_states": {},
             "enrich_state": None,
             "landscape_state": None,
+            "landscape_available": None,
             "neighborhoods": None,
             "image_fresh": False,
             "notes": [],
@@ -3088,7 +3095,8 @@ class Clerk(CelldegaWidget):
             and "landscape" not in hidden
         )
         if has_landscape:
-            capture("landscape", landscape)
+            # With the names its setters can be given (see actions_help).
+            capture("landscape", landscape, available=True)
         cgm = self._linked_widgets.get("clustergram")
         has_cgm = cgm is not None and hasattr(cgm, "request_state") and "clustergram" not in hidden
         if has_cgm:
@@ -3160,7 +3168,13 @@ class Clerk(CelldegaWidget):
                 )
                 result["summary"].append("Landscape: no new screenshot")
             if answered.get("landscape"):
-                result["landscape_state"] = deepcopy(captured["landscape"]["observed_state"])
+                state = deepcopy(captured["landscape"]["observed_state"])
+                # What the Landscape offers is guidance for Clerk's requests, not
+                # part of what it shows: kept apart, so it isn't saved or compared
+                # with every view.
+                (captured["landscape"].get("observed_state") or {}).pop("available", None)
+                result["landscape_available"] = state.pop("available", None)
+                result["landscape_state"] = state
             if hasattr(landscape, "neighborhood_summary"):
                 try:
                     neighborhoods = landscape.neighborhood_summary()
@@ -4181,8 +4195,13 @@ class Clerk(CelldegaWidget):
     _MAX_ENRICHR_REQUESTS = 4
     _MAX_PUBMED_QUERIES = 3
 
-    def _apply_actions(self, actions: dict) -> tuple[list[str], dict]:
-        """Validate a ``celldega-actions`` request and apply its view changes.
+    def _apply_actions(self, actions: dict, seen: dict | None = None) -> tuple[list[str], dict]:
+        """Check a whole ``celldega-actions`` request, then apply its view changes.
+
+        Every part is checked before anything changes, so a request with a part
+        Clerk can't do changes nothing. What only the browser knows (whether a
+        Landscape has a gene, say) is checked there once the request is sent: see
+        :meth:`_wait_for_landscape_apply`, which reports what did change.
 
         ``lookup`` is read-only and nothing in it changes what the scientist sees:
         ``genes`` (rows added to the next Clustergram snapshot), ``markers`` (ranked
@@ -4190,15 +4209,26 @@ class Clerk(CelldegaWidget):
         list of specs, each ``{"genes": [...]}`` or ``{"cluster": "4", "n": 25}``,
         plus optional ``libraries``) and ``pubmed`` (a query or list of queries).
         ``clustergram`` settings go to ``Clustergram.apply_state`` (its legacy
-        ``lookup_genes`` key is read as ``lookup.genes``).
+        ``lookup_genes`` key is read as ``lookup.genes``, and ``dendrogram_group``
+        selects a dendrogram group by the name Clerk was shown it under).
+
+        Args:
+            actions: The request.
+            seen: The evidence Clerk was last sent (a question's ``call``), which
+                names in the request refer to: its dendrogram groups, and the
+                Landscape's clusters as the browser listed them.
 
         Returns:
-            tuple: ``(changes, reads)``; ``changes`` describes view changes made,
-            ``reads`` holds the validated lookups (run after the views are re-read).
+            tuple: ``(changes, reads)``; ``changes`` describes the view changes
+            submitted, ``reads`` holds the validated lookups (run after the views are
+            re-read).
 
         Raises:
-            ValueError: For something Clerk can't do, or an invalid request.
+            ValueError: For something Clerk can't do, or an invalid request. Nothing
+                has changed.
         """
+        if not isinstance(actions, dict):
+            raise ValueError("the request must be an object of actions")
         unknown = sorted(
             set(actions) - {"clustergram", "landscape", "lookup", "snapshot", "yearbook"}
         )
@@ -4207,10 +4237,9 @@ class Clerk(CelldegaWidget):
                 f"unknown action(s) {unknown}; use 'lookup', 'clustergram', 'landscape', "
                 "'yearbook' and/or 'snapshot'"
             )
-        # Validated (and any selection run) before anything changes.
-        yearbook_change = (
-            self._yearbook_change(actions["yearbook"]) if "yearbook" in actions else None
-        )
+        for name in ("clustergram", "landscape"):
+            if actions.get(name) is not None and not isinstance(actions[name], dict):
+                raise ValueError(f"'{name}' must be an object of settings")
         snapshot = actions.get("snapshot")
         if snapshot is not None and not isinstance(snapshot, dict):
             raise ValueError("'snapshot' must be like {'title': ..., 'description': ...}")
@@ -4232,6 +4261,19 @@ class Clerk(CelldegaWidget):
                 raise ValueError(f"{what} must be a list of names")
             return [str(v) for v in value][: self._MAX_LOOKUP_GENES]
 
+        def _count(value, what):
+            if value is None:
+                return 25
+            try:
+                if isinstance(value, bool) or not float(value).is_integer():
+                    raise ValueError
+                count = int(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"{what} must be a whole number") from None
+            if count <= 0:
+                raise ValueError(f"{what} must be positive")
+            return count
+
         reads: dict[str, Any] = {
             "genes": _names(settings.pop("lookup_genes", None), "lookup_genes")
             + _names(lookup.get("genes"), "lookup.genes"),
@@ -4248,9 +4290,11 @@ class Clerk(CelldegaWidget):
                 "clusters": None
                 if markers.get("clusters") is None
                 else _names(markers["clusters"], "markers.clusters"),
-                "n": int(markers.get("n", 25)),
+                "n": _count(markers.get("n"), "lookup.markers.n"),
             }
         enrichr = lookup.get("enrichr")
+        if enrichr is not None and not isinstance(enrichr, dict | list | tuple):
+            raise ValueError("lookup.enrichr must be a spec or a list of specs")
         for spec in ([enrichr] if isinstance(enrichr, dict) else enrichr or [])[
             : self._MAX_ENRICHR_REQUESTS
         ]:
@@ -4260,11 +4304,13 @@ class Clerk(CelldegaWidget):
                 {
                     "genes": _names(spec.get("genes"), "enrichr.genes"),
                     "cluster": None if spec.get("cluster") is None else str(spec["cluster"]),
-                    "n": int(spec.get("n", 25)),
+                    "n": _count(spec.get("n"), "lookup.enrichr.n"),
                     "libraries": _names(spec.get("libraries"), "enrichr.libraries") or None,
                 }
             )
         pubmed = lookup.get("pubmed")
+        if pubmed is not None and not isinstance(pubmed, str | list | tuple):
+            raise ValueError("lookup.pubmed must be a query or a list of queries")
         queries = [pubmed] if isinstance(pubmed, str) else list(pubmed or [])
         reads["pubmed"] = [str(q) for q in queries if str(q).strip()][: self._MAX_PUBMED_QUERIES]
 
@@ -4277,33 +4323,137 @@ class Clerk(CelldegaWidget):
         )
         if needs_cgm and (cgm is None or not hasattr(cgm, "apply_state")):
             raise ValueError("no Clustergram is linked")
-        # Validate both widgets' changes before applying either.
+        # Only the settings Clerk is offered (see celldega.clerk.settings): the
+        # widgets take others, e.g. to reopen a saved view, that aren't Clerk's.
+        from ..clerk.settings import ACTION_KEYS
+
+        for name, given in (("clustergram", settings), ("landscape", landscape_settings or {})):
+            other = sorted(set(given) - set(ACTION_KEYS[name]))
+            if other:
+                raise ValueError(
+                    f"unknown {name.title()} setting(s) {other}; "
+                    f"its settings are {list(ACTION_KEYS[name])}"
+                )
+        if "dendrogram_group" in settings:
+            settings = self._select_dendrogram_group(settings, seen)
+        # Dry runs: every widget's changes are checked before any is applied. The
+        # Yearbook comes last, as checking a cell selection runs it.
+        if settings:
+            cgm.apply_state(settings, dry_run=True)
         if landscape_settings:
-            unknown_keys = sorted(set(landscape_settings) - set(landscape.APPLY_STATE_KEYS))
-            if unknown_keys:
-                raise ValueError(f"unknown Landscape setting(s): {unknown_keys}")
+            landscape.apply_state(landscape_settings, dry_run=True)
+            self._check_landscape_clusters(landscape, landscape_settings, seen)
+        yearbook_change = (
+            self._yearbook_change(actions["yearbook"]) if "yearbook" in actions else None
+        )
+
         from .compose import bring_forward
 
-        before_cgm = getattr(cgm, "_apply_request_id", 0)
-        changes = [f"the Clustergram: {c}" for c in (cgm.apply_state(settings) if settings else [])]
-        if settings:
-            bring_forward(cgm)
-        self._pending_clustergram_apply = (
-            cgm._apply_request_id if getattr(cgm, "_apply_request_id", 0) != before_cgm else None
-        )
-        self._pending_landscape_apply = None
-        if landscape_settings:
-            before = getattr(landscape, "_apply_request_id", 0)
-            changes += [f"the Landscape: {c}" for c in landscape.apply_state(landscape_settings)]
-            if getattr(landscape, "_apply_request_id", 0) != before:
-                self._pending_landscape_apply = landscape._apply_request_id
-            bring_forward(landscape)
+        submitted: dict[str, list[str]] = {}
+        self._pending_clustergram_apply = self._pending_landscape_apply = None
+        for name, widget, changes in (
+            ("clustergram", cgm, settings),
+            ("landscape", landscape, landscape_settings),
+        ):
+            if not changes:
+                continue
+            before = getattr(widget, "_apply_request_id", 0)
+            submitted[name] = widget.apply_state(changes)
+            if getattr(widget, "_apply_request_id", 0) != before:
+                setattr(self, f"_pending_{name}_apply", widget._apply_request_id)
+            bring_forward(widget)
         if yearbook_change is not None:
             apply, description = yearbook_change
             apply()
-            changes.append(f"the Yearbook: {description}")
+            submitted["yearbook"] = [description]
             bring_forward(self._linked_widgets.get("yearbook"))
-        return changes, reads
+        self._submitted = submitted
+        return self._describe_changes(submitted), reads
+
+    @staticmethod
+    def _describe_changes(by_widget: dict[str, list[str]]) -> list[str]:
+        """View changes as the conversation lists them: ``the Landscape: ...``."""
+        return [
+            f"the {name.title()}: {change}"
+            for name in ("clustergram", "landscape", "yearbook")
+            for change in by_widget.get(name) or []
+        ]
+
+    @staticmethod
+    def _select_dendrogram_group(settings: dict, seen: dict | None) -> dict:
+        """Clustergram settings with ``dendrogram_group`` (``{"axis", "name"}``, a
+        group as Clerk was shown it) turned into the cut it was seen at and a
+        selection of that group, as for a cited view."""
+        from ..clerk.llm import resolve_dendrogram_groups
+
+        if "dendrogram" in (settings.get("selection") or {}):
+            raise ValueError("use dendrogram_group or selection.dendrogram, not both")
+        resolved, problems = resolve_dendrogram_groups(
+            {"request": {"clustergram": settings}},
+            (seen or {}).get("clustergram_state"),
+            (seen or {}).get("matrix_states"),
+        )
+        if problems:
+            raise ValueError(
+                problems[0].removeprefix("view request: ")
+                + "; name a dendrogram group listed for the Clustergram"
+            )
+        return dict(resolved["request"]["clustergram"])
+
+    #: Most names an error lists (e.g. the clusters a Landscape has).
+    _MAX_NAMES_IN_ERROR = 60
+
+    def _landscape_categories(self, landscape, attribute: str, seen: dict | None) -> list[str]:
+        """The Landscape's cluster names (or another cell attribute's categories)
+        when they are known for certain, else ``[]``.
+
+        From the Landscape's own per-cell table, or the complete list its browser
+        sent with the state Clerk last saw. A Clustergram's columns are no guide:
+        it may show only some clusters, or something else.
+        """
+        meta = getattr(landscape, "meta_cell", None)
+        base = getattr(landscape, "cluster_attr", "leiden")
+        if attribute == base:
+            attribute = ""  # the clusters' own attribute means the clusters
+        column = attribute or base
+        if isinstance(meta, pd.DataFrame) and column in meta:
+            return [str(name) for name in pd.unique(meta[column].dropna())]
+        clusters = ((seen or {}).get("landscape_available") or {}).get("clusters") or {}
+        if (
+            not isinstance(clusters, dict)
+            or clusters.get("truncated")
+            # The list is of what cells were shown by when Clerk last looked.
+            or str(clusters.get("attribute") or "") != attribute
+        ):
+            return []
+        return [str(name) for name in clusters.get("names") or []]
+
+    def _check_landscape_clusters(self, landscape, settings: dict, seen: dict | None) -> None:
+        """Refuse Landscape cluster names it doesn't have, where they are known
+        (its browser highlights nothing for a name it doesn't know, without an
+        error)."""
+        zoom_to = settings.get("zoom_to")
+        named = [
+            *(settings.get("clusters") or []),
+            *((zoom_to.get("clusters") or []) if isinstance(zoom_to, dict) else []),
+        ]
+        if not named:
+            return
+        attribute = str(settings.get("cell_attribute") or "")
+        known = self._landscape_categories(landscape, attribute, seen)
+        if not known:
+            return
+        unknown = [name for name in dict.fromkeys(map(str, named)) if name not in set(known)]
+        if not unknown:
+            return
+        listed = ", ".join(known[: self._MAX_NAMES_IN_ERROR])
+        more = len(known) - self._MAX_NAMES_IN_ERROR
+        what = f"categories of {attribute}" if attribute else "clusters"
+        raise ValueError(
+            f"the Landscape has no cluster {', '.join(unknown[:10])}; its {what} are: "
+            + listed
+            + (f", +{more} more" if more > 0 else "")
+        )
 
     #: Most Yearbook portraits Clerk may ask for at once.
     _MAX_YEARBOOK_CELLS = 200
@@ -4515,26 +4665,70 @@ class Clerk(CelldegaWidget):
         self._append({"role": "action", "content": f"Saved a screenshot: {target}"})
         self._log_step("screenshot", str(target), description=str(spec.get("description") or ""))
 
-    def _wait_for_landscape_apply(self) -> None:
-        """Wait for view changes to finish before claiming success or capturing evidence."""
+    def _wait_for_landscape_apply(self) -> list[str]:
+        """Wait for view changes to finish before claiming success or capturing evidence.
+
+        Every widget is heard out before a failure is raised, so the failure is
+        reported with what the others did change.
+
+        Returns:
+            list[str]: The view changes made, in each browser's own words where it
+            reported them (it may say that a setting isn't available here, or
+            leave out one that was already so), else as submitted.
+
+        Raises:
+            _ActionRefusedError: A browser reported an error, or didn't answer in time.
+                ``applied`` lists the changes the other widgets made.
+        """
+        submitted = dict(getattr(self, "_submitted", None) or {})
+        self._submitted = {}
+        waiting = []
         for name in ("clustergram", "landscape"):
             pending = getattr(self, f"_pending_{name}_apply", None)
             widget = self._linked_widgets.get(name)
-            if pending is None or widget is None:
-                continue
-            answered = self._request_and_wait(
-                [(widget, "apply_capture_id", lambda rid=pending: rid)]
-            )[0]
             setattr(self, f"_pending_{name}_apply", None)
-            if not answered:
-                raise ValueError(
+            if pending is not None and widget is not None:
+                waiting.append((name, widget, pending))
+        answered = (
+            self._request_and_wait(
+                [
+                    (widget, "apply_capture_id", lambda rid=pending: rid)
+                    for _, widget, pending in waiting
+                ]
+            )
+            if waiting
+            else []
+        )
+        problems = []
+        for (name, widget, pending), heard in zip(waiting, answered, strict=True):
+            if not heard:
+                problems.append(
                     f"{name.title()} did not confirm the view change before the timeout"
                 )
+                submitted.pop(name, None)
+                continue
             reply = widget._apply_replies[pending]
             if reply["event"] == "apply_error":
-                raise ValueError(
+                problems.append(
                     f"{name.title()} view change failed: {reply.get('error') or 'apply_state failed'}"
                 )
+                submitted.pop(name, None)
+                continue
+            done = reply.get("done")
+            if isinstance(done, list) and done:
+                done = [str(change) for change in done]
+                # Python switches a Clustergram's matrix itself, so its browser
+                # may already show it and not list the switch.
+                switched = [
+                    change
+                    for change in submitted.get(name) or []
+                    if change.startswith("matrix -> ") and change not in done
+                ]
+                submitted[name] = [*switched, *done]
+        changes = self._describe_changes(submitted)
+        if problems:
+            raise _ActionRefusedError("; ".join(problems), applied=changes)
+        return changes
 
     @staticmethod
     def _describe_reads(reads: dict) -> list[str]:
@@ -4631,6 +4825,10 @@ class Clerk(CelldegaWidget):
         call["enrich_state"] = views["enrich_state"]
         call["yearbook_state"] = views.get("yearbook_state")
         call["landscape_state"] = views.get("landscape_state")
+        # Kept from the last reply while the Landscape is hidden or doesn't answer.
+        call["landscape_available"] = views.get("landscape_available") or call.get(
+            "landscape_available"
+        )
         call["neighborhoods"] = views.get("neighborhoods")
         call["notes"] = list(views["notes"])
         # An earlier screenshot of a Landscape now hidden would mislead.
@@ -4646,6 +4844,9 @@ class Clerk(CelldegaWidget):
         try:
             views = self._refresh_views(question)
             self._use_views(call, views)
+            # What the panel told the scientist after Clerk's last reply (a request
+            # it couldn't carry out, say), which Clerk has not heard.
+            call["notes"] += self._take_untold()
             # Where a notebook Clerk drafts should load its data from.
             sources = self._analysis_sources()
             if sources:
@@ -4662,6 +4863,7 @@ class Clerk(CelldegaWidget):
                 yearbook=has_yearbook,
                 anndata=self._describe_selectable() if has_yearbook else "",
                 matrices=getattr(cgm, "matrix_names", None) or (),
+                available=self._available_names(call),
             )
             # Continuing the conversation's session, Clerk is sent only what changed.
             conversation = self._take_conversation(call)
@@ -4782,6 +4984,25 @@ class Clerk(CelldegaWidget):
     #: in one, since each question adds to what every later call re-reads.
     max_session_questions = 10
 
+    def _available_names(self, call: dict) -> dict:
+        """The names Clerk's requests may use, for its guide (see ``actions_help``):
+        what the Landscape's browser offers, with its clusters from Python where
+        Python has them all, and the Clustergram's columns."""
+        landscape = self._linked_widgets.get("landscape")
+        listed = dict(call.get("landscape_available") or {})
+        attribute = str((listed.get("clusters") or {}).get("attribute") or "")
+        names = self._landscape_categories(landscape, attribute, None)
+        if names:
+            from ..clerk.llm import _natural_key
+
+            names = sorted(names, key=_natural_key)
+            listed["clusters"] = {"attribute": attribute, "names": names, "total": len(names)}
+        cgm = self._linked_widgets.get("clustergram")
+        return {
+            "landscape": listed,
+            "clustergram": {"columns": self._clustergram_names(cgm, "col")},
+        }
+
     def _take_conversation(self, call: dict) -> dict | None:
         """The conversation's session, if this question can continue it (else closed)."""
         conversation, self._conversation = self._conversation, None
@@ -4878,10 +5099,20 @@ class Clerk(CelldegaWidget):
         self.error = message
         self.messages = [*self.messages, {"role": "error", "content": message}]
 
-    def _continue(self, question, call, changed: dict, found: list[str], notes: list[str]):
+    def _continue(
+        self,
+        question,
+        call,
+        changed: dict,
+        found: list[str],
+        notes: list[str],
+        correction: str = "",
+    ):
         """The next round: resume the question's session with only what's new.
 
-        Falls back to a fresh call with all the evidence if the session can't be resumed.
+        ``correction`` reports a request that was not carried out (see
+        :meth:`_correct`). Falls back to a fresh call with all the evidence if the
+        session can't be resumed.
         """
         from .. import clerk
 
@@ -4892,6 +5123,7 @@ class Clerk(CelldegaWidget):
                     session,
                     notes=notes,
                     lookups=found,
+                    correction=correction,
                     model=call.get("model") or "",
                     effort=call.get("effort") or "",
                     timeout=call.get("timeout") or clerk.DEFAULT_TIMEOUT,
@@ -4915,6 +5147,7 @@ class Clerk(CelldegaWidget):
             answer, max_rounds=self.max_action_rounds, pending_actions=pending_actions
         )
         response = None
+        reread = False
         while True:
             try:
                 event = workflow.send(response)
@@ -4949,6 +5182,8 @@ class Clerk(CelldegaWidget):
                 self._draft_notebook(event["notebook"], question)
             elif kind == "error":
                 self._append({"role": "error", "content": event["text"]})
+                # Clerk hasn't been told: its next message carries it.
+                self._untold.append(event["text"])
                 if not self.pending:
                     self._log_step("error", event["text"])
             elif kind == "pause":
@@ -4966,12 +5201,26 @@ class Clerk(CelldegaWidget):
                     }
                 )
             elif kind == "apply":
+                # A request refused when checked changed nothing; one a browser
+                # refused may have changed part of a view, so the views are re-read
+                # before Clerk is told (see _correct).
+                reread = False
                 try:
-                    changes, reads = self._apply_actions(event["actions"])
-                    self._wait_for_landscape_apply()
+                    _submitted, reads = self._apply_actions(event["actions"], seen=call)
+                    reread = True
+                    changes = self._wait_for_landscape_apply()
                     response = {"changes": changes, "reads": reads}
                 except ValueError as exc:
-                    response = {"error": str(exc)}
+                    applied = list(getattr(exc, "applied", None) or [])
+                    if applied:
+                        # Part of the request went through: the conversation says so.
+                        label = "Changed " + "; ".join(applied)
+                        self._append({"role": "action", "content": label, **self._links_for(label)})
+                        self._log_step("action", label, actions=event["actions"])
+                        call.setdefault("done", []).append(label[0].lower() + label[1:])
+                    response = {"error": str(exc), "applied": applied}
+            elif kind == "correct":
+                response = self._correct(question, call, question_index, event, reread)
             elif kind == "observe":
                 changes, reads = event["changes"], event["reads"]
                 did = (["Changed " + "; ".join(changes)] if changes else []) + self._describe_reads(
@@ -5008,17 +5257,89 @@ class Clerk(CelldegaWidget):
                 self._use_views(call, views)
                 call["lookups"] = _keep_recent([*(call.get("lookups") or []), *found])
                 call.setdefault("done", []).extend(d[0].lower() + d[1:] for d in did)
-                note = (
-                    "For this question you have so far: " + "; ".join(call["done"]) + ". The "
-                    "evidence and lookup results reflect this. Continue answering the "
-                    "scientist's question without repeating what you already said or "
-                    "requesting any of these again."
-                )
+                note = self._done_note(call)
                 call["notes"].append(note)
+                untold = self._take_untold()
+                call["notes"] += untold
                 call["history"] = [
                     dict(m) for i, m in enumerate(self.messages) if i != question_index
                 ]
-                response = self._continue(question, call, changed, found, [*views["notes"], note])
+                response = self._continue(
+                    question, call, changed, found, [*views["notes"], note, *untold]
+                )
+
+    @staticmethod
+    def _done_note(call: dict) -> str:
+        """What Clerk has done for the question so far, as a note for its next round."""
+        return (
+            "For this question you have so far: " + "; ".join(call["done"]) + ". The "
+            "evidence and lookup results reflect this. Continue answering the "
+            "scientist's question without repeating what you already said or "
+            "requesting any of these again."
+        )
+
+    def _take_untold(self) -> list[str]:
+        """Problems the panel showed the scientist that Clerk hasn't been told of
+        (a malformed block, a request it repeated), as one note for its next
+        message; then they count as told."""
+        untold, self._untold = self._untold, []
+        if not untold:
+            return []
+        return [
+            "The panel reported to the scientist, about your earlier reply: " + " | ".join(untold)
+        ]
+
+    def _correct(self, question, call, question_index, event, reread: bool) -> str | None:
+        """Tell Clerk that a request was not carried out, and return its next reply.
+
+        Clerk is told what went wrong and what did change, so it can send a
+        corrected request or say what couldn't be done, rather than the turn
+        ending with a view it believes it changed. When a browser refused the
+        request (``reread``), the views are read again and those that differ from
+        what Clerk last saw are sent too: a refused change may be partly made.
+
+        Args:
+            question: The scientist's question.
+            call: The question's call settings and the evidence Clerk has seen.
+            question_index: The question's place in :attr:`messages`.
+            event: The engine's ``correct`` request: ``actions``, ``error`` and
+                ``applied`` (changes other widgets made for the same request).
+            reread: Whether the request reached a browser.
+
+        Returns:
+            str | None: Clerk's reply.
+        """
+        applied = list(event.get("applied") or [])
+        error = str(event["error"])
+        # The engine has shown this one, and the correction tells Clerk.
+        self._untold = [text for text in self._untold if text != f"Couldn't do that: {error}"]
+        correction = f"Not carried out: {error.rstrip('.')}."
+        if applied:
+            correction += " Carried out from the same request: " + "; ".join(applied) + "."
+        changed: dict = {}
+        notes: list[str] = []
+        if reread:
+            views = self._refresh_views(question)
+            self._log_capture(views, "After a request that was not carried out")
+            changed = _changed_views(call, views, self.image_b64)
+            self._use_views(call, views)  # the notes start again from the views'
+            notes = list(views["notes"])
+            correction += (
+                " A view named in the error may be partly changed: the views are as "
+                "described in this message, or as you last saw them."
+            )
+            if call.get("done"):
+                call["notes"].append(self._done_note(call))
+                notes.append(call["notes"][-1])
+        elif not applied:
+            correction += " Nothing was changed."
+        untold = self._take_untold()
+        notes += untold
+        # For a call that starts over with all the evidence (see _continue).
+        call["notes"] = [*(call.get("notes") or []), *untold, correction]
+        call["history"] = [dict(m) for i, m in enumerate(self.messages) if i != question_index]
+        self._log_step("correction", correction, actions=event.get("actions"))
+        return self._continue(question, call, changed, [], notes, correction=correction)
 
     def export(
         self,
@@ -5618,6 +5939,7 @@ class Clerk(CelldegaWidget):
             self._paused = None
         # The loaded conversation reaches Clerk as text with the next question.
         self._end_conversation()
+        self._untold = []
         self.record = list(saved.get("record") or [])
         self.findings = list(saved.get("findings") or [])
         self._annotated_clustergram = None
@@ -5799,9 +6121,30 @@ def _is_screenshot_record(path: Path) -> bool:
         return False
 
 
+class _ActionRefusedError(ValueError):
+    """A view change a browser did not carry out, with what did change.
+
+    Args:
+        message: What went wrong.
+        applied: The changes other widgets made for the same request.
+    """
+
+    def __init__(self, message: str, applied: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.applied = [str(change) for change in applied]
+
+
 #: A question's call fields that are Clerk's own bookkeeping, not ``clerk.ask`` options.
 _CLERK_CALL_ONLY = frozenset(
-    {"done", "enrichr_library", "enrichr_short_id", "session_questions", "usage_from", "failed"}
+    {
+        "done",
+        "enrichr_library",
+        "enrichr_short_id",
+        "session_questions",
+        "usage_from",
+        "failed",
+        "landscape_available",
+    }
 )
 
 _ENRICHR_SHORT_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
@@ -6025,8 +6368,25 @@ def _keep_recent(results: list[str], limit: int = MAX_LOOKUP_CHARS) -> list[str]
     return kept[::-1]
 
 
-def _validate_replay_controls(widget, changes):
+def _validate_replay_controls(widget, changes, *, row_names=None, col_names=None):
+    """Validate a Clustergram's dendrogram, annotation and selection changes.
+
+    Selections name rows and columns of the matrix the changes are for
+    (``row_names``/``col_names``; without them, the first matrix's, where manual
+    annotations are always kept).
+    """
     axes = {"row", "col"}
+
+    def check_names(axis, names):
+        known = row_names if axis == "row" else col_names
+        if known is None:
+            widget._check_category_names(axis, dict.fromkeys(names))
+            return
+        known = set(map(str, known))
+        unknown = [str(name) for name in names if known and str(name) not in known]
+        if unknown:
+            raise ValueError(f"not {axis} names of this Clustergram: {unknown[:10]}")
+
     if "categories" in changes and "annotations" in changes:
         raise ValueError("Use categories or annotations, not both")
     for key in ("dendrogram", "annotations"):
@@ -6081,7 +6441,7 @@ def _validate_replay_controls(widget, changes):
             ):
                 raise ValueError(f"selection.{key} must be a list of unique names")
             if key in ("rows", "cols"):
-                widget._check_category_names(key[:-1], dict.fromkeys(value))
+                check_names(key[:-1], value)
         group = selection.get("dendrogram")
         if group is not None:
             # A group at the current cut: by its members, or by the name the
@@ -6106,7 +6466,7 @@ def _validate_replay_controls(widget, changes):
                     raise ValueError(
                         "selection.dendrogram requires axis and unique members (or name)"
                     )
-                widget._check_category_names(group["axis"], dict.fromkeys(group["members"]))
+                check_names(group["axis"], group["members"])
 
 
 def _named_matrices(matrices: Mapping) -> dict[str, Any]:
@@ -6154,7 +6514,7 @@ def _validate_clustergram_controls(
 ) -> dict:
     """Validate a Clustergram's navigation changes against the names of the matrix
     they apply to (``row_names``/``col_names``; the widget's own by default)."""
-    _validate_replay_controls(widget, changes)
+    _validate_replay_controls(widget, changes, row_names=row_names, col_names=col_names)
     if row_names is None:
         row_names = widget.row_names
     if col_names is None:
@@ -7228,7 +7588,7 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         "crop",
     )
 
-    def apply_state(self, changes: dict) -> list[str]:
+    def apply_state(self, changes: dict, *, dry_run: bool = False) -> list[str]:
         """Change what the Clustergram shows, as its controls would.
 
         Input structure is validated here, so mistakes raise in the calling cell.
@@ -7267,6 +7627,8 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
                 - ``crop``: ``{"row": [...names], "col": None}``; None clears an axis.
                 - ``order``: per axis, a named order (``"clust"``, ``"rank"``,
                   ``"rankvar"``, ``"ini"``, ``"alpha"``) or every name in display order.
+            dry_run: Check ``changes`` and return what they would do, without
+                changing anything (not even the matrix shown).
 
         Returns:
             list[str]: What was submitted, e.g. ``"DIM -> 10 markers per cluster"``;
@@ -7338,15 +7700,17 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
             self._check_category_names(category_axis, categories["values"])
 
         described = [description for *_, description in updates]
-        if target != self.active_matrix:
-            # Switch here too, so Python (to_cluster, Clerk) follows at once; the
-            # browser switches before applying the other changes.
-            self.active_matrix = target
         browser = deepcopy(changes)
         if categories is not None:
             browser["categories"] = {**categories, "attribute": category_attribute}
             described.append(f"submitted {category_axis} categories ({category_attribute})")
         described.extend(f"updated {key}" for key in navigation)
+        if dry_run:
+            return described
+        if target != self.active_matrix:
+            # Switch here too, so Python (to_cluster, Clerk) follows at once; the
+            # browser switches before applying the other changes.
+            self.active_matrix = target
         self._send_apply_request(browser)
         return described
 

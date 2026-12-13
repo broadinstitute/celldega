@@ -575,6 +575,12 @@ def format_landscape_state(state: dict | None, neighborhoods: list[dict] | None 
             else ""
         )
         lines.append(f"Space: {state.get('space') or 'unknown'}{camera}")
+        dataset = state.get("dataset")
+        if isinstance(dataset, dict) and dataset.get("name"):
+            lines.append(
+                f"Dataset shown: {dataset['name']} (one of {dataset.get('total') or 'several'}); "
+                "the cells, clusters and genes here are its"
+            )
         if state.get("cell_attribute"):
             lines.append(
                 f"Cells shown by {state['cell_attribute']} (not their clusters): the "
@@ -761,6 +767,12 @@ def format_regions(
         f'Show a region on the Landscape with "zoom_to": {{"region": "{name}"}}, or '
         f'select its matching cells with "selected_cells": {{"region": "{name}"}}.'
     )
+    if any(region.get("dataset") for region in regions):
+        lines.append(
+            "A region can be shown only while the Landscape shows its dataset (the "
+            "Landscape state names the dataset shown); for a region of another dataset, "
+            "ask the scientist to bring that dataset into view."
+        )
     return "\n".join(lines)
 
 
@@ -1417,7 +1429,7 @@ def _images_section(
     has_image: bool, has_yearbook_image: bool, *, new: bool = False, attached: int = 0
 ) -> list[str]:
     """The prompt's note on the attached images, in the order they are attached:
-    the views' screenshots, then ``attached`` snapshots the scientist sent."""
+    the views' screenshots, then ``attached`` Snapshots the scientist sent."""
     kind = "a new screenshot" if new else "a screenshot"
     shots = []
     if has_image:
@@ -1441,13 +1453,23 @@ def _images_section(
     return ["## Images", "Attached, in this order: " + "; then ".join(shots) + ".", ""]
 
 
-#: Most characters of one attached snapshot's state sent to Clerk.
+#: Most characters of one attached Snapshot's state sent to Clerk.
 MAX_ATTACHMENT_STATE_CHARS = 4000
 
 
 def format_attachments(attachments: list[dict] | None) -> list[str]:
-    """The prompt section on snapshots the scientist sent with a question: each one's
-    title, the scientist's note and the state of the view when it was taken."""
+    """The prompt section on Snapshots the scientist sent with a question: each one's
+    title, the scientist's note and the state of the view when it was taken.
+
+    Args:
+        attachments: The Snapshots sent (``Clerk.attach``), each with its
+            ``widget``, ``title``, ``note`` and ``state`` (the view's state as
+            text); their images are attached apart, in the same order.
+
+    Returns:
+        list[str]: The section's lines, numbering the Snapshots as their images
+        are; empty without any.
+    """
     if not attachments:
         return []
     parts = [
@@ -1552,7 +1574,7 @@ def build_next_question(
 
 
 def _attachment_images(attachments: list[dict] | None) -> list[str]:
-    """The images of the snapshots the scientist sent, in their order."""
+    """The images of the Snapshots the scientist sent, in their order."""
     return [str(item["image_b64"]) for item in attachments or () if item.get("image_b64")]
 
 
@@ -1574,7 +1596,7 @@ def next_question(
     **evidence,
 ) -> str:
     """Ask a new question in a started :class:`Session`, sending only what changed
-    (see :func:`build_next_question`), and any snapshots the scientist sent with it
+    (see :func:`build_next_question`), and any Snapshots the scientist sent with it
     (each with its ``image_b64``)."""
     if not session.started:
         raise ValueError("start the session with ask(..., session=session) first")
@@ -1625,7 +1647,7 @@ def run_claude(
         session: Optional :class:`Session`. Without one the call is single-shot and
             nothing is saved; with one, the first call starts the session and later
             calls resume it.
-        extra_images: More base64 PNGs, attached after those two (snapshots the
+        extra_images: More base64 PNGs, attached after those two (Snapshots the
             scientist sent).
     """
     if not claude_available():
@@ -1765,7 +1787,7 @@ def ask(
 
     With a :class:`Session`, this starts it; continue with :func:`follow_up`.
     ``image_b64`` is the Landscape's screenshot and ``yearbook_image_b64`` the
-    Yearbook's portraits (each attached when given). ``attachments`` are snapshots
+    Yearbook's portraits (each attached when given). ``attachments`` are Snapshots
     the scientist sent with the question (see :func:`format_attachments`), each with
     its image as ``image_b64``, attached after those.
     """

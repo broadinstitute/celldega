@@ -67,6 +67,13 @@ def test_format_landscape_state() -> None:
     assert "Gene bars (scope and method not recorded): MUC2 (512)" in text
     assert "Drawn neighborhood crypt_A (spatial): 3 cells; clusters 4 67%" in text
     assert "Sliders" not in text and "Selected cells" not in text
+    assert "Dataset shown" not in text
+
+    # Of several datasets, the one the cells, clusters and genes are of.
+    state["dataset"] = {"index": 1, "name": "Section B", "total": 3}
+    text = clerk_llm.format_landscape_state(state)
+    assert "Dataset shown: Section B (one of 3); the cells, clusters and genes here are its" in text
+    del state["dataset"]
 
     state["sliders"] = {"cell": 40, "nbhd": 50, "trx": {"size": 100, "opacity": 120}}
     state["selected_cells"] = 12
@@ -535,6 +542,17 @@ def test_unknown_landscape_clusters_are_refused_where_its_names_are_known(monkey
     other = {"landscape_available": {"clusters": {"names": ["1"], "attribute": "tissue"}}}
     w._apply_actions({"landscape": {"clusters": ["9"]}}, seen=other)
 
+    # Cells shown by another attribute, and its categories named as clusters: the
+    # refusal says how to name them.
+    ls.meta_cell = pd.DataFrame({"leiden": ["1", "2"], "tissue": ["crypt", "villus"]})
+    shown_by = {"landscape_available": {"clusters": {"names": ["crypt"], "attribute": "tissue"}}}
+    with pytest.raises(ValueError) as refused:
+        w._apply_actions({"landscape": {"clusters": ["crypt"]}}, seen=shown_by)
+    assert 'to name categories of tissue, add "cell_attribute": "tissue"' in str(refused.value)
+    with pytest.raises(ValueError) as refused:
+        w._apply_actions({"landscape": {"clusters": ["9"]}}, seen=shown_by)
+    assert "cell_attribute" not in str(refused.value)
+
     ls.meta_cell = pd.DataFrame({"leiden": ["1", "2", "2"], "tissue": ["crypt", "villus", "crypt"]})
     with pytest.raises(ValueError, match="no cluster 9; its clusters are: 1, 2"):
         w._apply_actions({"landscape": {"zoom_to": {"clusters": ["9"]}}})
@@ -812,3 +830,40 @@ def test_regions_use_the_landscapes_cell_names(monkeypatch) -> None:
     w._run_lookups(reads, None)
     w._apply_actions({"landscape": {"zoom_to": {"region": "R1"}}})
     assert sent["landscape"][-1]["zoom_to"]["cells"][:2] == ["cell400", "cell401"]
+
+
+def test_a_region_of_another_dataset_is_refused(monkeypatch) -> None:
+    """A Landscape of several datasets finds cells by name in the dataset it shows,
+    and the datasets here reuse cell names: a region of the other dataset would
+    frame the wrong cells."""
+    import anndata as ad
+
+    w, ls, _cgm, sent = _both_views(monkeypatch)
+    one, two = _tissue(), _tissue()
+    one.obs_names = [f"A_{name}" for name in one.obs_names]
+    two.obs_names = [f"B_{name}" for name in two.obs_names]
+    w.adata = ad.concat([one, two])
+    ls.cell_name_prefix = True
+    ls.base_urls = [
+        {"url": "a", "label": "Section A", "short_label": "A"},
+        {"url": "b", "label": "Section B", "short_label": "B"},
+    ]
+    _changes, reads = w._apply_actions({"lookup": {"regions": {"query": _query("B")}}})
+    found = w._run_lookups(reads, None)[0]
+    assert "- R1 (dataset A)" in found and "- R2 (dataset B)" in found
+    assert "only while the Landscape shows its dataset" in found
+    assert [w._regions[name]["dataset_index"] for name in ("R1", "R2")] == [0, 1]
+
+    showing_a = {"landscape_state": {"dataset": {"index": 0, "name": "A", "total": 2}}}
+    w._apply_actions({"landscape": {"zoom_to": {"region": "R1"}}}, seen=showing_a)
+    assert sent["landscape"][-1]["zoom_to"]["cells"][:2] == ["cell400", "cell401"]
+    sent["landscape"].clear()
+    for request in ({"zoom_to": {"region": "R2"}}, {"selected_cells": {"region": "R2"}}):
+        with pytest.raises(
+            ValueError, match="region R2 is in dataset B, and the Landscape shows dataset A"
+        ):
+            w._apply_actions({"landscape": request}, seen=showing_a)
+    assert sent["landscape"] == []
+    # The dataset shown isn't known (no state yet): the browser decides, as before.
+    w._apply_actions({"landscape": {"zoom_to": {"region": "R2"}}})
+    assert len(sent["landscape"]) == 1

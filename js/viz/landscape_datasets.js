@@ -890,9 +890,18 @@ export const make_dataset_loading_marks = (root, viz_state, deck_ist) => {
     mark.box.remove();
     marks.delete(index);
   };
+  // A deck has no viewports before its device is ready or once it is finalized
+  // (getViewports throws then), and a load may start or end at either time.
+  const first_viewport = () => {
+    try {
+      return deck_ist.getViewports?.()?.[0] ?? null;
+    } catch {
+      return null;
+    }
+  };
   const update = () => {
     const state = viz_state.dataset_grid;
-    const viewport = deck_ist.getViewports?.()?.[0];
+    const viewport = first_viewport();
     const shown = Boolean(state && viewport) && spatial_view(viz_state);
     (state?.entries ?? []).forEach((entry) => {
       const rect =

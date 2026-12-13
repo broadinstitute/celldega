@@ -118,6 +118,23 @@ export const get_landscape_available = (viz_state) => {
 };
 
 /**
+ * Which of several datasets the Landscape's cells, clusters and genes are of:
+ * the one chosen in its dataset menu or, of datasets side by side, the one in
+ * focus. Null with a single dataset.
+ */
+const dataset_shown = (viz_state) => {
+  const datasets = viz_state.base_urls || [];
+  if (datasets.length < 2) return null;
+  const index = viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
+  const dataset = datasets[index] || {};
+  return {
+    index,
+    name: String(dataset.short_label || dataset.label || `DS-${index + 1}`),
+    total: datasets.length,
+  };
+};
+
+/**
  * What the Landscape shows, as plain JSON.
  * @param {object} viz_state
  * @param {{max_bars?: number, available?: boolean}} [options] - `available`
@@ -130,8 +147,11 @@ export const get_landscape_state = (
   const color_by = viz_state.cats?.cat ?? null;
   const view =
     viz_state.current_view_state || viz_state.initial_view_state || {};
+  const dataset = dataset_shown(viz_state);
   return {
     kind: 'landscape',
+    // Cells named in a request (zoom_to, selected_cells) are this dataset's.
+    ...(dataset ? { dataset } : {}),
     ...get_landscape_layers(viz_state),
     space: current_space(viz_state),
     view_state: {

@@ -127,6 +127,7 @@ export const yearbook_of_datasets = async ({
     if (switching || disposed) return;
     if (new_index === index || !known(new_index)) return;
     switching = true;
+    const previous = index;
     // Nothing is drawn meanwhile: hold the Yearbook's place on the page.
     const { minHeight } = el.style;
     el.style.minHeight = `${el.offsetHeight}px`;
@@ -136,13 +137,24 @@ export const yearbook_of_datasets = async ({
     const remove_loading = show_loading?.(el, {
       height: model.get?.('height'),
     });
-    try {
-      index = new_index;
+    const show = async (dataset_index) => {
+      index = dataset_index;
       model.set?.('dataset_index', index);
       model.set?.('selected_cells', marks.get(index) ?? []);
       model.set?.('current_page', 0);
       model.save_changes?.();
       await open(index);
+    };
+    let failure = null;
+    try {
+      try {
+        await show(new_index);
+      } catch (error) {
+        // It could not be drawn, and the Yearbook shown before is gone (its
+        // dataset menu too): draw that one again, so the page isn't left empty.
+        failure = error;
+        if (!disposed) await show(previous);
+      }
       if (disposed) {
         current?.finalize();
         current = null;
@@ -152,6 +164,7 @@ export const yearbook_of_datasets = async ({
       el.style.minHeight = minHeight;
       switching = false;
     }
+    if (failure) throw failure;
     // Asked for another dataset meanwhile (Python's dataset_index).
     // eslint-disable-next-line no-use-before-define
     on_dataset_index();
@@ -159,7 +172,10 @@ export const yearbook_of_datasets = async ({
 
   const on_dataset_index = () => {
     const wanted = model.get?.('dataset_index');
-    if (known(wanted) && wanted !== index) switch_dataset(wanted);
+    if (known(wanted) && wanted !== index) {
+      // A dataset that can't be drawn leaves the one shown before.
+      switch_dataset(wanted).catch(() => {});
+    }
   };
   model.on?.('change:dataset_index', on_dataset_index);
 

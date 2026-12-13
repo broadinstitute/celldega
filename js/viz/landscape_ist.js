@@ -1063,7 +1063,12 @@ export const landscape_ist = async (
     if (marks) {
       viz_state.cats.on_loading_genes = marks.update;
       deck_ist.setProps({ onAfterRender: marks.update });
-      cleanup_callbacks.push(marks.remove);
+      cleanup_callbacks.push(() => {
+        // A gene load that ends later has no marks to place.
+        if (viz_state.cats.on_loading_genes === marks.update)
+          viz_state.cats.on_loading_genes = null;
+        marks.remove();
+      });
     }
     // The focus a resting camera is about to bring (on_dataset_grid_view).
     cleanup_callbacks.push(() => clearTimeout(datasets.focus_timer));

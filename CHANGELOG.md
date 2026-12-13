@@ -155,7 +155,10 @@ All notable changes to Celldega are documented here. This project follows
   kernel with `find_regions`), reads each region's size, center, shape and
   cluster mix (never cell values or positions), and shows one with
   `"zoom_to": {"region": "R1"}` or `"selected_cells": {"region": "R1"}`. Cited
-  views keep the region's cells.
+  views keep the region's cells. With a Landscape of several datasets, Clerk is
+  told which dataset is shown, and a region of another dataset is refused by
+  name (cells are found by name in the dataset shown, and datasets may reuse
+  cell names).
 - **Sending Snapshots to Clerk:** in a widget linked to Clerk, SNAP's dialog has
   SEND TO CLERK. The Snapshot is saved in Clerk's folder and waits, with its
   note, above Clerk's question box (× removes one); several go with the next
@@ -189,11 +192,15 @@ All notable changes to Celldega are documented here. This project follows
   label the scientist set. Cited views and captions may also set
   `cell_attribute`, `xy` and `sliders`. Clerk now also reads the Landscape's
   sliders and selected-cell count, and the Clustergram's camera, crop and
-  dendrogram cut.
+  dendrogram cut. While cells are shown by another attribute, Clerk is told to
+  send `cell_attribute` with that attribute's category names (`clusters` alone
+  names the clusters), and a refusal for leaving it out says so.
 - **`apply_state(changes, dry_run=True)`** on a Landscape or Clustergram checks
   a change and returns what it would do, without changing anything.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be
-  given: its views, cluster names, cell attributes and image sources.
+  given: its views, cluster names, cell attributes and image sources. The state
+  of a Landscape of several datasets names the one shown (`dataset`: its
+  `index`, `name` and the `total`).
 - **The Clerk engine protocol is version 2:** `run_turn` asks its host to
   `correct` the model after a refused `apply`, which may return `applied`
   changes with its error (see the hosting guide).
@@ -260,7 +267,8 @@ All notable changes to Celldega are documented here. This project follows
   the view had changed. Clerk now hears what went wrong and what did change,
   and gets one chance to correct the request or say what it couldn't do. A
   request it repeats is reported instead of ending the turn without a word,
-  and problems it wasn't told about go with your next question.
+  and problems it wasn't told about go with your next question. Clerk is also
+  told that the lookups sent with a refused change were not run.
 - **Clerk's request is checked whole before any of it is applied.** A request
   with a valid Clustergram change and an invalid Landscape one used to change
   the Clustergram and then fail. Lookup counts that aren't numbers are

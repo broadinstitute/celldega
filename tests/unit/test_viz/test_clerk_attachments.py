@@ -176,6 +176,24 @@ def test_snap_without_a_clerk_refuses_to_send(tmp_path) -> None:
     assert sent[-1] == {"event": "pic_error", "id": 1, "error": "no Clerk is linked"}
 
 
+def test_a_caption_takes_no_snapshots(tmp_path) -> None:
+    # A caption on a widget's figure doesn't offer SEND TO CLERK, and doesn't take
+    # the place of the Clerk the widget sends to.
+    from celldega.viz import caption
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        alone = Landscape()
+    caption("A figure.", landscape=alone)
+    assert alone.clerk_linked is False
+
+    clerk, ls, sent = _linked(tmp_path)
+    caption("Another figure.", landscape=ls)
+    ls._on_pic_msg(ls, _pic(1, "Border", "for the next question"), [])
+    assert sent[-1]["event"] == "pic_saved"
+    assert [item["title"] for item in clerk.attachments] == ["Border"]
+
+
 def test_the_prompt_numbers_the_sent_snapshots_after_the_views() -> None:
     attachments = [
         {"title": "Border", "note": "GENE1 high", "widget": "landscape", "state": "Space: spatial"},

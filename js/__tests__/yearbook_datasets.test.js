@@ -283,4 +283,29 @@ describe('yearbook_of_datasets', () => {
     await api.switch_dataset(1);
     expect(drawn).toHaveLength(1);
   });
+
+  it('draws the dataset shown before again when the one picked fails', async () => {
+    const model = make_model();
+    const { drawn, draw } = make_draw(model);
+    const failing = async (index, ...rest) => {
+      if (index === 1) throw new Error('404');
+      return draw(index, ...rest);
+    };
+    const api = await yearbook_of_datasets({
+      model,
+      el: el(),
+      datasets: PLAIN,
+      draw: failing,
+    });
+    await expect(api.switch_dataset(1)).rejects.toThrow('404');
+    // The first dataset's Yearbook was finalized for the switch: drawn again.
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0].finalized).toBe(true);
+    expect(drawn[1].index).toBe(0);
+    expect(drawn[1].finalized).toBe(false);
+    expect(api.dataset_index()).toBe(0);
+    expect(model.get('dataset_index')).toBe(0);
+    // And it can still be switched.
+    expect(api.update_page(2)).toBe('0:2');
+  });
 });

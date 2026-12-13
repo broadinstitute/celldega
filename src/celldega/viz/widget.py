@@ -646,14 +646,18 @@ def _snapshot_attachment(snapshot, *, note=None, title=None, size: int = 1024) -
         except Exception:  # an older or unusual record: the image still goes
             text = ""
         if text:
-            states.append(text if len(widgets) == 1 else f"{name.title()}:\n{text}")
+            states.append((name, text))
         if panel.get("snapshot") and name in _EVIDENCE_VIEW_WIDGETS:
             views[name] = panel["snapshot"]
+    # Of several views, each state says whose it is (the first one's too).
+    several = len(widgets) > 1
     return {
         "title": str((record.get("title") if title is None else title) or ""),
         "note": str((record.get("description") if note is None else note) or ""),
         "widget": " + ".join(dict.fromkeys(widgets)) or "view",
-        "state": "\n".join(states),
+        "state": "\n".join(
+            f"{name.title()}:\n{text}" if several else text for name, text in states
+        ),
         "image_b64": _png_b64(image, size),
         "thumb": _png_b64(image, 200),
         "path": str(path) if path is not None else "",
@@ -4276,7 +4280,19 @@ class Clerk(CelldegaWidget):
     def attach_from_browser(self, widget, content: dict) -> Path:
         """Save a Snapshot a linked widget's SNAP button sent to Clerk, in Clerk's
         screenshot folder (and the widget's ``snap`` collection), then
-        :meth:`attach` it."""
+        :meth:`attach` it.
+
+        Args:
+            widget: The widget whose SNAP button sent it (a Landscape, Clustergram
+                or Yearbook linked to this Clerk).
+            content: The button's message: the Snapshot, with its title and note.
+
+        Returns:
+            Path: The saved Snapshot PNG.
+
+        Raises:
+            ValueError: When :attr:`MAX_ATTACHMENTS` are waiting, or it can't be saved.
+        """
         from .screenshots import save_from_browser
 
         if len(self.attachments) >= self.MAX_ATTACHMENTS:
@@ -4562,7 +4578,9 @@ class Clerk(CelldegaWidget):
         labels = self._check_scientist_labels(cgm, settings)
         self._region_changes = {}
         if landscape_settings:
-            landscape_settings, self._region_changes = self._resolve_regions(landscape_settings)
+            landscape_settings, self._region_changes = self._resolve_regions(
+                landscape_settings, seen
+            )
         # Dry runs: every widget's changes are checked before any is applied. The
         # Yearbook comes last, as checking a cell selection runs it.
         if settings:
@@ -4686,6 +4704,10 @@ class Clerk(CelldegaWidget):
         selection of that group, as for a cited view."""
         from ..clerk.llm import resolve_dendrogram_groups
 
+        # Refused as any other malformed setting (a ValueError), so Clerk is told.
+        for key in ("selection", "dendrogram"):
+            if settings.get(key) is not None and not isinstance(settings[key], dict):
+                raise ValueError(f"{key} must be an object")
         if "dendrogram" in (settings.get("selection") or {}):
             raise ValueError("use dendrogram_group or selection.dendrogram, not both")
         resolved, problems = resolve_dendrogram_groups(
@@ -4749,10 +4771,23 @@ class Clerk(CelldegaWidget):
         listed = ", ".join(known[: self._MAX_NAMES_IN_ERROR])
         more = len(known) - self._MAX_NAMES_IN_ERROR
         what = f"categories of {attribute}" if attribute else "clusters"
+        # Names of what its cells are shown by now, sent without "cell_attribute"
+        # (so read as clusters): say how to name them.
+        shown = ((seen or {}).get("landscape_available") or {}).get("clusters")
+        shown = shown if isinstance(shown, dict) else {}
+        shown_by = str(shown.get("attribute") or "")
+        hint = ""
+        if (
+            not attribute
+            and shown_by
+            and set(unknown) & {str(name) for name in shown.get("names") or []}
+        ):
+            hint = f' (to name categories of {shown_by}, add "cell_attribute": "{shown_by}")'
         raise ValueError(
             f"the Landscape has no cluster {', '.join(unknown[:10])}; its {what} are: "
             + listed
             + (f", +{more} more" if more > 0 else "")
+            + hint
         )
 
     #: Most Yearbook portraits Clerk may ask for at once.
@@ -4916,6 +4951,9 @@ class Clerk(CelldegaWidget):
                 list(chosen),
                 radius=radius or 3 * spacing or 1.0,  # (a single cell: any radius)
                 min_cells=min_cells,
+                # Only the regions listed are named and kept (_name_regions); the
+                # frame's attrs still count all of them.
+                max_regions=listed,
                 groupby=by,
             )
             to_browser = dict(zip(obs_names[rows], map(str, browser), strict=True))
@@ -4965,6 +5003,7 @@ class Clerk(CelldegaWidget):
                 self._regions[name] = {
                     "cells": part["cells"][position],
                     "dataset": part["label"],
+                    "dataset_index": part["dataset"],
                 }
                 listed.append(
                     {
@@ -5012,18 +5051,57 @@ class Clerk(CelldegaWidget):
         known = list(self._regions)[-self._MAX_NAMES_IN_ERROR :]
         raise ValueError(f"no region {name!r}; the regions found are: {', '.join(known)}")
 
+    def _check_region_dataset(self, name, seen: dict | None) -> None:
+        """Refuse a region of a dataset the Landscape isn't showing.
+
+        A Landscape of several datasets finds cells by name in the dataset it shows
+        (the one in focus, of datasets side by side), and datasets may reuse cell
+        names, so the request would frame or select other cells.
+
+        Args:
+            name: The region's name.
+            seen: The views Clerk last saw; its Landscape state names the dataset
+                shown. Nothing is checked without one.
+
+        Raises:
+            ValueError: When the region is in another dataset.
+        """
+        region = self._region(name)
+        shown = ((seen or {}).get("landscape_state") or {}).get("dataset")
+        index = region.get("dataset_index")
+        if index is None or not isinstance(shown, dict) or shown.get("index") is None:
+            return
+        if int(shown["index"]) != int(index):
+            raise ValueError(
+                f"region {str(name).strip()} is in dataset {region['dataset']}, and the "
+                f"Landscape shows dataset {shown.get('name')}; it can be shown once the "
+                f"scientist brings {region['dataset']} into view (the Landscape's dataset "
+                "menu, or zooming in on that dataset)"
+            )
+
     def _region_zoom(self, name) -> dict:
         """``zoom_to`` for a region: its cells, or an even sample of them."""
         cells = self._region(name)["cells"]
         step = max(1, math.ceil(len(cells) / self._MAX_REGION_ZOOM_CELLS))
         return {"cells": list(cells[::step])}
 
-    def _resolve_regions(self, settings: dict) -> tuple[dict, dict[str, str]]:
+    def _resolve_regions(
+        self, settings: dict, seen: dict | None = None
+    ) -> tuple[dict, dict[str, str]]:
         """Landscape settings with each ``{"region": name}`` (``zoom_to``,
         ``selected_cells``) replaced by the region's cells.
 
+        Args:
+            settings: The Landscape settings Clerk asked for.
+            seen: The views Clerk last saw: a region of a dataset the Landscape
+                isn't showing is refused (see :meth:`_check_region_dataset`).
+
         Returns:
             tuple: ``(settings, named)``; ``named`` maps each setting to its region.
+
+        Raises:
+            ValueError: For a region that isn't known, is in another dataset, or
+                has more cells than a selection holds.
         """
         out, named = dict(settings), {}
         for key in ("zoom_to", "selected_cells"):
@@ -5033,6 +5111,7 @@ class Clerk(CelldegaWidget):
             if len(value) != 1:
                 raise ValueError(f'{key} takes {{"region": "<name>"}} alone')
             name = str(value["region"]).strip()
+            self._check_region_dataset(name, seen)
             if key == "zoom_to":
                 out[key] = self._region_zoom(name)
             else:
@@ -5358,7 +5437,9 @@ class Clerk(CelldegaWidget):
             out.append(f"Ran Enrichr ({libraries}) on {source}")
         out.extend(f"Searched PubMed: {query!r}" for query in reads.get("pubmed") or [])
         for result in reads.get("regions") or []:
-            count = sum(len(part["regions"]) for part in result["found"])
+            count = sum(
+                int(part["regions"].attrs.get("n_regions") or 0) for part in result["found"]
+            )
             out.append(f"Looked for regions of {result['matched']} matching cells: found {count}")
         if reads.get("snapshot") is not None:
             out.append("Took a screenshot")
@@ -5955,6 +6036,13 @@ class Clerk(CelldegaWidget):
                 notes.append(call["notes"][-1])
         elif not applied:
             correction += " Nothing was changed."
+        if (event.get("actions") or {}).get("lookup"):
+            # A request is carried out whole or refused whole: its lookups' results
+            # were never sent, and Clerk must not take them as run.
+            correction += (
+                " The lookups in the same request were not run either: ask for them "
+                "again, in a request of their own when a change depends on what they find."
+            )
         untold = self._take_untold()
         notes += untold
         # For a call that starts over with all the evidence (see _continue).

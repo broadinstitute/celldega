@@ -214,6 +214,9 @@ def told(widget: str, where: str = "actions", have: Sequence[str] = ()) -> tuple
         where: ``"actions"`` or ``"views"``.
         have: What the session has, of ``Setting.needs``. A setting that needs
             something is left out without it; ``("*",)`` keeps them all.
+
+    Returns:
+        tuple[str, ...]: The settings' keys, in the table's order.
     """
     return tuple(
         setting.key
@@ -284,8 +287,10 @@ def describe(widget: str, available: Mapping | None = None) -> list[str]:
         clusters = available.get("clusters") or {}
         if clusters.get("names"):
             attribute = str(clusters.get("attribute") or "")
+            # "clusters" alone names the clusters (and returns to showing them).
             what = (
-                f"The categories of {attribute} (what its cells are shown by now)"
+                f"The categories of {attribute} (what its cells are shown by now; to name "
+                f'them in "clusters" or "zoom_to", send "cell_attribute": "{attribute}" too)'
                 if attribute
                 else "Its clusters"
             )

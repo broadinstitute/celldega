@@ -54,8 +54,12 @@ def cell_spacing(adata: Any, *, spatial_key: str = "spatial", seed: int = 0) -> 
 
 def _cell_mask(index: pd.Index, cells: Any) -> np.ndarray:
     """``cells`` (a boolean mask or Series, or cell ids) as a boolean mask over ``index``."""
-    if isinstance(cells, pd.Series) and cells.dtype == bool:
-        return cells.reindex(index, fill_value=False).to_numpy(dtype=bool)
+    if isinstance(cells, pd.Series):
+        if pd.api.types.is_bool_dtype(cells.dtype):
+            # By cell id: a cell left out, or missing its value, is not chosen.
+            mask = cells.reindex(index, fill_value=False).fillna(False)
+            return mask.to_numpy(dtype=bool)
+        cells = cells.to_numpy()  # a Series of cell ids
     values = np.asarray(cells)
     if values.dtype == bool:
         if len(values) != len(index):
@@ -161,6 +165,7 @@ def find_regions(
     members_xy = coords.to_numpy()[mask]
     member_ids = coords.index[mask]
     groups: list[np.ndarray] = []
+    found = 0
     if len(members_xy):
         pairs = cKDTree(members_xy).query_pairs(radius, output_type="ndarray")
         n = len(members_xy)
@@ -171,10 +176,14 @@ def find_regions(
         sizes = np.bincount(labels)
         kept = np.flatnonzero(sizes >= min_cells)
         kept = kept[np.argsort(-sizes[kept], kind="stable")]
-        groups = [np.flatnonzero(labels == label) for label in kept]
-    found = len(groups)
-    if max_regions is not None:
-        groups = groups[: max(int(max_regions), 0)]
+        found = len(kept)
+        if max_regions is not None:
+            kept = kept[: max(int(max_regions), 0)]
+        # The members of the groups kept, from one sort of the cells by group
+        # (not a pass over the cells for each group).
+        order = np.argsort(labels, kind="stable")
+        starts = np.concatenate(([0], np.cumsum(sizes)))
+        groups = [order[starts[label] : starts[label + 1]] for label in kept]
 
     labels_all = _cell_obs_column(adata, groupby).reindex(coords.index) if groupby else None
     all_xy = coords.to_numpy()

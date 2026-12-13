@@ -966,10 +966,36 @@ def test_clerk_tells_the_model_what_was_refused_and_applies_its_correction(monke
     # The model was told what went wrong and that nothing changed, with its own reply.
     correction = calls[1]["notes"][-1]
     assert correction.startswith("Not carried out: mode must be 'heatmap' or 'dotplot'.")
-    assert correction.endswith("Nothing was changed.")
+    assert correction.endswith("Nothing was changed.")  # (and it asked for no lookups)
     assert [m["role"] for m in calls[1]["history"]] == ["assistant", "error"]
     assert w._untold == []
     assert [s["kind"] for s in w.record[-1]["steps"]].count("correction") == 1
+
+
+def test_clerk_is_told_that_a_refused_requests_lookups_were_not_run(monkeypatch) -> None:
+    w, _cgm = _clerk_with_live_clustergram(monkeypatch)
+    calls = []
+    replies = [
+        "Looking.\n```celldega-actions\n"
+        '{"clustergram": {"mode": "bars"}, "lookup": {"pubmed": "a query"}}\n```',
+        "I couldn't do that.",
+    ]
+
+    def fake_ask(question, **kwargs):
+        calls.append(kwargs)
+        return replies[len(calls) - 1]
+
+    monkeypatch.setattr(clerk_llm, "ask", fake_ask)
+    from celldega.clerk import lookups
+
+    searched = []
+    monkeypatch.setattr(lookups, "pubmed", lambda *a, **k: searched.append(a) or [])
+    w.request = {"id": "1", "question": "show it as bars and read about it"}
+    assert w.wait(timeout=5)
+
+    assert searched == []
+    correction = calls[1]["notes"][-1]
+    assert "Nothing was changed. The lookups in the same request were not run either" in correction
 
 
 def test_a_second_refusal_ends_the_turn(monkeypatch) -> None:

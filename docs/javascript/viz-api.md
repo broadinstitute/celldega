@@ -90,6 +90,9 @@ the Landscape has.
 ```
 
 - `space`: `"spatial"`, `"umap"` or `"xy"`.
+- `dataset`: only with several datasets, the one shown (in focus, of datasets side
+  by side): `{index, name, total}`. The clusters, genes and cells of the state, and
+  the cells a change names, are that dataset's.
 - `color_by`: `"cluster"`, a gene, or `"GENE1 + GENE2"` for several genes.
 - `viewport`: values shown by the cluster and gene bar charts. In UMAP/XY,
   `gene_summary` records whether genes are a viewport estimate (`mode: "estimate"`),

@@ -999,13 +999,16 @@ export const add_demo = (
       tidy();
       tip.style.display = 'none';
       bar.style.opacity = '0';
-      run = null;
+      // Over, but not to be played again until the view is back (the play
+      // button keeps the keyboard's focus, so Enter could start it meanwhile).
+      run.stopped = true;
       // The view as it was before the demo.
       try {
         await viz.apply_state(before);
       } catch (error) {
         console.warn('[demo] could not restore the view', error);
       }
+      run = null;
       blocker.style.display = 'none';
       bar.style.display = 'none';
       place_button();

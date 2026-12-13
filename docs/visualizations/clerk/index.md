@@ -586,7 +586,10 @@ same getters and setters as everything else. It needs an AnnData with cell posit
    positions, only these summaries.
 3. **Shows a region**: `"zoom_to": {"region": "R1"}` frames it in the Landscape, and
    `"selected_cells": {"region": "R1"}` highlights its cells. A view Clerk cites keeps
-   the region's cells, so the link works later.
+   the region's cells, so the link works later. With a Landscape of several datasets,
+   regions are found in each dataset and named with it; Clerk can show a region only
+   while the Landscape shows its dataset, and asks you to bring another dataset into
+   view (the dataset menu, or zooming in on it in a group landscape).
 
 A structure is only as good as the cells chosen: Clerk is asked to say what the
 regions and views support and what they don't. You can run the same steps yourself:

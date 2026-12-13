@@ -83,3 +83,17 @@ def test_find_regions_checks_its_input() -> None:
         find_regions(adata, ["nope"])
     with pytest.raises(ValueError, match="one value per cell"):
         find_regions(adata, np.ones(3, dtype=bool))
+
+
+def test_find_regions_takes_cells_as_a_series() -> None:
+    # A Series of cell ids, or a boolean one (nullable too: a missing value is
+    # not chosen), gives the regions a list of the ids does.
+    adata = _tissue()
+    is_b = adata.obs["cell_type"] == "B"
+    ids = adata.obs_names[is_b]
+    expected = find_regions(adata, list(ids), radius=20)
+    nullable = is_b.astype("boolean")
+    nullable.iloc[0] = pd.NA
+    for cells in (pd.Series(ids), is_b, nullable):
+        regions = find_regions(adata, cells, radius=20)
+        assert regions["cells"].tolist() == expected["cells"].tolist()

@@ -872,11 +872,14 @@ def link_clerk(
     if yearbook is not None:
         linked["yearbook"] = yearbook
     clerk._linked_widgets = linked
-    # Their SNAP buttons can send Snapshots to this Clerk (Clerk.attach).
-    for widget in (landscape, clustergram, yearbook):
-        if widget is not None and hasattr(widget, "clerk_linked"):
-            widget._clerk_ref = weakref.ref(clerk)
-            widget.clerk_linked = True
+    # Their SNAP buttons can send Snapshots to this Clerk (Clerk.attach). A caption
+    # takes no questions, so it neither offers SEND TO CLERK nor takes the place of
+    # the Clerk a widget sends to.
+    if getattr(clerk, "mode", "conversation") != "caption":
+        for widget in (landscape, clustergram, yearbook):
+            if widget is not None and hasattr(widget, "clerk_linked"):
+                widget._clerk_ref = weakref.ref(clerk)
+                widget.clerk_linked = True
     # Evidence links (genes, clusters, cited views and screenshots) also reach the
     # Landscape and Clustergram in the browser, for a saved notebook or docs page
     # without a kernel.

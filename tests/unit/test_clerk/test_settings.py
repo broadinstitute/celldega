@@ -103,9 +103,11 @@ def test_describe_lists_settings_limits_and_names() -> None:
     shown_by = settings.describe(
         "landscape", {"clusters": {"names": ["x"], "total": 300, "attribute": "region"}}
     )
-    assert "The categories of region (what its cells are shown by now) (300): x, +299 more" in (
-        shown_by
-    )
+    # "clusters" alone names the clusters, so Clerk is told what to send with them.
+    assert (
+        'The categories of region (what its cells are shown by now; to name them in "clusters" '
+        'or "zoom_to", send "cell_attribute": "region" too) (300): x, +299 more'
+    ) in shown_by
 
 
 def test_describe_the_clustergram() -> None:

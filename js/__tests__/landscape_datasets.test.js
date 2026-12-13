@@ -954,6 +954,22 @@ describe('loading marks', () => {
     expect(root.children).toHaveLength(0);
   });
 
+  test('no marks, and no error, from a deck without viewports yet (or finalized)', async () => {
+    const viz_state = await ini();
+    const root = document.createElement('div');
+    // deck.gl's getViewports asserts its view manager, which it has only
+    // between its device being ready and finalize().
+    const marks = make_dataset_loading_marks(root, viz_state, {
+      getViewports: () => {
+        throw new Error('deck.gl: assertion failed.');
+      },
+    });
+    viz_state.dataset_grid.entries[2].cells_request = new Promise(() => {});
+    expect(() => marks.update()).not.toThrow();
+    expect(root.querySelectorAll('.loading-mark')).toHaveLength(0);
+    marks.remove();
+  });
+
   test('zoomed in, a mark covers the part of its dataset in view; none out of view', async () => {
     const viz_state = await ini();
     const state = viz_state.dataset_grid;

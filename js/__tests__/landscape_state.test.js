@@ -130,6 +130,33 @@ describe('landscape state', () => {
     });
   });
 
+  test('names the dataset shown, of several', () => {
+    const { get_landscape_state } = load_landscape_state(make_shims());
+    const viz = make_viz_state();
+    // One dataset: nothing to say.
+    viz.base_urls = [{ url: 'a', label: 'Section A' }];
+    expect(get_landscape_state(viz).dataset).toBeUndefined();
+
+    viz.base_urls = [
+      { url: 'a', label: 'Section A', short_label: 'A' },
+      { url: 'b', label: 'Section B' },
+      { url: 'c' },
+    ];
+    expect(get_landscape_state(viz).dataset).toEqual({
+      index: 0,
+      name: 'A',
+      total: 3,
+    });
+    viz.obs_store.current_dataset_index = observable(1);
+    expect(get_landscape_state(viz).dataset.name).toBe('Section B');
+    viz.obs_store.current_dataset_index = observable(2);
+    expect(get_landscape_state(viz).dataset).toEqual({
+      index: 2,
+      name: 'DS-3',
+      total: 3,
+    });
+  });
+
   test('available lists what the setters can be given, only when asked', () => {
     const { get_landscape_state } = load_landscape_state(make_shims());
     const viz = make_viz_state();

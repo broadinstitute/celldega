@@ -390,21 +390,161 @@ export const add_demo = (
     const { left, top, width, height } = area();
     return [left + target[0] * width, top + target[1] * height];
   };
-  const click_mark = (at) => {
+  // The cursor: a dot over the view and its control panel.
+  const dot = svg_el(
+    'g',
+    { class: 'viz-demo-cursor' },
+    { opacity: '0', transition: 'opacity 250ms' }
+  );
+  const dot_circle = svg_el(
+    'circle',
+    { r: DOT_RADIUS },
+    {
+      fill: DOT_COLOR,
+      stroke: 'white',
+      strokeWidth: '2px',
+      filter: 'drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.6))',
+    }
+  );
+  dot.append(dot_circle);
+  svg.append(dot);
+  let dot_at = null;
+  let dot_shown = false;
+  let rest_timer = null;
+  const place_dot = (at) => {
+    dot_at = at;
+    dot.setAttribute('transform', `translate(${at[0]}, ${at[1]})`);
+  };
+  const show_dot = () => {
+    clearTimeout(rest_timer);
+    dot_shown = true;
+    dot.style.opacity = '1';
+  };
+  const hide_dot = () => {
+    clearTimeout(rest_timer);
+    dot_shown = false;
+    dot.style.opacity = '0';
+  };
+  // Gone after a moment's rest; back where it was when next used.
+  const rest_dot = () => {
+    clearTimeout(rest_timer);
+    rest_timer = setTimeout(hide_dot, slow(DOT_REST_MS));
+  };
+  const hold_dot = (held) => {
+    dot_circle.setAttribute('r', held ? DOT_HELD_RADIUS : DOT_RADIUS);
+  };
+  // To `to`: gliding from where it is, or appearing there after a rest.
+  const glide = async (to) => {
+    const from = dot_shown ? dot_at : null;
+    show_dot();
+    if (!from) {
+      place_dot(to);
+      await pause(250);
+      return;
+    }
+    const start = performance.now();
+    const duration = slow(GLIDE_MS);
+    for (;;) {
+      const t = Math.min(1, (performance.now() - start) / duration);
+      place_dot(mix(from, to, ease(t)));
+      if (t >= 1) return;
+      await pause(16);
+    }
+  };
+  // A ring from the dot: a click, or a zoom (growing in, shrinking out).
+  const ring = (at, grow = true) => {
     const mark = svg_el(
       'circle',
-      { cx: at[0], cy: at[1], r: CLICK_RADIUS },
+      { cx: at[0], cy: at[1], r: RING_RADIUS },
       {
-        fill: CLICK_COLOR,
-        stroke: 'black',
+        fill: 'none',
+        stroke: DOT_COLOR,
         strokeWidth: '3px',
-        opacity: '0.5',
-        transition: `opacity ${CLICK_FADE_MS}ms`,
+        opacity: '0.85',
+        transformBox: 'fill-box',
+        transformOrigin: 'center',
+        transform: `scale(${grow ? 0.25 : 1})`,
       }
     );
-    svg.append(mark);
+    svg.insertBefore(mark, dot);
     run?.marks.add(mark);
-    return mark;
+    mark.getBoundingClientRect(); // so the change below transitions
+    mark.style.transition = `transform ${RING_MS}ms ease-out, opacity ${RING_MS}ms ease-in`;
+    mark.style.transform = `scale(${grow ? 1 : 0.25})`;
+    mark.style.opacity = '0';
+    setTimeout(() => {
+      mark.remove();
+      run?.marks.delete(mark);
+    }, RING_MS + 50);
+  };
+
+  // A camera move as the gesture that makes it: a zoom where the point that
+  // stays put is (where a person would scroll), else a drag across the
+  // middle of the view (a pan, or in 3D an orbit and tilt).
+  const gesture = (from, end) => {
+    const { left, top, width, height } = area();
+    const center = [left + width / 2, top + height / 2];
+    const zoom_change = mean_zoom(end.zoom) - mean_zoom(from.zoom);
+    const zooming = Math.abs(zoom_change) > 0.05 ? Math.sign(zoom_change) : 0;
+    const scale = (zoom, axis) =>
+      2 ** (Array.isArray(zoom) ? zoom[axis] : Number(zoom) || 0);
+    const offset = [0, 1].map((axis) => {
+      const s0 = scale(from.zoom, axis);
+      const s1 = scale(end.zoom, axis);
+      const t0 = from.target?.[axis] ?? 0;
+      const t1 = end.target?.[axis] ?? t0;
+      if (t0 === t1) return 0;
+      if (Math.abs(s1 - s0) < 1e-6) return null;
+      // The world point at the same place on screen before and after.
+      const fixed = (t0 * s0 - t1 * s1) / (s0 - s1);
+      return (fixed - t0) * s0;
+    });
+    const inside =
+      offset.every((value) => value !== null) &&
+      Math.abs(offset[0]) < width * 0.4 &&
+      Math.abs(offset[1]) < height * 0.4;
+    if (zooming && inside) {
+      const at = [center[0] + offset[0], center[1] + offset[1]];
+      return { start: at, end: at, zooming, drag: false };
+    }
+    // A drag moves the world with the cursor, and 180 degrees an orbit or
+    // tilt across the view's width or height (deck.gl's OrbitController).
+    let dx = 0;
+    let dy = 0;
+    if (from.target && end.target) {
+      dx -= (end.target[0] - from.target[0]) * scale(end.zoom, 0);
+      dy -= (end.target[1] - from.target[1]) * scale(end.zoom, 1);
+    }
+    if ('rotationOrbit' in from && 'rotationOrbit' in end)
+      dx += ((end.rotationOrbit - from.rotationOrbit) / 180) * width;
+    if ('rotationX' in from && 'rotationX' in end)
+      dy += ((end.rotationX - from.rotationX) / 180) * height;
+    // Within the middle of the view, however far the camera goes.
+    const fit = Math.min(
+      1,
+      (0.6 * width) / (Math.abs(dx) || 1),
+      (0.6 * height) / (Math.abs(dy) || 1)
+    );
+    dx *= fit;
+    dy *= fit;
+    return {
+      start: [center[0] - dx / 2, center[1] - dy / 2],
+      end: [center[0] + dx / 2, center[1] + dy / 2],
+      zooming,
+      drag: Math.hypot(dx, dy) > 4,
+    };
+  };
+
+  // The camera: a Yearbook's portraits share one zoom; the others have a view.
+  const camera = () => {
+    const settings = viz.get_replay_state();
+    if (settings.view) return { view: defined(settings.view) };
+    if (typeof viz.update_zoom === 'function' && Number.isFinite(settings.zoom))
+      return {
+        view: { zoom: settings.zoom },
+        set: (view) => viz.update_zoom(view.zoom),
+      };
+    return { view: {} };
   };
 
   const demo = {
@@ -429,37 +569,29 @@ export const add_demo = (
       }
     },
     /**
-     * Mark a click: a green circle that fades, at a control (an element, or a
+     * Click, as a person would: the dot glides to a control (an element, or a
      * CSS selector in the visualization) or a place in the view (`[x, y]`,
-     * fractions of it).
+     * fractions of it) and rings there. The click itself is the script's.
      */
     click: async (target, { double = false } = {}) => {
       const at = point(target);
       if (!at) return;
-      const mark = click_mark(at);
-      try {
-        await pause(CLICK_HOLD_MS);
-        mark.style.opacity = '0';
-        if (double) {
-          await pause(CLICK_FADE_MS);
-          mark.style.transitionDuration = '50ms';
-          mark.style.opacity = '0.5';
-          await pause(50 + CLICK_HOLD_MS);
-          mark.style.transitionDuration = `${CLICK_FADE_MS}ms`;
-          mark.style.opacity = '0';
-        }
-        await pause(CLICK_FADE_MS + 50);
-      } finally {
-        mark.remove();
-        run?.marks.delete(mark);
+      await glide(at);
+      await pause(120);
+      ring(at);
+      if (double) {
+        await pause(160);
+        ring(at);
       }
+      await pause(CLICK_HOLD_MS);
+      rest_dot();
     },
     /**
      * Drag a slider (an `<input type="range">`, or a CSS selector for one)
      * through `stops`, values it pauses at for `hold` ms, as a person would:
      * pressed, moved (an input event at each step, so the visualization shows
-     * what dragging shows, such as a dendrogram's tree), then released. A green
-     * circle follows its thumb.
+     * what dragging shows, such as a dendrogram's tree), then released. The dot
+     * holds its thumb.
      */
     drag: async (target, stops, { ms = 1800, hold = 1200 } = {}) => {
       const slider = element(target);
@@ -475,14 +607,13 @@ export const add_demo = (
           rect.top - box.top + rect.height / 2,
         ];
       };
-      const mark = click_mark(thumb(slider.value));
       const move = (value) => {
         slider.value = String(value);
         slider.dispatchEvent(new Event('input', { bubbles: true }));
-        const [x, y] = thumb(value);
-        mark.setAttribute('cx', x);
-        mark.setAttribute('cy', y);
+        place_dot(thumb(value));
       };
+      await glide(thumb(slider.value));
+      hold_dot(true);
       slider.dispatchEvent(pointer('pointerdown'));
       try {
         await pause(CLICK_HOLD_MS);
@@ -503,11 +634,8 @@ export const add_demo = (
       } finally {
         slider.dispatchEvent(new Event('change', { bubbles: true }));
         window.dispatchEvent(pointer('pointerup'));
-        mark.style.opacity = '0';
-        setTimeout(() => {
-          mark.remove();
-          run?.marks.delete(mark);
-        }, CLICK_FADE_MS);
+        hold_dot(false);
+        rest_dot();
       }
     },
     /** Change the visualization's settings (`viz.apply_state`). */
@@ -522,10 +650,11 @@ export const add_demo = (
     /**
      * Move the camera to `to` over `ms`: any of its camera settings (`target`,
      * `zoom`, and in a 3D view `rotationOrbit` and `rotationX`), numbers or
-     * lists of numbers as the visualization's settings hold them.
+     * lists of numbers as the visualization's settings hold them. The dot
+     * makes the gesture: it scrolls where a zoom stays put, or drags.
      */
     view: async (to, ms = 1000) => {
-      const from = defined(viz.get_replay_state().view);
+      const { view: from, set } = camera();
       const keys = [
         ...new Set([
           ...['target', 'zoom'].filter((key) => key in from),
@@ -534,17 +663,32 @@ export const add_demo = (
       ];
       if (!keys.length) return;
       const end = { ...from, ...defined(to) };
+      const path = gesture(from, end);
+      await glide(path.start);
+      hold_dot(path.drag);
       const start = performance.now();
       const duration = slow(ms);
-      for (;;) {
-        const t = Math.min(1, (performance.now() - start) / duration);
-        await demo.apply({
-          view: Object.fromEntries(
+      let ringed = -Infinity;
+      try {
+        for (;;) {
+          const now = performance.now();
+          const t = Math.min(1, (now - start) / duration);
+          const view = Object.fromEntries(
             keys.map((key) => [key, mix(from[key], end[key], ease(t))])
-          ),
-        });
-        if (t >= 1) return;
-        await pause(16);
+          );
+          if (set) set(view);
+          else await demo.apply({ view });
+          place_dot(mix(path.start, path.end, ease(t)));
+          if (path.zooming && now - ringed > ZOOM_RING_EVERY_MS && t < 0.9) {
+            ring(dot_at, path.zooming > 0);
+            ringed = now;
+          }
+          if (t >= 1) break;
+          await pause(16);
+        }
+      } finally {
+        hold_dot(false);
+        rest_dot();
       }
     },
     /** The visualization's settings now (`viz.get_replay_state`). */
@@ -594,7 +738,7 @@ export const add_demo = (
     lit(false);
     blocker.style.display = 'block';
     place_bar();
-    progress(0, steps.length);
+    progress(0);
     bar.style.display = 'flex';
     requestAnimationFrame(() => {
       bar.style.opacity = '1';
@@ -605,9 +749,9 @@ export const add_demo = (
       await pause(BUTTON_FADE_MS);
       await start_over();
       for (const [index, step] of steps.entries()) {
-        progress(index, steps.length, true);
+        progress(index, true);
         await step(demo, viz);
-        progress(index + 1, steps.length);
+        progress(index + 1);
       }
       await pause(400);
     } catch (error) {
@@ -616,6 +760,8 @@ export const add_demo = (
       document.removeEventListener('keydown', on_key);
       scrolling(true);
       run.marks.forEach((mark) => mark.remove());
+      hide_dot();
+      hold_dot(false);
       caption.style.opacity = '0';
       bar.style.opacity = '0';
       run = null;

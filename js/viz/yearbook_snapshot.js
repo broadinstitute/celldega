@@ -140,32 +140,40 @@ export const create_yearbook_snapshot_api = ({
       yb.restoring = false;
     }
   };
-  return create_snapshot_api({
-    kind: 'yearbook',
-    ready: () =>
-      wait_for_operation(async () => {
-        await ready();
-        await wait_for_canvas(deck, () => state.disposed);
-      }),
+  const replay_apply = (saved) => wait_for_operation(() => apply_state(saved));
+  // The settings themselves too, as the Landscape and Clustergram give them
+  // (a docs demo drives a Yearbook with them).
+  return {
     get_state: get_observed_state,
     get_replay_state,
-    capture_raster: (options) => capture_deck(deck, root, options),
-    apply_state: (saved) => wait_for_operation(() => apply_state(saved)),
-    identity: () => ({
-      ...landscape_identity(state),
-      grid: {
-        rows: yb.num_rows,
-        cols: yb.num_cols,
-        size: yb.portrait_size_um,
-        gap: yb.portrait_gap,
-      },
+    apply_state: replay_apply,
+    ...create_snapshot_api({
+      kind: 'yearbook',
+      ready: () =>
+        wait_for_operation(async () => {
+          await ready();
+          await wait_for_canvas(deck, () => state.disposed);
+        }),
+      get_state: get_observed_state,
+      get_replay_state,
+      capture_raster: (options) => capture_deck(deck, root, options),
+      apply_state: replay_apply,
+      identity: () => ({
+        ...landscape_identity(state),
+        grid: {
+          rows: yb.num_rows,
+          cols: yb.num_cols,
+          size: yb.portrait_size_um,
+          gap: yb.portrait_gap,
+        },
+      }),
+      // The same cells restore into another grid (allow_resize), paged for it.
+      layout_identity: ['grid'],
+      source: () => ({ ...landscape_source(state), widget: 'Yearbook' }),
+      viewport: () => ({
+        width: deck.getCanvas().clientWidth,
+        height: deck.getCanvas().clientHeight,
+      }),
     }),
-    // The same cells restore into another grid (allow_resize), paged for it.
-    layout_identity: ['grid'],
-    source: () => ({ ...landscape_source(state), widget: 'Yearbook' }),
-    viewport: () => ({
-      width: deck.getCanvas().clientWidth,
-      height: deck.getCanvas().clientHeight,
-    }),
-  });
+  };
 };

@@ -82,6 +82,9 @@ const PREVIEWS = {
     }),
 };
 
+// A step of a demo, and its topic (the progress bar's tooltip names it).
+const step = (topic, run) => ({ topic, run });
+
 // A control of the visualization in `el`, by the text it shows.
 const by_text = (el, text) =>
   [...el.querySelectorAll('.ui_container div, .ui_container button')].find(
@@ -91,11 +94,20 @@ const by_text = (el, text) =>
       each.getBoundingClientRect().width > 0
   );
 
-// A bar of a control panel's bar chart, by its name, scrolled into its box.
+// A bar of a control panel's bar chart, by its name, scrolled into its box
+// (only a chart that shows: the panel holds hidden ones too).
 const bar = (el, name) => {
-  const found = [...el.querySelectorAll('.ui_container svg g')].find(
-    (each) => each.querySelector('text')?.textContent === String(name)
-  );
+  const panel = el.querySelector('.ui_container')?.getBoundingClientRect();
+  const found = [...el.querySelectorAll('.ui_container svg g')].find((each) => {
+    if (each.querySelector('text')?.textContent !== String(name)) return false;
+    const box = each.closest('svg')?.parentElement?.getBoundingClientRect();
+    return (
+      box?.width > 0 &&
+      panel &&
+      box.top >= panel.top &&
+      box.bottom <= panel.bottom + 1
+    );
+  });
   const box = found?.closest('svg')?.parentElement;
   if (box) {
     const offset =
@@ -130,14 +142,14 @@ const clustergram_demo = (el) => {
   const sliders = () => el.querySelectorAll('.ui_container input.slider');
 
   return [
-    async (demo) => {
+    step('Introduction', async (demo) => {
       await demo.say(
         'A Clustergram orders a matrix so that\nsimilar rows and columns sit together',
         4000
       );
       await demo.say('This demo shows some of\nwhat you can do with one', 3000);
-    },
-    async (demo) => {
+    }),
+    step('Zoom and pan', async (demo) => {
       const home = demo.initial();
       const caption = demo.say('Zoom and pan by\nscrolling and dragging', 6500);
       await demo.wait(1200);
@@ -147,8 +159,8 @@ const clustergram_demo = (el) => {
       await demo.wait(500);
       await demo.view(home.view, 1300);
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Reorder rows and columns', async (demo) => {
       const caption = demo.say(
         'Reorder the rows and the columns\nby their sum or variance',
         7000
@@ -162,8 +174,8 @@ const clustergram_demo = (el) => {
       await caption;
       await demo.apply({ order: { row: 'clust', col: 'clust' } });
       await demo.wait(1200);
-    },
-    async (demo) => {
+    }),
+    step('Cut the dendrograms', async (demo) => {
       const home = demo.initial();
       const caption = demo.say(
         'Drag a slider to cut its dendrogram\ninto more or fewer groups',
@@ -176,8 +188,8 @@ const clustergram_demo = (el) => {
         hold: 1300,
       });
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Select a group', async (demo) => {
       const home = demo.initial();
       // A group of columns small enough to be listed whole, near the middle.
       const { cols } = shown(demo);
@@ -199,8 +211,8 @@ const clustergram_demo = (el) => {
       });
       await caption;
       await demo.apply({ selection: home.selection });
-    },
-    async (demo) => {
+    }),
+    step('Marker genes per cell type (DIM)', async (demo) => {
       const home = demo.initial();
       const dim = sliders()[2];
       const caption = demo.say(
@@ -216,8 +228,8 @@ const clustergram_demo = (el) => {
       await caption;
       await demo.apply({ marker_level: home.marker_level });
       await demo.wait(1200);
-    },
-    async (demo) => {
+    }),
+    step('Mark size (UNIT, PROP)', async (demo) => {
       const caption = demo.say(
         'UNIT draws every mark at full size,\nPROP by the share of cells expressing',
         6000
@@ -229,8 +241,8 @@ const clustergram_demo = (el) => {
       await demo.click(by_text(el, 'PROP'));
       await demo.apply({ size: 'prop' });
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Search for a gene', async (demo) => {
       const home = demo.initial();
       const { rows } = shown(demo);
       const gene = rows.names[Math.floor(rows.names.length * 0.3)];
@@ -247,8 +259,8 @@ const clustergram_demo = (el) => {
       if (input) input.value = '';
       await demo.apply({ focus_gene: '' });
       await demo.view(home.view, 1000);
-    },
-    async (demo) => {
+    }),
+    step('Crop and undo', async (demo) => {
       const { rows, cols } = shown(demo);
       const caption = demo.say(
         'CROP keeps a part of the matrix,\nand UNDO brings the rest back',
@@ -268,14 +280,14 @@ const clustergram_demo = (el) => {
       await demo.click(by_text(el, 'UNDO'));
       await demo.apply({ crop: { row: null, col: null } });
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Details on hover', async (demo) => {
       await demo.say(
         'Hover a label, a mark or a branch\nfor its details',
         3500
       );
       await demo.say('Now try it yourself', 2500);
-    },
+    }),
   ];
 };
 
@@ -284,14 +296,18 @@ const clustergram_demo = (el) => {
 // marker NPHS2, the layers and the sliders.
 const KIDNEY_CENTER = [28322, 16570];
 const GLOMERULUS = [27813, 15919];
+// Where the steps after the zoom take place: each starts by going there (if
+// not already there), so it plays the same when the progress bar jumps to it.
+const at_glomerulus = (demo) =>
+  demo.view({ target: GLOMERULUS, zoom: -1.2 }, 1800);
 const landscape_demo = (el) => [
-  async (demo) => {
+  step('Introduction', async (demo) => {
     await demo.say(
       'A Landscape shows a whole tissue section,\ncell by cell, over its image',
       4000
     );
-  },
-  async (demo) => {
+  }),
+  step('Zoom and pan', async (demo) => {
     const caption = demo.say('Scroll to zoom in,\ndrag to pan', 7000);
     await demo.wait(1000);
     await demo.view({ target: KIDNEY_CENTER, zoom: -4.2 }, 1800);
@@ -301,17 +317,18 @@ const landscape_demo = (el) => [
     );
     await demo.view({ target: KIDNEY_CENTER, zoom: -2.5 }, 1600);
     await caption;
-  },
-  async (demo) => {
+  }),
+  step('Cells and transcripts', async (demo) => {
     const caption = demo.say(
       'Zoomed in, cells show their boundaries\nand transcripts their genes',
       6000
     );
     await demo.wait(800);
-    await demo.view({ target: GLOMERULUS, zoom: -1.2 }, 2200);
+    await at_glomerulus(demo);
     await caption;
-  },
-  async (demo) => {
+  }),
+  step('Show a cluster', async (demo) => {
+    await at_glomerulus(demo);
     const caption = demo.say(
       "Click a cluster's bar to show\njust its cells, here podocytes",
       6500
@@ -321,8 +338,9 @@ const landscape_demo = (el) => [
     await demo.apply({ clusters: ['16'] });
     await caption;
     await demo.apply({ clusters: [] });
-  },
-  async (demo) => {
+  }),
+  step('Color by a gene', async (demo) => {
+    await at_glomerulus(demo);
     const caption = demo.say(
       'Search for a gene to color cells\nby its expression, here NPHS2',
       6500
@@ -334,26 +352,29 @@ const landscape_demo = (el) => [
     await caption;
     if (input) input.value = '';
     await demo.apply({ genes: [] });
-  },
-  async (demo) => {
+  }),
+  step('Layers', async (demo) => {
+    await at_glomerulus(demo);
     const caption = demo.say(
       'IMG, CELL and TRX turn\nthe layers off and on',
       7000
     );
     await demo.wait(1200);
-    await demo.click(by_text(el, 'IMG'));
+    // IMG is a menu here (the image, or none).
+    await demo.click('select.image_source_select');
     await demo.apply({ layers: { image: false } });
     await demo.wait(1600);
     await demo.click(by_text(el, 'TRX'));
     await demo.apply({ layers: { transcripts: false } });
     await demo.wait(1600);
-    await demo.click(by_text(el, 'IMG'));
+    await demo.click('select.image_source_select');
     await demo.apply({ layers: { image: true } });
     await demo.click(by_text(el, 'TRX'));
     await demo.apply({ layers: { transcripts: true } });
     await caption;
-  },
-  async (demo) => {
+  }),
+  step('Sliders', async (demo) => {
+    await at_glomerulus(demo);
     const start = demo.initial().sliders?.cell ?? 25;
     const caption = demo.say(
       'Sliders size the cells\nand the transcripts',
@@ -370,30 +391,30 @@ const landscape_demo = (el) => [
       }
     );
     await caption;
-  },
-  async (demo) => {
+  }),
+  step('Try it yourself', async (demo) => {
     await demo.say('Now try it yourself', 2500);
-  },
+  }),
 ];
 
 // The CellCloud guide's interactions on thick-tissue MERFISH: orbiting,
 // tilting and zooming the 3D view, then a cluster and a gene.
 const cell_cloud_demo = (el) => [
-  async (demo) => {
+  step('Introduction', async (demo) => {
     await demo.say(
       'CellCloud shows the cells of\nthick tissue in three dimensions',
       4000
     );
-  },
-  async (demo) => {
+  }),
+  step('Orbit', async (demo) => {
     const { rotationOrbit = -30 } = demo.initial().view;
     const caption = demo.say('Drag sideways to orbit\naround the tissue', 5500);
     await demo.wait(800);
     await demo.view({ rotationOrbit: rotationOrbit + 90 }, 2600);
     await demo.view({ rotationOrbit }, 2000);
     await caption;
-  },
-  async (demo) => {
+  }),
+  step('Tilt', async (demo) => {
     const { rotationX = 45 } = demo.initial().view;
     const caption = demo.say(
       'Drag up and down to tilt it,\nfrom above to edge on',
@@ -404,16 +425,16 @@ const cell_cloud_demo = (el) => [
     await demo.view({ rotationX: 80 }, 2200);
     await demo.view({ rotationX }, 1400);
     await caption;
-  },
-  async (demo) => {
+  }),
+  step('Zoom', async (demo) => {
     const { zoom } = demo.initial().view;
     const caption = demo.say('Scroll to zoom in', 4000);
     await demo.wait(600);
     await demo.view({ zoom: zoom + 1.2 }, 1800);
     await caption;
     await demo.view({ zoom }, 1200);
-  },
-  async (demo) => {
+  }),
+  step('Show a cluster', async (demo) => {
     const names = demo.state({ available: true }).available?.clusters?.names;
     const name = names?.[Math.min(2, names.length - 1)];
     if (!name) return;
@@ -426,8 +447,8 @@ const cell_cloud_demo = (el) => [
     await demo.apply({ clusters: [name] });
     await caption;
     await demo.apply({ clusters: [] });
-  },
-  async (demo) => {
+  }),
+  step('Color by a gene', async (demo) => {
     const gene = demo.state().viewport?.genes?.[0]?.name;
     if (!gene) return;
     const caption = demo.say(
@@ -439,10 +460,10 @@ const cell_cloud_demo = (el) => [
     await demo.apply({ genes: [gene] });
     await caption;
     await demo.apply({ genes: [] });
-  },
-  async (demo) => {
+  }),
+  step('Try it yourself', async (demo) => {
     await demo.say('Now try it yourself', 2500);
-  },
+  }),
 ];
 
 // The Yearbook guide's interactions: paging through portraits, zooming them
@@ -451,13 +472,13 @@ const yearbook_demo = (el, viz) => {
   const query = () => el.querySelector('.query_container');
   const input = (index) => query()?.querySelectorAll('input')[index];
   return [
-    async (demo) => {
+    step('Introduction', async (demo) => {
       await demo.say(
         'A Yearbook gives each cell a portrait,\nhere the kidney cells highest in NPHS2',
         4500
       );
-    },
-    async (demo) => {
+    }),
+    step('Pages', async (demo) => {
       const caption = demo.say('Page through the cells\nwith the arrows', 7000);
       await demo.wait(1000);
       await demo.click('.pagination_container button[aria-label="Next page"]');
@@ -469,8 +490,8 @@ const yearbook_demo = (el, viz) => {
       await demo.click(by_text(el, 'START'));
       await viz.update_page(0);
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Zoom', async (demo) => {
       const { zoom } = demo.initial();
       const caption = demo.say('Scroll to zoom\nevery portrait at once', 5500);
       await demo.wait(800);
@@ -478,8 +499,8 @@ const yearbook_demo = (el, viz) => {
       await demo.wait(1200);
       await demo.view({ zoom }, 1400);
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Layers', async (demo) => {
       const caption = demo.say(
         'TRX and CELL show the transcripts\nand boundaries of each cell',
         6000
@@ -495,8 +516,8 @@ const yearbook_demo = (el, viz) => {
         }
       }
       await caption;
-    },
-    async (demo) => {
+    }),
+    step('Query cells', async (demo) => {
       const caption = demo.say(
         'Query other cells by gene,\nby cluster, or both',
         7000
@@ -507,16 +528,16 @@ const yearbook_demo = (el, viz) => {
       await viz.update_query({ gene: 'EMCN', max_cells: 64 });
       await caption;
       await demo.wait(1500);
-    },
-    async (demo) => {
+    }),
+    step('Try it yourself', async (demo) => {
       await demo.say('Now try it yourself', 2500);
-    },
+    }),
   ];
 };
 
 // Demos, by preview: the steps (given the element and the visualization), the
 // margins of the canvas around the view (a Clustergram's labels and
-// dendrograms), and the pace (1.4 plays the scripts' timings 40% slower).
+// dendrograms), and the pace (1.1 plays the scripts' timings 10% slower).
 const DEMOS = {
   'preview-clustergram': {
     steps: clustergram_demo,
@@ -526,7 +547,7 @@ const DEMOS = {
   'preview-cell-cloud': { steps: cell_cloud_demo },
   'preview-yearbook': { steps: yearbook_demo },
 };
-const PACE = 1.4;
+const PACE = 1.1;
 
 document.addEventListener('DOMContentLoaded', async () => {
   for (const [id, render] of Object.entries(PREVIEWS)) {

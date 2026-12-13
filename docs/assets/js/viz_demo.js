@@ -115,7 +115,9 @@ export const add_demo = (
 ) => {
   if (getComputedStyle(el).position === 'static')
     el.style.position = 'relative';
-  const steps = Array.isArray(script) ? script : [script];
+  const steps = (Array.isArray(script) ? script : [script]).map((step) =>
+    typeof step === 'function' ? { topic: '', run: step } : step
+  );
   const slow = (ms) => ms * pace;
   // The view as it first loaded: each demo starts from it.
   const initial = viz.get_replay_state();
@@ -172,8 +174,23 @@ export const add_demo = (
   Object.assign(segments.style, {
     flex: '1 1 auto',
     display: 'flex',
+    alignSelf: 'stretch',
     gap: '4px',
-    height: '8px',
+  });
+  // The topic of the segment under the pointer, above it.
+  const tip = document.createElement('div');
+  tip.className = 'viz-demo-topic';
+  Object.assign(tip.style, {
+    position: 'absolute',
+    bottom: `${BAR_HEIGHT + 4}px`,
+    display: 'none',
+    padding: '3px 8px',
+    background: 'rgba(255, 255, 255, 0.92)',
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.25)',
+    whiteSpace: 'nowrap',
+    fontSize: '14px',
+    pointerEvents: 'none',
+    transform: 'translateX(-50%)',
   });
   const counter = document.createElement('span');
   counter.className = 'viz-demo-counter';
@@ -199,7 +216,7 @@ export const add_demo = (
     padding: '0 6px 3px',
     cursor: 'pointer',
   });
-  bar.append(segments, counter, close);
+  bar.append(segments, counter, close, tip);
   el.append(blocker, svg, bar);
 
   // The largest canvas, in the element's pixels (the whole element without one).
@@ -234,18 +251,52 @@ export const add_demo = (
       width: `${width}px`,
     });
   };
-  // A segment for each step: done ones full, the playing one growing.
-  const fills = steps.map(() => {
-    const segment = document.createElement('div');
+  // A segment for each step: done ones full, the playing one growing. Each
+  // plays its step when clicked, and names it when pointed at.
+  const fills = steps.map((step, index) => {
+    const segment = document.createElement('button');
+    segment.type = 'button';
+    const label = `${index + 1}. ${step.topic || `Part ${index + 1}`}`;
+    segment.setAttribute('aria-label', `Play ${label}`);
     Object.assign(segment.style, {
       flex: '1 1 0',
+      display: 'flex',
+      alignItems: 'center',
+      minWidth: '0',
+      padding: '0',
+      border: 'none',
+      background: 'transparent',
+      cursor: 'pointer',
+    });
+    const track = document.createElement('div');
+    Object.assign(track.style, {
+      flex: '1 1 auto',
+      height: '8px',
       background: 'rgba(0, 0, 0, 0.14)',
       overflow: 'hidden',
+      transition: 'height 120ms',
     });
     const fill = document.createElement('div');
     Object.assign(fill.style, { width: '0%', height: '100%' });
-    segment.append(fill);
+    track.append(fill);
+    segment.append(track);
     segments.append(segment);
+    const point_at = (shown) => {
+      track.style.height = shown ? '12px' : '8px';
+      tip.style.display = shown ? 'block' : 'none';
+      if (!shown) return;
+      tip.textContent = label;
+      const bar_box = bar.getBoundingClientRect();
+      const box = segment.getBoundingClientRect();
+      const half = tip.offsetWidth / 2;
+      const x = box.left - bar_box.left + box.width / 2;
+      tip.style.left = `${Math.min(Math.max(x, half + 4), bar_box.width - half - 4)}px`;
+    };
+    segment.addEventListener('mouseenter', () => point_at(true));
+    segment.addEventListener('mouseleave', () => point_at(false));
+    segment.addEventListener('focus', () => point_at(true));
+    segment.addEventListener('blur', () => point_at(false));
+    segment.addEventListener('click', () => jump(index));
     return fill;
   });
   const progress = (done, playing = false) => {
@@ -357,11 +408,13 @@ export const add_demo = (
       });
   };
 
-  // One demo at a time; `stop` rejects whatever the script is waiting on.
+  // One demo at a time; `stop`, or a jump to another step, rejects whatever
+  // the script is waiting on (and anything it waits on next).
   let run = null;
+  const halted = () => !run || run.stopped || run.jump != null;
   const pause = (ms) =>
     new Promise((resolve, reject) => {
-      if (!run || run.stopped) return reject(new Stopped());
+      if (halted()) return reject(new Stopped());
       const timer = setTimeout(() => {
         run?.waits.delete(cancel);
         resolve();
@@ -377,6 +430,7 @@ export const add_demo = (
     typeof target === 'string' ? el.querySelector(target) : target;
   const point = (target) => {
     const box = el.getBoundingClientRect();
+    if (!target) return null;
     if (typeof target === 'string' || target instanceof Element) {
       const found = element(target);
       if (!found) return null;
@@ -640,7 +694,7 @@ export const add_demo = (
     },
     /** Change the visualization's settings (`viz.apply_state`). */
     apply: async (changes) => {
-      if (!run || run.stopped) throw new Stopped();
+      if (halted()) throw new Stopped();
       try {
         await viz.apply_state(changes);
       } catch (error) {
@@ -663,6 +717,10 @@ export const add_demo = (
       ];
       if (!keys.length) return;
       const end = { ...from, ...defined(to) };
+      // Equal as far as `b` goes (a 2D target is [x, y], a read one [x, y, z]).
+      const same = (a, b) =>
+        [b].flat().every((v, i) => Math.abs(([a].flat()[i] ?? v) - v) < 0.01);
+      if (keys.every((key) => same(from[key], end[key]))) return;
       const path = gesture(from, end);
       await glide(path.start);
       hold_dot(path.drag);
@@ -708,18 +766,39 @@ export const add_demo = (
     event.preventDefault();
     event.stopPropagation();
   };
-  const scrolling = (on) => {
+  const block_scrolling = (blocked) => {
     ['wheel', 'touchmove'].forEach((type) =>
-      el[on ? 'addEventListener' : 'removeEventListener'](type, no_scroll, {
-        capture: true,
-        passive: false,
-      })
+      el[blocked ? 'addEventListener' : 'removeEventListener'](
+        type,
+        no_scroll,
+        {
+          capture: true,
+          passive: false,
+        }
+      )
     );
   };
   const stop = () => {
     if (!run || run.stopped) return;
     run.stopped = true;
     [...run.waits].forEach((cancel) => cancel());
+  };
+  // To another step: the one playing stops where it is, then that one plays.
+  const jump = (index) => {
+    if (!run || run.stopped) return;
+    run.jump = index;
+    [...run.waits].forEach((cancel) => cancel());
+  };
+  // Clears what a step left half done: its caption, marks and typing.
+  const tidy = () => {
+    run.marks.forEach((mark) => mark.remove());
+    run.marks.clear();
+    hide_dot();
+    hold_dot(false);
+    caption.style.opacity = '0';
+    el.querySelectorAll('.ui_container input[type="text"]').forEach((input) => {
+      input.value = '';
+    });
   };
 
   // Back to the view as it first loaded: the camera moves there, then the
@@ -732,7 +811,9 @@ export const add_demo = (
 
   const play = async () => {
     if (run) return;
-    run = { stopped: false, waits: new Set(), marks: new Set() };
+    run = { stopped: false, jump: null, waits: new Set(), marks: new Set() };
+    // The settings each step started from, to play it again from them.
+    const starts = [];
     const before = viz.get_replay_state();
     show_button(false);
     lit(false);
@@ -744,25 +825,43 @@ export const add_demo = (
       bar.style.opacity = '1';
     });
     document.addEventListener('keydown', on_key);
-    scrolling(false);
+    block_scrolling(true);
     try {
       await pause(BUTTON_FADE_MS);
       await start_over();
-      for (const [index, step] of steps.entries()) {
+      let index = 0;
+      while (index < steps.length) {
         progress(index, true);
-        await step(demo, viz);
-        progress(index + 1);
+        starts[index] = starts[index] || viz.get_replay_state();
+        try {
+          await steps[index].run(demo, viz);
+          index += 1;
+        } catch (error) {
+          if (run.stopped) throw error;
+          if (run.jump == null) {
+            // A step that fails is skipped; the demo goes on.
+            console.error('[demo]', error);
+            index += 1;
+            continue;
+          }
+          // Jumped: from the settings that step started from (or, not yet
+          // reached, the first view), at once.
+          index = run.jump;
+          run.jump = null;
+          tidy();
+          await demo.apply(defined(starts[index] || initial));
+        }
+        if (index < steps.length) progress(index);
       }
+      progress(steps.length);
       await pause(400);
     } catch (error) {
       if (!(error instanceof Stopped)) console.error('[demo]', error);
     } finally {
       document.removeEventListener('keydown', on_key);
-      scrolling(true);
-      run.marks.forEach((mark) => mark.remove());
-      hide_dot();
-      hold_dot(false);
-      caption.style.opacity = '0';
+      block_scrolling(false);
+      tidy();
+      tip.style.display = 'none';
       bar.style.opacity = '0';
       run = null;
       // The view as it was before the demo.
@@ -801,7 +900,7 @@ export const add_demo = (
       stop();
       resized.disconnect();
       document.removeEventListener('keydown', on_key);
-      scrolling(true);
+      block_scrolling(false);
       svg.remove();
       blocker.remove();
       bar.remove();

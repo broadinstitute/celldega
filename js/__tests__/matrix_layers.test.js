@@ -209,5 +209,24 @@ describe('get_mat_layers_list', () => {
       clear_selected_tile(viz_state); // nothing to clear: no redraw
       expect(viz_state.deck_mat.setProps).toHaveBeenCalledTimes(1);
     });
+
+    test('is a new layer after it left the layer list (deck.gl finalized the old one)', () => {
+      const { viz_state, outline } = setup();
+      select_tile(viz_state, 3, 7);
+      const first = outline();
+
+      clear_selected_tile(viz_state);
+      expect(outline()).toBeUndefined();
+      select_tile(viz_state, 3, 7); // the same tile, where it was
+      const second = outline();
+      expect(second).not.toBe(first);
+      expect(second.props.data).toEqual(first.props.data);
+
+      const edges = viz_state.edges.row[3];
+      viz_state.edges.row[3] = null; // cropped away
+      expect(outline()).toBeUndefined();
+      viz_state.edges.row[3] = edges; // and back
+      expect(outline()).not.toBe(second);
+    });
   });
 });

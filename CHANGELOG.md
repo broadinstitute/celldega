@@ -238,6 +238,9 @@ All notable changes to Celldega are documented here. This project follows
 - **Clerk:** a sidecar panel no longer runs 5 px past its column, which cut off
   the end of its toolbar.
 
+- **Yearbook:** portraits of cells near a dataset's edge no longer request tiles
+  outside the dataset, which failed and were logged as errors.
+
 ### Documentation
 
 - **Group photos and portraits:** the Visualizations overview explains when to
@@ -249,7 +252,17 @@ All notable changes to Celldega are documented here. This project follows
   into collapsible blocks.
 - The Atera kidney Clerk case is listed in the gallery, reading its case folder
   from Hugging Face, and a brief notebook (`Atera_Kidney_Clerk_Case`) reopens
-  the same case in Python.
+  the same case in Python, its Landscape and a Yearbook sharing a stack (TISSUE |
+  CELLS) beside the Clustergram, and Clerk and Enrich sharing one (CLERK | ENRICH).
+
+### Validation
+
+- **Browser tests** (`tests/browser`, see its README): notebooks run in a live
+  JupyterLab and are checked in headless Chrome with Playwright, for stacks and
+  rows, captions, a Clustergram of several matrices, group photos (loading marks,
+  focus by click and zoom), the attribute menu under CELL, and Yearbook portraits
+  of analyses and of datasets. They run only with `CELLDEGA_BROWSER_TESTS=1`
+  (install the `browser-tests` extra), so `pytest` and CI skip them.
 
 ## [0.30.0a1] - 2026-11-25
 

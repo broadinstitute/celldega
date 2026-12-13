@@ -1,0 +1,427 @@
+"""Run a notebook in a live JupyterLab and look at its widgets, for the browser tests.
+
+`Lab` is a JupyterLab server of its own (a free port, its own settings, a scratch
+folder of notebooks). `Notebook` writes a notebook into it, opens it in a new browser
+page, runs its cells one at a time as a person would, and offers what the tests need:
+the output of a cell, Python values from the kernel, pictures of a canvas, and the
+errors the page logged.
+
+Cells are written as ``{label: code}``: tests name a cell by its label.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+from pathlib import Path
+import re
+import secrets
+import textwrap
+import time
+import urllib.request
+import uuid
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+# Console errors that aren't Celldega's: a DegaFiles folder lacks some optional files
+# (a UMAP, a favicon), which the browser logs as failed loads.
+IGNORED_CONSOLE = ("Failed to load resource",)
+
+# Records each loading mark a group photo shows (see make_dataset_loading_marks):
+# a box when a dataset starts loading, the Celldega mark when it shows in the box,
+# and the box's removal, with where it sat on the page.
+MARK_RECORDER = """
+(() => {
+  window.__celldega_marks = [];
+  const rect = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  };
+  const start = () =>
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const layer = record.target.closest?.('.celldega-dataset-loading');
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.parentElement?.classList.contains('celldega-dataset-loading')) {
+            window.__celldega_marks.push({ t: performance.now(), kind: 'box', ...rect(node) });
+          } else if (layer && node.classList.contains('celldega-loading-overlay')) {
+            window.__celldega_marks.push({ t: performance.now(), kind: 'mark', ...rect(node) });
+          }
+        }
+        for (const node of record.removedNodes) {
+          if (node.nodeType === 1 && record.target.classList?.contains('celldega-dataset-loading')) {
+            window.__celldega_marks.push({ t: performance.now(), kind: 'removed' });
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
+})();
+"""
+
+# Open a notebook and wait for its kernel to answer a kernel_info request, for up
+# to two minutes.
+_OPEN = """async (path) => {
+  const open = async () => {
+    const app = window.jupyterapp;
+    await app.restored;
+    const panel = await app.commands.execute('docmanager:open', { path, factory: 'Notebook' });
+    await panel.context.ready;
+    await panel.sessionContext.ready;
+    await panel.sessionContext.session.kernel.info;
+    if (!app.shell.leftCollapsed) app.shell.collapseLeft();
+    if (!app.shell.rightCollapsed) app.shell.collapseRight();
+    window.__nb = panel;
+  };
+  const late = new Promise((_, fail) =>
+    setTimeout(() => fail(new Error('the notebook and its kernel did not open')), 120000)
+  );
+  await Promise.race([open(), late]);
+  return true;
+}"""
+
+_RUN_CELL = """(index) => {
+  const panel = window.__nb;
+  const notebook = panel.content;
+  const before = notebook.widgets[index].model.executionCount;
+  window.jupyterapp.shell.activateById(panel.id);
+  notebook.activeCellIndex = index;
+  notebook.deselectAll();
+  window.__run = { done: false };
+  window.jupyterapp.commands
+    .execute('notebook:run-cell')
+    .then((ok) => { window.__run = { done: true, ok }; })
+    .catch((error) => { window.__run = { done: true, ok: false, error: String(error) }; });
+  return before;
+}"""
+
+# A cell has started once its execution count changes (jupyter-server-documents sets
+# it as the cell starts), and has finished when JupyterLab's run command returns.
+_CELL_STATE = """([index, before]) => {
+  const panel = window.__nb;
+  const count = panel.content.widgets[index].model.executionCount;
+  const kernel = panel.sessionContext.session?.kernel;
+  return {
+    started: count != null && count !== before,
+    finished: Boolean(window.__run?.done) && kernel?.status !== 'busy',
+    kernel: kernel?.id ?? null,
+  };
+}"""
+
+_OUTPUT_TEXT = "(index) => window.__nb.content.widgets[index].outputArea?.node.innerText ?? ''"
+
+# Resolves on the kernel's reply: `future.done` also waits for an idle status, which
+# can be lost on its way to the page.
+_EXECUTE = """async (code) => {
+  const kernel = window.__nb.sessionContext.session.kernel;
+  const future = kernel.requestExecute({ code, store_history: false, stop_on_error: true });
+  const { content } = await new Promise((resolve, reject) => {
+    future.onReply = resolve;
+    future.done.then(resolve, reject);
+  });
+  return {
+    status: content.status,
+    ename: content.ename ?? '',
+    evalue: content.evalue ?? '',
+    traceback: (content.traceback ?? []).join('\\n'),
+  };
+}"""
+
+# The largest canvas in an element (a widget's deck.gl map or matrix), in page pixels.
+_CANVAS_BOX = """(el) => {
+  const boxes = [...el.querySelectorAll('canvas')]
+    .map((canvas) => canvas.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .sort((a, b) => b.width * b.height - a.width * a.height);
+  if (!boxes.length) return null;
+  const { x, y, width, height } = boxes[0];
+  return { x, y, width, height };
+}"""
+
+
+class CellError(AssertionError):
+    """A cell, or code run in the kernel, raised an error."""
+
+
+class Lab:
+    """A JupyterLab server started for the tests (see conftest.py)."""
+
+    def __init__(self, url: str, token: str, root: Path):
+        self.url = url
+        self.token = token
+        self.root = root
+        self.notebooks = root / "notebooks"
+        self.artifacts = root / "artifacts"
+        self.artifacts.mkdir(exist_ok=True)
+
+    def write_notebook(self, name: str, sources: list[str]) -> str:
+        """Write a notebook of code cells; return its path from the server's root."""
+        cells = [
+            {
+                "cell_type": "code",
+                "execution_count": None,
+                "id": f"cell-{index}",
+                "metadata": {},
+                "outputs": [],
+                "source": source,
+            }
+            for index, source in enumerate(sources)
+        ]
+        notebook = {
+            "cells": cells,
+            "metadata": {
+                "kernelspec": {
+                    "display_name": "Python 3 (ipykernel)",
+                    "language": "python",
+                    "name": "python3",
+                },
+                "language_info": {"name": "python"},
+            },
+            "nbformat": 4,
+            "nbformat_minor": 5,
+        }
+        path = self.notebooks / f"{name}.ipynb"
+        path.write_text(json.dumps(notebook, indent=1))
+        return path.name
+
+    def request(self, method: str, path: str) -> None:
+        """Call the server's REST API (e.g. to shut a kernel down)."""
+        request = urllib.request.Request(
+            f"{self.url}{path}",
+            method=method,
+            headers={"Authorization": f"token {self.token}"},
+        )
+        with urllib.request.urlopen(request, timeout=10):
+            pass
+
+    def kernel_state(self, kernel: str | None) -> str | None:
+        """A kernel's execution state ("busy", "idle", ...), as the server sees it."""
+        if not kernel:
+            return None
+        request = urllib.request.Request(
+            f"{self.url}/api/kernels/{kernel}",
+            headers={"Authorization": f"token {self.token}"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.load(response).get("execution_state")
+        except (OSError, ValueError):
+            return None
+
+
+class Notebook:
+    """A notebook of ``{label: code}`` cells, open in its own browser page."""
+
+    def __init__(
+        self, lab: Lab, browser, name: str, cells: dict[str, str], *, viewport=(1800, 1200)
+    ):
+        self.lab = lab
+        self.name = name
+        self.labels = list(cells)
+        sources = [textwrap.dedent(code).strip() for code in cells.values()]
+        self.path = lab.write_notebook(name, sources)
+        self.context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]})
+        self.page = self.context.new_page()
+        self.page.set_default_timeout(60_000)
+        self.console: list[tuple[str, str]] = []
+        self.page_errors: list[str] = []
+        self.reruns: list[str] = []
+        self.page.on("console", lambda message: self.console.append((message.type, message.text)))
+        self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
+        self.page.add_init_script(MARK_RECORDER)
+
+    # Opening and running
+
+    def open(self, attempts: int = 2) -> None:
+        """Open the notebook in a fresh workspace and wait for its kernel (once more
+        in a new workspace if JupyterLab doesn't get there)."""
+        for attempt in range(attempts):
+            workspace = f"{self.name}-{secrets.token_hex(3)}"
+            self.page.goto(
+                f"{self.lab.url}/lab/workspaces/{workspace}/tree/{self.path}?token={self.lab.token}"
+            )
+            try:
+                self.page.wait_for_function("() => window.jupyterapp", timeout=120_000)
+                self.page.evaluate(_OPEN, self.path)
+                return
+            except Exception:
+                if attempt == attempts - 1:
+                    raise
+
+    def index(self, cell: str | int) -> int:
+        return cell if isinstance(cell, int) else self.labels.index(cell)
+
+    def run(self, cell: str | int, timeout: float = 300) -> None:
+        """Run one cell and wait for it to finish; raise CellError if it failed.
+
+        JupyterLab's run command returns once the kernel's reply and its idle status
+        reach the page, and with jupyter-server-documents a status message can be lost
+        on the way. So a cell that has started has also finished once the server
+        reports the kernel idle.
+        """
+        index = self.index(cell)
+        before = self.page.evaluate(_RUN_CELL, index)
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self.page.evaluate(_CELL_STATE, [index, before])
+            if state["started"] and (
+                state["finished"] or self.lab.kernel_state(state["kernel"]) == "idle"
+            ):
+                break
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"cell {self.labels[index]!r} did not finish in {timeout:g} s")
+            time.sleep(0.25)
+        # Let the cell's outputs and widget messages land before the next cell runs.
+        time.sleep(0.75)
+        text = self.text(index)
+        if "Traceback (most recent call last)" in text:
+            raise CellError(f"cell {self.labels[index]!r} failed:\n{ANSI.sub('', text)}")
+
+    def run_all(self) -> None:
+        """Run every cell in order, as a person would, one after another.
+
+        A front end can draw a widget's output before the widget's model arrives
+        ("Error displaying widget: model not found", a race in some JupyterLab
+        setups); such cells are run again, and listed in ``reruns``.
+        """
+        for index in range(len(self.labels)):
+            self.run(index)
+        for _ in range(2):
+            missing = [i for i in range(len(self.labels)) if "model not found" in self.text(i)]
+            if not missing:
+                return
+            time.sleep(2)
+            for index in missing:
+                self.reruns.append(self.labels[index])
+                self.run(index)
+
+    def text(self, cell: str | int) -> str:
+        """The text of a cell's outputs."""
+        return self.page.evaluate(_OUTPUT_TEXT, self.index(cell))
+
+    def close(self) -> None:
+        """Close the page and shut its kernel down."""
+        try:
+            kernel = self.page.evaluate(
+                "() => window.__nb?.sessionContext?.session?.kernel?.id ?? null"
+            )
+        except Exception:
+            kernel = None
+        self.context.close()
+        if kernel:
+            with contextlib.suppress(OSError):
+                self.lab.request("DELETE", f"/api/kernels/{kernel}")
+
+    # The kernel
+
+    def python(self, code: str) -> None:
+        """Run code in the notebook's kernel (outside its cells)."""
+        reply = self.page.evaluate(_EXECUTE, textwrap.dedent(code))
+        if reply["status"] != "ok":
+            detail = ANSI.sub("", reply["traceback"]) or f"{reply['ename']}: {reply['evalue']}"
+            raise CellError(f"kernel code failed:\n{code}\n{detail}")
+
+    def value(self, expression: str):
+        """The JSON value of a Python expression in the kernel."""
+        out = self.lab.root / "probes" / f"{uuid.uuid4().hex}.json"
+        out.parent.mkdir(exist_ok=True)
+        self.python(
+            f"import json as _json, pathlib as _pathlib\n"
+            f"_pathlib.Path({str(out)!r}).write_text(_json.dumps({expression}, default=str))"
+        )
+        value = json.loads(out.read_text())
+        out.unlink()
+        return value
+
+    def wait_value(self, expression: str, expected, timeout: float = 20):
+        """Wait for a Python expression to equal ``expected`` (widget state syncs
+        from the browser to the kernel a moment after a click)."""
+        deadline = time.monotonic() + timeout
+        while True:
+            value = self.value(expression)
+            if value == expected:
+                return value
+            if time.monotonic() > deadline:
+                raise AssertionError(f"{expression} is {value!r}, expected {expected!r}")
+            time.sleep(0.5)
+
+    # The page
+
+    def output(self, cell: str | int):
+        """A Playwright locator for a cell's output area."""
+        return (
+            self.page.locator(".jp-Notebook .jp-Cell")
+            .nth(self.index(cell))
+            .locator(".jp-OutputArea")
+        )
+
+    def canvas_box(self, locator) -> dict:
+        """The page box of the largest canvas in ``locator`` (scrolled into view)."""
+        locator.scroll_into_view_if_needed()
+        box = locator.evaluate(_CANVAS_BOX)
+        assert box, "no canvas drawn"
+        return box
+
+    def picture(self, box: dict):
+        """A picture (PIL image, grayscale) of a box of the page."""
+        from PIL import Image
+
+        shot = self.page.screenshot(clip=box)
+        return Image.open(io.BytesIO(shot)).convert("L")
+
+    def settled_picture(self, box: dict, timeout: float = 20):
+        """A picture of a box once it stops changing (animations and tiles done)."""
+        deadline = time.monotonic() + timeout
+        last = self.picture(box)
+        while time.monotonic() < deadline:
+            time.sleep(0.6)
+            now = self.picture(box)
+            if difference(last, now) < 0.2:
+                return now
+            last = now
+        return last
+
+    def marks(self) -> list[dict]:
+        """The loading marks recorded so far (see MARK_RECORDER), and clear them."""
+        return self.page.evaluate("() => window.__celldega_marks.splice(0)")
+
+    def errors(self) -> list[str]:
+        """Uncaught errors and console errors the page logged."""
+        bad = [f"page error: {error}" for error in self.page_errors]
+        bad += [
+            f"console error: {text}"
+            for kind, text in self.console
+            if kind == "error" and not any(ignored in text for ignored in IGNORED_CONSOLE)
+        ]
+        return bad
+
+    def screenshot(self, name: str) -> Path:
+        """Save a screenshot of the page among the artifacts; return its path."""
+        path = self.lab.artifacts / f"{self.name}-{re.sub(r'[^A-Za-z0-9_.-]+', '_', name)}.png"
+        self.page.screenshot(path=str(path))
+        return path
+
+
+def spread(picture) -> float:
+    """How much a picture varies (the standard deviation of its gray levels): near
+    zero for a blank canvas."""
+    from PIL import ImageStat
+
+    return ImageStat.Stat(picture).stddev[0]
+
+
+def difference(first, second) -> float:
+    """The mean gray-level difference between two pictures of the same size."""
+    from PIL import ImageChops, ImageStat
+
+    return ImageStat.Stat(ImageChops.difference(first, second)).mean[0]
+
+
+def crop(picture, part: int, parts: int):
+    """One of ``parts`` equal columns of a picture."""
+    width, height = picture.size
+    return picture.crop((width * part // parts, 0, width * (part + 1) // parts, height))

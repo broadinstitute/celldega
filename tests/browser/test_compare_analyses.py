@@ -1,0 +1,120 @@
+"""One dataset, several analyses of its cells: the Landscape's attribute menu under
+CELL, and a Yearbook with a portrait per analysis (``color=[...]``) that share one
+camera."""
+
+from playwright.sync_api import expect
+
+from .data import DOMAINS
+from .notebook import difference
+
+
+SETUP = (
+    DOMAINS
+    + """
+landscape = dega.viz.Landscape(
+    base_url=PANCREAS,
+    adata=adata,
+    cluster_attr="neighborhood",
+    cell_attr=["neighborhood", "dispute", *METHODS],
+    height=520,
+)
+portraits = dega.viz.Yearbook(base_url=PANCREAS, adata=adata, color=COLUMNS, height=650)
+"""
+)
+
+CELLS = {"setup": SETUP, "landscape": "landscape", "portraits": "portraits"}
+
+# The labels of the cell bars under the CELL attribute menu.
+CELL_BARS = """(output) => {
+  let el = output.querySelector('.cell_attribute_menu');
+  while (el && !el.querySelector('.bar_container')) el = el.parentElement;
+  const bars = el?.querySelector('.bar_container');
+  return bars ? [...bars.querySelectorAll('svg text')].map((t) => t.textContent) : [];
+}"""
+
+
+def cell_bars(notebook, expect_some=True, timeout=60):
+    """The cell bars' labels, once there are some."""
+    for _ in range(timeout * 2):
+        labels = notebook.output("landscape").evaluate(CELL_BARS)
+        if labels or not expect_some:
+            return labels
+        notebook.page.wait_for_timeout(500)
+    raise AssertionError("no cell bars")
+
+
+def quarters(picture):
+    width, height = picture.size
+    return [
+        picture.crop(
+            (col * width // 2, row * height // 2, (col + 1) * width // 2, (row + 1) * height // 2)
+        )
+        for row in range(2)
+        for col in range(2)
+    ]
+
+
+def test_the_landscape_opens_colored_by_its_cluster_attribute(notebook):
+    # Opened with cluster_attr="neighborhood": its categories by name, not codes.
+    labels = cell_bars(notebook)
+    assert all(label.startswith("nbhd_") for label in labels), labels
+    expect(notebook.output("landscape").locator(".cell_attribute_label")).to_have_text(
+        "neighborhood"
+    )
+
+
+def test_the_attribute_menu_under_cell_shows_another_attribute(notebook):
+    menu = notebook.output("landscape").locator("select.cell_attribute_select")
+    menu.select_option("dispute")
+    expect(notebook.output("landscape").locator(".cell_attribute_label")).to_have_text("dispute")
+    counts = set(notebook.value("adata.obs['dispute'].cat.categories.tolist()"))
+    for _ in range(40):
+        labels = cell_bars(notebook)
+        if labels and set(labels) <= counts:
+            break
+        notebook.page.wait_for_timeout(250)
+    assert labels and set(labels) <= counts, labels
+    notebook.wait_value("landscape.cell_attribute", "dispute")
+    menu.select_option("neighborhood")
+    expect(notebook.output("landscape").locator(".cell_attribute_label")).to_have_text(
+        "neighborhood"
+    )
+
+
+def test_each_portrait_is_titled_by_its_analysis(notebook):
+    expected = notebook.value("[f'{c} ({adata.obs[c].nunique()})' for c in COLUMNS]")
+    titles = notebook.output("portraits").locator(".celldega-panel-title")
+    expect(titles).to_have_text(expected, timeout=60_000)
+
+
+def test_the_portraits_share_one_camera(notebook):
+    box = notebook.canvas_box(notebook.output("portraits"))
+    before = notebook.settled_picture(box)
+    # Zoom in over the first portrait (top left of a 2 x 2 grid).
+    notebook.page.mouse.move(box["x"] + box["width"] / 4, box["y"] + box["height"] / 4)
+    for _ in range(3):
+        notebook.page.mouse.wheel(0, -250)
+        notebook.page.wait_for_timeout(150)
+    after = notebook.settled_picture(box)
+    changes = [difference(a, b) for a, b in zip(quarters(before), quarters(after), strict=True)]
+    assert all(change > 1 for change in changes), changes
+
+
+def test_hovering_a_cell_lists_its_category_in_every_portrait(notebook):
+    box = notebook.canvas_box(notebook.output("portraits"))
+    attrs = notebook.value("COLUMNS")
+    tooltip = notebook.output("portraits").locator(".deck-tooltip")
+    x0, y0 = box["x"] + box["width"] / 4, box["y"] + box["height"] / 4
+    for dy in range(-40, 41, 8):
+        for dx in range(-40, 41, 8):
+            notebook.page.mouse.move(x0 + dx, y0 + dy)
+            notebook.page.wait_for_timeout(120)
+            if tooltip.count() and tooltip.first.is_visible():
+                text = tooltip.first.inner_text()
+                if all(f"{attr}:" in text for attr in attrs):
+                    return
+    raise AssertionError("no tooltip listed every portrait's category")
+
+
+def test_no_errors_in_the_page(notebook):
+    assert not notebook.errors()

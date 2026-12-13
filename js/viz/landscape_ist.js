@@ -1064,10 +1064,13 @@ export const landscape_ist = async (
       deck_ist.setProps({ onAfterRender: marks.update });
       cleanup_callbacks.push(marks.remove);
     }
+    // The focus a resting camera is about to bring (on_dataset_grid_view).
+    cleanup_callbacks.push(() => clearTimeout(datasets.focus_timer));
     // Bring a dataset into focus, as the dataset menu does; it shows a loading
     // mark until it has.
     datasets.focus = async (index) => {
       if (
+        viz_state.disposed ||
         viz_state.obs_store.dataset_switching.get() ||
         index === viz_state.obs_store.current_dataset_index.get()
       )

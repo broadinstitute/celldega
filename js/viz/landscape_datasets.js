@@ -525,7 +525,8 @@ export const dataset_categories = (viz_state, entry) => {
 };
 
 // The selected genes' expression in a dataset's cells, scaled as the focused
-// dataset's (its meta_gene max); null while it loads.
+// dataset's (its meta_gene max); null while it loads. A load that fails is
+// forgotten, so the next recoloring of the dataset's cells asks again.
 const dataset_expression = (state, entry, viz_state) => {
   const genes = viz_state.cats.cell_exp_genes || [];
   const key = genes.join('\u0001');
@@ -548,15 +549,16 @@ const dataset_expression = (state, entry, viz_state) => {
     null
   )
     .then((applied) => {
-      if (!applied || entry.expression?.key !== key) return;
+      if (entry.expression?.key !== key) return;
+      if (!applied) throw new Error('expression not applied');
       entry.expression.values = cats.cell_exp_array;
+      entry.expression.loading = false;
       state.token += 1;
     })
-    .catch(() => {})
-    .finally(() => {
-      if (entry.expression?.key === key) entry.expression.loading = false;
-      state.redraw();
-    });
+    .catch(() => {
+      if (entry.expression?.key === key) entry.expression = null;
+    })
+    .finally(() => state.redraw());
   return null;
 };
 
@@ -797,7 +799,7 @@ export const on_dataset_grid_view = (
   if (is_user_move(interaction)) state.moved_view = view_id;
   clearTimeout(state.focus_timer);
   state.focus_timer = setTimeout(() => {
-    if (!spatial_view(viz_state)) return;
+    if (viz_state.disposed || !spatial_view(viz_state)) return;
     if (viz_state.obs_store?.dataset_switching?.get?.()) return;
     const index = zoomed_in_dataset(
       state,

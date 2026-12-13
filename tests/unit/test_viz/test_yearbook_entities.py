@@ -112,10 +112,13 @@ def test_shows_only_the_colors_found() -> None:
 
     assert yearbook.color == ["L1", "L2"]
 
+    # None found: an error rather than cells in no color, for one color too.
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        with pytest.raises(ValueError, match="none of them"):
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match=r"\['L8', 'L9'\] not found"):
             Yearbook(base_url=URL, adata=_adata(), color=["L8", "L9"])
+        with pytest.raises(ValueError, match=r"\['L9'\] not found"):
+            Yearbook(base_url=URL, adata=_adata(), color="L9")
 
 
 # --- several datasets in one color ------------------------------------------

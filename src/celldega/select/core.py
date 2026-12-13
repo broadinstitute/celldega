@@ -1531,22 +1531,24 @@ class Selector:
         ``squidpy.gr.spatial_neighbors`` writes (``"spatial_connectivities"``, the
         default). A cell is never its own neighbor.
 
-        Parameters
-        ----------
-        name
-            ``adata.obs`` column, e.g. ``"leiden"``.
-        value
-            The category counted, e.g. ``"16"``.
-        stat
-            ``"count"`` (how many neighbors) or ``"fraction"`` (the share of the
-            cell's neighbors; ``NaN`` for a cell with none).
-        graph
-            ``adata.obsp`` key of the neighbor graph.
+        Args:
+            name: ``adata.obs`` column, e.g. ``"leiden"``.
+            value: The category counted, e.g. ``"16"``.
+            stat: ``"count"`` (how many neighbors) or ``"fraction"`` (the share of
+                the cell's neighbors; ``NaN`` for a cell with none).
+            graph: ``adata.obsp`` key of the neighbor graph.
 
-        Examples
-        --------
-        >>> # Cells of cluster 20 touching at least two cells of cluster 16
-        >>> query = (selector.attr("leiden") == "20") & (selector.neighbors("leiden", "16") >= 2)
+        Returns:
+            Attribute: Compare it to make a query (``>= 2``) for :meth:`select`,
+            whose selection a Yearbook shows (``Yearbook(selection=...)``).
+
+        Raises:
+            ValueError: If ``stat`` is neither ``"count"`` nor ``"fraction"``.
+
+        Example::
+
+            # Cells of cluster 20 touching at least two cells of cluster 16
+            query = (selector.attr("leiden") == "20") & (selector.neighbors("leiden", "16") >= 2)
         """
         if stat not in ("count", "fraction"):
             raise ValueError("stat must be 'count' or 'fraction'")

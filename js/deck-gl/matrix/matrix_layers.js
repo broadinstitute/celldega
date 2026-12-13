@@ -96,11 +96,16 @@ export const track_selected_tile = (layers_mat, viz_state) => {
  * Reused while the tile stays put, so redrawing (e.g. on every pan) is cheap.
  */
 export const selected_tile_layer = (viz_state) => {
-  const tile = viz_state?.mat?.selected_tile;
-  if (!tile) return null;
-  const rows = get_axis_edge_positions(viz_state, 'row', tile.row);
-  const cols = get_axis_edge_positions(viz_state, 'col', tile.col);
-  if (!rows || !cols) return null;
+  const mat = viz_state?.mat;
+  const tile = mat?.selected_tile;
+  const rows = tile && get_axis_edge_positions(viz_state, 'row', tile.row);
+  const cols = tile && get_axis_edge_positions(viz_state, 'col', tile.col);
+  if (!rows || !cols) {
+    // Off the layer list, deck.gl finalizes the outline: the tile's next
+    // outline is a new layer, even where the old one was.
+    if (mat) mat._selected_tile_cache = null;
+    return null;
+  }
   const [x0, x1] = cols;
   const [y0, y1] = rows;
   const key = [x0, x1, y0, y1].join(',');

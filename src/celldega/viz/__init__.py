@@ -188,9 +188,10 @@ def spatial_clustergram(
         clerk_layout (str): ``"sidecar"`` (default) adds Clerk to the end of the
             row as a narrow column the row's height: it takes the room the row
             leaves (240-480 px), and the views keep their widths. With an `Enrich`,
-            the two share that place in a stack (CLERK | ENRICH). A row wider than
-            the notebook scrolls sideways. ``"wide"`` puts Clerk full width under
-            the row.
+            the two share that place in a stack (CLERK | ENRICH); an `Enrich` of
+            your own wider than that place (e.g. the 650 px default) stays in the
+            row beside Clerk. A row wider than the notebook scrolls sideways.
+            ``"wide"`` puts Clerk full width under the row.
         clerk_kwargs (dict | None): Optional kwargs passed to `Clerk` when
             `clerk=True`, e.g. ``{"context_info": "..."}``.
 
@@ -386,16 +387,32 @@ def _link_clerk_once(clerk: "Clerk", **widgets) -> None:
         link_clerk(clerk, **fresh)
 
 
+def _fits_sidecar(enrich: "Enrich", clerk: "Clerk") -> bool:
+    """Whether an `Enrich` fits the place of a sidecar Clerk, to share a stack with it.
+
+    A Clerk filling the room the row leaves takes ``CLERK_SIDECAR_MAX_WIDTH`` at
+    most, and so does the stack: a wider `Enrich` (a caller's own, such as one of
+    the default width) would not fit in it, and stays in the row beside Clerk.
+    """
+    if not fills_row(clerk) or fills_row(enrich):
+        return True
+    return int(enrich.width or 0) <= CLERK_SIDECAR_MAX_WIDTH
+
+
 def _with_clerk(
     children: list, clerk: "Clerk | None", layout: str, *, enrich: "Enrich | None" = None
 ) -> "Row | Column":
     """The row of ``children``, with a Clerk at its end (a sidecar, sharing a stack
-    with ``enrich``: CLERK | ENRICH) or under it."""
+    with an ``enrich`` that fits its place: CLERK | ENRICH) or under it."""
     if clerk is None:
         return Row(children)
     if layout == "sidecar":
         side = clerk
-        if enrich is not None and any(w is enrich for w in children):
+        if (
+            enrich is not None
+            and any(w is enrich for w in children)
+            and _fits_sidecar(enrich, clerk)
+        ):
             children = [w for w in children if w is not enrich]
             side = Stack([clerk, enrich])
         # Wider than the notebook, the row scrolls sideways, with room for the

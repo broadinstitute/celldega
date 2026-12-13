@@ -71,6 +71,7 @@ import {
 import { refresh_layer } from '../utils/refresh_layer';
 import { create_scale_bar, PIXEL_SIZE_MICRONS } from '../utils/scale_bar';
 import { register_ui_cleanup, run_ui_cleanups } from '../utils/ui_cleanup';
+import { tiles_in_extent } from '../vector_tile/visibleTiles';
 
 import { handle_snapshot_message, consume_initial_snapshot } from './snapshot';
 import { compute_portrait_centers } from './yearbook_portrait_centers';
@@ -797,12 +798,21 @@ export const yearbook = async (
     const { tile_size } = viz_state.img.landscape_parameters;
 
     // Use portrait_data_size (in image pixels) for tile calculation
-    // This ensures we only load tiles that cover the actual visible area
-    const all_tiles = get_discontiguous_tiles(
-      centers,
-      0, // zoom=0 since we're using data coordinates directly
-      portrait_data_size,
-      portrait_data_size,
+    // This ensures we only load tiles that cover the actual visible area,
+    // inside the dataset: a portrait of a cell near its edge reaches past it.
+    // Without a tissue image the dataset's extent is unknown (its dimensions
+    // are a stand-in), so every tile is kept.
+    const extent = has_image_layer ? viz_state.dimensions : null;
+    const all_tiles = tiles_in_extent(
+      get_discontiguous_tiles(
+        centers,
+        0, // zoom=0 since we're using data coordinates directly
+        portrait_data_size,
+        portrait_data_size,
+        tile_size
+      ),
+      extent?.width,
+      extent?.height,
       tile_size
     );
 

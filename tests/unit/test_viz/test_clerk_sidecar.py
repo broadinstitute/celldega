@@ -108,6 +108,24 @@ def test_enrich_beside_a_sidecar_clerk_takes_its_width():
     assert fixed.width == 280 and fixed.layout.flex == "0 0 auto"
 
 
+def test_an_enrich_too_wide_for_the_sidecar_stays_in_the_row():
+    """A stack with a Clerk filling the room is 480 px at most."""
+    landscape, cgm = _views()
+    enrich = Enrich(gene_list=[])  # the 650 px default
+    row = viz.spatial_clustergram(landscape, cgm, enrich=enrich, clerk=True)
+    *views, clerk = row.children
+    assert views == [landscape, cgm, enrich] and isinstance(clerk, Clerk)
+    assert enrich.width == 650 and enrich.layout.flex == "0 0 auto"
+    assert clerk._linked_widgets["enrich"] is enrich
+
+    # Beside a Clerk of a set width, the stack is as wide as the widget shown.
+    landscape, cgm = _views()
+    enrich = Enrich(gene_list=[])
+    row = viz.spatial_clustergram(landscape, cgm, enrich=enrich, clerk=Clerk(width=300))
+    assert isinstance(row.children[-1], Stack)
+    assert row.children[-1].layout.flex == "0 0 auto"
+
+
 def _enrichr_question(monkeypatch, results):
     w, _cgm, _requests = _clerk(monkeypatch)
 

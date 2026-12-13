@@ -514,6 +514,13 @@ describe('camera', () => {
     on_dataset_grid_view(viz_state, at(1), 1100, 800);
     jest.advanceTimersByTime(500);
     expect(state.focus).not.toHaveBeenCalled();
+
+    // Nor once the Landscape is closed.
+    viz_state.view.umap = false;
+    on_dataset_grid_view(viz_state, at(1), 1100, 800);
+    viz_state.disposed = true;
+    jest.advanceTimersByTime(500);
+    expect(state.focus).not.toHaveBeenCalled();
   });
 });
 
@@ -675,6 +682,37 @@ describe('cells', () => {
     expect(color_at(colors, 0)).toEqual([0, 0, 0, 0]);
     expect(color_at(colors, 1)).toEqual([255, 0, 0, 128]);
     expect(color_at(colors, 2)).toEqual([255, 0, 0, 255]);
+  });
+
+  test('expression that fails to load is asked for again at the next recoloring', async () => {
+    const viz_state = make_viz_state();
+    Object.assign(viz_state.cats, {
+      cat: 'OLFM4',
+      cell_exp_genes: ['OLFM4'],
+      cell_exp_scale: 7,
+    });
+    viz_state.genes = { meta_gene: {} };
+    const entry = entry_with_cells(1, ['a', 'b', 'c']);
+    const state = { token: 0, redraw: jest.fn() };
+    shims.update_cell_exp_array.mockImplementationOnce(async () => {
+      throw new Error('network');
+    });
+
+    dataset_cell_colors(state, entry, viz_state);
+    expect(entry.expression.loading).toBe(true);
+    await flush();
+    // No longer loading, and nothing new to draw (the token is unchanged).
+    expect(state.redraw).toHaveBeenCalledTimes(1);
+    expect(state.token).toBe(0);
+    expect(entry.expression).toBeNull();
+
+    dataset_cell_colors(state, entry, viz_state);
+    expect(shims.update_cell_exp_array).toHaveBeenCalledTimes(2);
+    await flush();
+    expect(state.token).toBe(1);
+    const colors = dataset_cell_colors(state, entry, viz_state);
+    expect(color_at(colors, 2)).toEqual([255, 0, 0, 255]);
+    expect(shims.update_cell_exp_array).toHaveBeenCalledTimes(2);
   });
 });
 

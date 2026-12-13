@@ -366,6 +366,54 @@ describe('multi_matrix_viz', () => {
     await flush();
   });
 
+  test('closing while a matrix is being drawn finalizes it once it has', async () => {
+    const viz = await module.multi_matrix_viz(
+      model,
+      document.createElement('div'),
+      entries(),
+      400,
+      400
+    );
+    let draw;
+    const drawn = new Promise((resolve) => {
+      draw = resolve;
+    });
+    const draw_matrix = fake_matrix_viz.getMockImplementation();
+    fake_matrix_viz.mockImplementationOnce(async (...args) => {
+      await drawn;
+      return draw_matrix(...args);
+    });
+    const switching = viz.switch_matrix('Neighborhood enrichment');
+    await flush();
+    expect(fake_matrix_viz).toHaveBeenCalledTimes(2);
+
+    expect(() => viz.finalize()).not.toThrow();
+    draw();
+    await switching;
+    expect(views).toHaveLength(2);
+    expect(views[1].api.finalize).toHaveBeenCalledTimes(1);
+  });
+
+  test('a matrix that fails to draw does not block the next switch', async () => {
+    const viz = await module.multi_matrix_viz(
+      model,
+      document.createElement('div'),
+      entries(),
+      400,
+      400
+    );
+    fake_matrix_viz.mockImplementationOnce(async () => {
+      throw new Error('no WebGL');
+    });
+    await expect(viz.switch_matrix('Neighborhood enrichment')).rejects.toThrow(
+      'no WebGL'
+    );
+
+    await viz.switch_matrix('Gene expression');
+    expect(viz.active_matrix()).toBe('Gene expression');
+    expect(views).toHaveLength(2);
+  });
+
   test('maps axes by entity', () => {
     expect(
       module.axis_map_for(

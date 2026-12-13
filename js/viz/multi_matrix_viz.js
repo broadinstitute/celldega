@@ -386,6 +386,9 @@ export const multi_matrix_viz = async (
     if (!current) return;
     const view = current;
     current = null;
+    // Not drawn: it failed to draw, or the Clustergram was closed meanwhile
+    // (mount then finalizes it once it has). Nothing to keep or finalize.
+    if (!view.api) return;
     try {
       const state = view.api.get_replay_state();
       // Labels follow the objects, not the view: never restore old ones.

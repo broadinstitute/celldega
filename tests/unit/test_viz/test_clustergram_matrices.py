@@ -113,6 +113,32 @@ def test_apply_state_switches_and_checks_names_of_the_target_matrix(matrices):
         single.apply_state({"matrix": "Gene expression"})
 
 
+def test_names_follow_a_switch_before_the_browser_has_drawn_it(matrices):
+    cgm = Clustergram(matrix=matrices)
+    cgm.send = lambda *args, **kwargs: None
+    # The browser drew the expression matrix and reported its names.
+    cgm.row_names = list(matrices["Gene expression"].data.index)
+    cgm.col_names = CLUSTERS
+
+    cgm.apply_state({"matrix": "Neighborhood enrichment"})
+    # row_names are still the genes: the enrichment matrix's own rows are checked.
+    assert cgm.row_names[0] == "GENE0"
+    assert cgm.apply_state({"focus_gene": "2"}) == ["zoomed to 2"]
+    with pytest.raises(ValueError, match="not a row"):
+        cgm.apply_state({"focus_gene": "GENE1"})
+
+    # Likewise after choosing a matrix by assignment.
+    cgm.active_matrix = "Gene expression"
+    cgm.active_matrix = "Neighborhood enrichment"
+    with pytest.raises(ValueError, match="not a row"):
+        cgm.apply_state({"focus_gene": "GENE1"})
+
+    # Once the browser has drawn it, the names it reports are the ones checked.
+    cgm.row_names = ["0", "1"]
+    with pytest.raises(ValueError, match="not a row"):
+        cgm.apply_state({"focus_gene": "2"})
+
+
 def test_categories_stay_in_the_first_matrix(matrices):
     cgm = Clustergram(matrix=matrices, active_matrix="Neighborhood enrichment")
     cgm.send = lambda message: None

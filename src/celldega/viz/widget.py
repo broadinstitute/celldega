@@ -2493,7 +2493,10 @@ class Clerk(CelldegaWidget):
     def __init__(self, **kwargs):
         name = kwargs.pop("name", None)
         registry_key = kwargs.pop("registry_key", None)
-        if name is None and registry_key is None:
+        # A new Clerk replaces the notebook's last one (e.g. its cell run again). A
+        # caption is one of many panels under figures: it replaces no Clerk (such as
+        # the sidecar of the figure it describes) and no other caption.
+        if name is None and registry_key is None and kwargs.get("mode") != "caption":
             registry_key = "default"
         # Widgets can be linked straight from the constructor:
         # ``Clerk(landscape=ls, clustergram=cgm, enrich=en)``. Pop them before
@@ -2813,10 +2816,22 @@ class Clerk(CelldegaWidget):
         names = [str(n) for n in (getattr(cgm, "row_names", None) or [])]
         return self._find_names(texts, names, limit)
 
+    @staticmethod
+    def _clustergram_names(cgm, axis: str) -> list[str]:
+        """A linked Clustergram's row or column names, as drawn; before it has drawn
+        (e.g. for a caption made in the same cell, or a notebook run without a
+        browser), those of the matrix it shows."""
+        names = getattr(cgm, f"{axis}_names", None) or []
+        if not names:
+            data = getattr(getattr(cgm, "_matrix", None), "data", None)
+            if isinstance(data, pd.DataFrame):
+                names = data.index if axis == "row" else data.columns
+        return [str(n) for n in names]
+
     def _known_genes(self) -> list[str]:
         """Gene names Clerk can link: the Clustergram's rows, else the Landscape's genes."""
         cgm = self._linked_widgets.get("clustergram")
-        names = [str(n) for n in (getattr(cgm, "row_names", None) or [])]
+        names = self._clustergram_names(cgm, "row")
         if not names:
             landscape = self._linked_widgets.get("landscape")
             adata = getattr(landscape, "_adata", None)
@@ -2827,7 +2842,7 @@ class Clerk(CelldegaWidget):
     def _known_clusters(self) -> list[str]:
         """Cluster names Clerk can link: the Clustergram's columns, else the Landscape's."""
         cgm = self._linked_widgets.get("clustergram")
-        names = [str(n) for n in (getattr(cgm, "col_names", None) or [])]
+        names = self._clustergram_names(cgm, "col")
         if not names:
             landscape = self._linked_widgets.get("landscape")
             meta = getattr(landscape, "meta_cell", None)
@@ -6781,18 +6796,18 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             known = list(meta_cell_df.columns)
         else:
             known = None
-        if len(colors) > 1 and known is not None:
+        if colors and known is not None:
             missing = [name for name in colors if name not in known]
+            colors = [name for name in colors if name in known]
+            if not colors:
+                raise ValueError(
+                    "Yearbook(color=...) colors cells by adata.obs (or meta_cell) "
+                    f"columns: {missing} not found."
+                )
             if missing:
                 warnings.warn(
                     f"Yearbook: color {missing} not found in adata.obs; showing the others.",
                     stacklevel=2,
-                )
-            colors = [name for name in colors if name in known]
-            if not colors:
-                raise ValueError(
-                    "Yearbook(color=[...]) colors cells by adata.obs (or meta_cell) "
-                    "columns; none of them is available."
                 )
 
         # Attribute (obs column) driving the cluster legend: the first color,
@@ -7710,6 +7725,9 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         matrices = getattr(self, "_matrices", None) or {}
         if change["new"] not in matrices:
             return
+        # row_names and col_names are still those of the matrix the browser drew
+        # last, until it has drawn this one (see _matrix_axis_names).
+        self._axis_names_drawn = False
         self._matrix = matrices[change["new"]]
         entry = next((e for e in self.matrices if e.get("name") == change["new"]), None)
         if entry is None:
@@ -7718,6 +7736,11 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
             if self.has_trait(key) and getattr(self, key) != entry[key]:
                 setattr(self, key, entry[key])
         self.network_meta = entry.get("meta") or {}
+
+    @traitlets.observe("row_names", "col_names")
+    def _on_axis_names(self, change) -> None:
+        """The browser drew a matrix and reported its row and column names."""
+        self._axis_names_drawn = True
 
     def _primary_matrix_name(self) -> str:
         """The first matrix: manual categories are kept in its rows and columns."""
@@ -7736,8 +7759,15 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
 
     def _matrix_axis_names(self, name: str) -> tuple[list[str], list[str]]:
         """Row and column names of a matrix: from the browser for the one on screen
-        (or a single matrix), else from its Matrix."""
-        if not self._matrices or name == self.active_matrix:
+        (or a single matrix), else from its Matrix.
+
+        After a switch (``active_matrix``) the browser's names are the last
+        matrix's until it has drawn the new one, so the new one's come from its
+        Matrix meanwhile: changes applied right after a switch are checked
+        against the matrix they are for.
+        """
+        drawn = getattr(self, "_axis_names_drawn", True)
+        if not self._matrices or (name == self.active_matrix and drawn):
             return list(map(str, self.row_names)), list(map(str, self.col_names))
         data = getattr(self._matrices[name], "data", None)
         if data is None:

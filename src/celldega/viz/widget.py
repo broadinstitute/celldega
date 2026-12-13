@@ -1947,34 +1947,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         if parquet_traits:
             self.add_traits(**parquet_traits)
 
-        super().__init__(**kwargs)
-
-        self._listen_for_raster()
-        self._listen_for_pics()
-        self._listen_for_state()
-        if pins is not None:
-            self.pins = pins
-
-        self.cell_attr = cell_attr
-        self.cluster_attr = cluster_attr
-        if cell_attr_colors:
-            self.cell_attr_colors = cell_attr_colors
-        self.grid_shape = grid_shape
-        self.centroids_url = centroids_url
-
-        # store DataFrames locally without syncing to the frontend
-        self.meta_cell = meta_cell_df
-        self.meta_nbhd = meta_nbhd_df
-        self.nbhd = nbhd_gdf
-        self.nbhd_edit = nbhd_edit
-        self.umap = umap_df
-        self._adata = adata
-        if meta_cluster_df is not None:
-            self.meta_cluster_df = meta_cluster_df
-
         # A frame returned by another Landscape can contain multiple spaces.
         # Convert only native tissue geometry to image pixels; embedding
         # polygons already carry their displayed coordinates and axis metadata.
+        nbhd_geojson = None
+        gates = kwargs.get("gates") or {}
         if nbhd_gdf is not None:
             gdf_viz = nbhd_gdf.copy()
             spaces = [
@@ -1994,15 +1971,49 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 gdf_viz.loc[has_pixels, "geometry"] = gdf_viz.loc[has_pixels, "geometry_pixel"]
                 gdf_viz = gdf_viz.drop(columns="geometry_pixel")
 
-            self.nbhd_geojson = json.loads(gdf_viz.loc[physical].to_json())
+            nbhd_geojson = json.loads(gdf_viz.loc[physical].to_json())
             embedded = json.loads(gdf_viz.loc[~physical].to_json())["features"]
             if embedded:
-                self.gates = {
+                gates = {
                     "type": "FeatureCollection",
-                    "features": [*embedded, *self.gates.get("features", [])],
+                    "features": [*embedded, *gates.get("features", [])],
                 }
-        elif self.nbhd_edit:
-            self.nbhd_geojson = {"type": "FeatureCollection", "features": []}
+        elif nbhd_edit:
+            nbhd_geojson = {"type": "FeatureCollection", "features": []}
+
+        # In the state the widget opens with, not in updates after it: the front
+        # end reads these as it first draws, and may draw before later updates
+        # arrive (JupyterLab with jupyter-server-documents, for one, sends a
+        # cell's outputs apart from its widget messages).
+        kwargs.update(
+            cell_attr=cell_attr,
+            cluster_attr=cluster_attr,
+            grid_shape=grid_shape,
+            centroids_url=centroids_url,
+            nbhd_edit=nbhd_edit,
+        )
+        if cell_attr_colors:
+            kwargs["cell_attr_colors"] = cell_attr_colors
+        if nbhd_geojson is not None:
+            kwargs["nbhd_geojson"] = nbhd_geojson
+        if gates:
+            kwargs["gates"] = gates
+        super().__init__(**kwargs)
+
+        self._listen_for_raster()
+        self._listen_for_pics()
+        self._listen_for_state()
+        if pins is not None:
+            self.pins = pins
+
+        # store DataFrames locally without syncing to the frontend
+        self.meta_cell = meta_cell_df
+        self.meta_nbhd = meta_nbhd_df
+        self.nbhd = nbhd_gdf
+        self.umap = umap_df
+        self._adata = adata
+        if meta_cluster_df is not None:
+            self.meta_cluster_df = meta_cluster_df
 
         # Restore gates supplied at construction after initializing the legacy
         # physical-neighborhood input. Every Landscape exposes the same frame.
@@ -6890,12 +6901,11 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         if parquet_traits:
             self.add_traits(**parquet_traits)
 
-        super().__init__(**kwargs)
-
-        self.cell_attr = cell_attr
-        self.cluster_attr = cluster_attr
+        # In the state the widget opens with (see Landscape.__init__).
+        kwargs.update(cell_attr=cell_attr, cluster_attr=cluster_attr)
         if cell_attr_colors:
-            self.cell_attr_colors = cell_attr_colors
+            kwargs["cell_attr_colors"] = cell_attr_colors
+        super().__init__(**kwargs)
 
         # store DataFrames locally without syncing to the frontend
         self.meta_cell = meta_cell_df
@@ -7630,6 +7640,21 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         kwargs["manual_row_cat"] = manual_row_flag
         kwargs["manual_col_cat"] = manual_col_flag
 
+        # A simple manual_cat_config from the flags, unless the caller passed one.
+        # In the state the widget opens with (see Landscape.__init__): the front
+        # end reads it once, as it first draws.
+        config = {"row": None, "col": None}
+        for axis, flag in (("row", manual_row_flag), ("col", manual_col_flag)):
+            # The trait's name, not the flag: ``True`` means the default name
+            # (``manual_cat``), not an attribute called "True".
+            attribute = getattr(type(self), f"manual_{axis}_cat").validate(self, flag)
+            if flag and attribute:
+                config[axis] = {"attribute": attribute, "preferred": [], "locked": True}
+        if (config["row"] is not None or config["col"] is not None) and kwargs.get(
+            "manual_cat_config", "{}"
+        ) in ("", "{}"):
+            kwargs["manual_cat_config"] = json.dumps(config)
+
         # If a dot-size matrix came through and the caller didn't pick a mode,
         # default to the dot-plot encoding so the extra channel is shown.
         if pq_data is not None and pq_data.get("dot_mat") and "viz_mode" not in kwargs:
@@ -7641,34 +7666,6 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         self._listen_for_raster()
         self._listen_for_pics()
         self.on_msg(self._on_categories_msg)
-
-        # ------------------------------------------------------------------
-        # Initialize a simple manual_cat_config from the flags, if the user
-        # didn't pass anything explicit.
-        # ------------------------------------------------------------------
-        config = {"row": None, "col": None}
-
-        # The traits' names, not the flags: ``True`` means the default name
-        # (``manual_cat``), not an attribute called "True".
-        if manual_row_flag and self.manual_row_cat:
-            config["row"] = {
-                "attribute": self.manual_row_cat,
-                "preferred": [],
-                "locked": True,
-            }
-
-        if manual_col_flag and self.manual_col_cat:
-            config["col"] = {
-                "attribute": self.manual_col_cat,
-                "preferred": [],
-                "locked": True,
-            }
-
-        # Only overwrite if it's still the default "{}" / empty
-        if (config["row"] is not None or config["col"] is not None) and (
-            not self.manual_cat_config or self.manual_cat_config == "{}"
-        ):
-            self.manual_cat_config = json.dumps(config)
 
         # Seed category_colors from network_meta (every matrix's, with several)
         base_colors = {}

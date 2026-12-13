@@ -138,6 +138,7 @@ import {
 import {
   dataset_grid_extent,
   dataset_grid_view,
+  grid_frame_size,
   ini_dataset_grid,
   on_dataset_grid_view,
   refocus_dataset_grid,
@@ -1222,7 +1223,11 @@ export const landscape_ist = async (
     rotation_x
   );
   // Several datasets (grid, portraits): start framing all of them, or with
-  // portraits a panel framing its dataset.
+  // portraits a panel framing its dataset. The map is laid out only once it is
+  // on the page (its root is added below): until then a stand-in size frames
+  // them, and the map frames them again once it has its own (the resize
+  // observer below).
+  let frame_dataset_grid = null;
   if (
     viz_state.dataset_grid &&
     viz_state.obs_store.umap_state.get() !== true &&
@@ -1230,22 +1235,32 @@ export const landscape_ist = async (
     !ini_y &&
     !ini_zoom
   ) {
-    const { width: view_width, height: view_height } = view_size(
-      viz_state,
-      deck_ist.width || root.clientWidth || width,
-      deck_ist.height || height
-    );
-    const view = dataset_grid_view(
-      viz_state.dataset_grid,
-      view_width,
-      view_height
-    );
-    deck_ist.setProps({ initialViewState: view });
-    viz_state.initial_view_state = view;
-    viz_state.current_view_state = view;
-    if (viz_state.scale_bar) {
-      viz_state.obs_store.scale_bar_view_state.set(view);
-    }
+    frame_dataset_grid = (map_width, map_height) => {
+      const { width: view_width, height: view_height } = view_size(
+        viz_state,
+        map_width,
+        map_height
+      );
+      const view = dataset_grid_view(
+        viz_state.dataset_grid,
+        view_width,
+        view_height
+      );
+      deck_ist.setProps({ initialViewState: view });
+      viz_state.initial_view_state = view;
+      viz_state.current_view_state = view;
+      if (viz_state.scale_bar) {
+        viz_state.obs_store.scale_bar_view_state.set(view);
+      }
+    };
+    const size = grid_frame_size({
+      map_width: deck_ist.width || root.clientWidth,
+      map_height: deck_ist.height || root.clientHeight,
+      width,
+      height,
+    });
+    frame_dataset_grid(size.width, size.height);
+    if (size.measured) frame_dataset_grid = null;
   }
 
   // Zoom limits follow the tissue (or, in UMAP and XY, the embedding) and the
@@ -1308,6 +1323,13 @@ export const landscape_ist = async (
     const map_resize_observer = new ResizeObserver(([entry]) => {
       const { width: canvas_width, height: canvas_height } = entry.contentRect;
       if (canvas_width > 0 && canvas_height > 0) {
+        if (frame_dataset_grid) {
+          // Laid out at last: frame the datasets in the map's own size, once
+          // (nothing can have moved the camera before the map was shown).
+          const frame = frame_dataset_grid;
+          frame_dataset_grid = null;
+          frame(canvas_width, canvas_height);
+        }
         viz_state.update_zoom_limits({ canvas_width, canvas_height });
       }
     });

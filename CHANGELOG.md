@@ -180,6 +180,15 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Fixed
 
+- **Widgets open with what they draw first:** a Landscape colored by a column
+  other than `leiden` (such as `cluster_attr="dispute"`) could list category
+  codes (1, 2, 6, ...) in its legend and draw no cells, and a Landscape's
+  neighborhoods (`nbhd=`, `nbhd_edit=True`), a Yearbook's attributes, or a
+  Clustergram's manual categories could be missing. Some front ends draw a
+  widget before the updates sent after it opened arrive (JupyterLab with
+  jupyter-server-documents sends a cell's outputs apart from its widget
+  messages); these are now in the state each widget opens with.
+
 - **A Landscape of several datasets with one AnnData (`cell_name_prefix=True`)**
   shows each dataset's own cell categories, UMAP positions, centroids and
   cluster counts, on first load and after switching datasets. Before, wherever

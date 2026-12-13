@@ -265,6 +265,34 @@ export const dataset_grid_view = (state, width, height) => {
   };
 };
 
+const pixels = (value) => {
+  const number = typeof value === 'string' ? Number(value) : value;
+  return Number.isFinite(number) && number > 0 ? number : 0;
+};
+
+/**
+ * The size to frame the datasets in (see {@link dataset_grid_view}): the map's
+ * own once it is laid out (`map_width` x `map_height`), and until then a stand-in
+ * (the widget's `width` in pixels, else a square of its `height`), with
+ * `measured` false so the caller frames them again once the map has a size. A
+ * map is laid out only once it is on the page, and its `width` may be a CSS
+ * width such as "100%".
+ *
+ * @returns {{width: number, height: number, measured: boolean}}
+ */
+export const grid_frame_size = ({ map_width, map_height, width, height }) => {
+  const measured = pixels(map_width) > 0 && pixels(map_height) > 0;
+  if (measured) {
+    return { width: pixels(map_width), height: pixels(map_height), measured };
+  }
+  const stand_in = pixels(map_height) || pixels(height) || pixels(width) || 800;
+  return {
+    width: pixels(map_width) || pixels(width) || stand_in,
+    height: stand_in,
+    measured,
+  };
+};
+
 /** The layout's size, for the zoom limits: every dataset stays reachable. */
 export const dataset_grid_extent = (viz_state) => {
   const state = viz_state.dataset_grid;

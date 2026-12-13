@@ -154,7 +154,9 @@ const draw_layout = async ({
   let generation = 0;
 
   const restyle = () => {
-    style_self({ ...base, ...(model.get('own_css') || {}) });
+    const own = model.get('own_css') || {};
+    style_self({ ...base, ...own });
+    current?.style_box?.(own);
     const css = model.get('child_css') || [];
     current?.styles.forEach((style, index) =>
       style({ ...place_base, ...(css[index] || {}) })
@@ -184,14 +186,19 @@ const draw_layout = async ({
     }
     if (mine !== generation) return;
     const children = models.map(scoped_model);
-    const { places, cleanup } = build(children);
-    const pending = children.map((child, index) =>
-      places[index]
-        ? render_into(child, places[index], render_child)
-        : Promise.resolve(child.release)
-    );
-    current = { pending, cleanup, styles: places.map(restyler) };
+    const { places, cleanup, style_box } = build(children);
+    // Places take their sizes before their widgets draw: a widget may measure
+    // its place as it draws.
+    const pending = [];
+    current = { pending, cleanup, style_box, styles: places.map(restyler) };
     restyle();
+    children.forEach((child, index) =>
+      pending.push(
+        places[index]
+          ? render_into(child, places[index], render_child)
+          : Promise.resolve(child.release)
+      )
+    );
     await Promise.all(pending);
     if (mine === generation) after_draw?.();
   };
@@ -214,6 +221,14 @@ const draw_layout = async ({
  * Render a Row or Column (Python's `dega.viz.Row` / `Column`): its widgets side
  * by side, or one under another.
  *
+ * The places go in a box of the layout's own, inside `el`. Shown in a notebook,
+ * `el` is a widget view's element, which ipywidgets styles from the layout's
+ * `layout`; each time it does, it clears the properties that `layout` leaves
+ * unset (`display` and `overflow` among them), so a flex box set on `el` itself
+ * would not last. `el` takes the layout's own CSS (`own_css`, the same as
+ * ipywidgets gives it); where that scrolls (an `overflow`), `el` scrolls and the
+ * box overflows into it, and otherwise the box scrolls, like an ipywidgets box.
+ *
  * @param {{model: object, el: HTMLElement, render_child: Function,
  *   direction?: 'row' | 'column'}} options - `render_child` is Celldega's render.
  * @returns {Promise<() => void>} Cleanup
@@ -228,16 +243,29 @@ export const render_arrangement = ({
     model,
     el,
     render_child,
-    base: { ...BOX, 'flex-direction': direction },
     place_base: PLACE,
-    build: (children) => ({
-      places: children.map(() => {
-        const place = document.createElement('div');
-        place.className = 'celldega-place';
-        el.appendChild(place);
-        return place;
-      }),
-    }),
+    build: (children) => {
+      const box = document.createElement('div');
+      box.className = 'celldega-layout';
+      el.appendChild(box);
+      const style_box = restyler(box);
+      return {
+        places: children.map(() => {
+          const place = document.createElement('div');
+          place.className = 'celldega-place';
+          box.appendChild(place);
+          return place;
+        }),
+        style_box: (own) =>
+          style_box({
+            ...BOX,
+            'flex-direction': direction,
+            // Fills a layout given a height, so its widgets stretch to it.
+            height: '100%',
+            overflow: own.overflow ? 'visible' : BOX.overflow,
+          }),
+      };
+    },
   });
 
 // A hidden panel while its widget first draws: laid out, unseen and out of the way.

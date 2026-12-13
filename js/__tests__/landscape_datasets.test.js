@@ -73,7 +73,7 @@ const api = new Function(
   return {
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
     dataset_center, dataset_matrix, ini_dataset_grid, dataset_grid_view,
-    dataset_grid_extent, refocus_dataset_grid, dataset_categories,
+    grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
     dataset_cell_colors, dataset_grid_layers, dataset_at, zoomed_in_dataset,
     on_dataset_grid_view, dataset_tooltip_html,
   };
@@ -90,6 +90,7 @@ const {
   dataset_matrix,
   ini_dataset_grid,
   dataset_grid_view,
+  grid_frame_size,
   dataset_grid_extent,
   refocus_dataset_grid,
   dataset_categories,
@@ -379,6 +380,43 @@ describe('camera', () => {
       state.origin[1] + state.size[1] / 2,
       0,
     ]);
+  });
+
+  test('a map not laid out yet frames the datasets in a stand-in size', async () => {
+    const { dataset_grid: state } = await ini();
+    // Its root isn't on the page yet, and its width is a CSS width.
+    const size = grid_frame_size({
+      map_width: 0,
+      map_height: 0,
+      width: '100%',
+      height: 900,
+    });
+    expect(size).toEqual({ width: 900, height: 900, measured: false });
+    expect(
+      Number.isFinite(dataset_grid_view(state, size.width, size.height).zoom)
+    ).toBe(true);
+    // A width in pixels stands in for its own.
+    expect(grid_frame_size({ width: 1200, height: 700 })).toEqual({
+      width: 1200,
+      height: 700,
+      measured: false,
+    });
+    expect(grid_frame_size({})).toEqual({
+      width: 800,
+      height: 800,
+      measured: false,
+    });
+  });
+
+  test('a laid-out map frames the datasets in its own size', () => {
+    expect(
+      grid_frame_size({
+        map_width: 1500,
+        map_height: 640,
+        width: '100%',
+        height: 900,
+      })
+    ).toEqual({ width: 1500, height: 640, measured: true });
   });
 
   test('the zoom limits cover the layout in the spatial view only', async () => {

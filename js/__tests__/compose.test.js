@@ -84,18 +84,28 @@ describe('Celldega layouts', () => {
       render_child,
       direction: 'row',
     });
-    const places = [...el.children];
+    // The places are in a box of the row's own; the row's element takes its CSS.
+    const box = el.firstElementChild;
+    expect(box.className).toBe('celldega-layout');
+    const places = [...box.children];
     expect(places.map((place) => place.textContent)).toEqual([
       'Landscape',
       'Matrix',
     ]);
     expect(places[0].style.width).toBe('600px');
     expect(places[0].style.getPropertyValue('flex')).not.toBe('');
-    expect([el.style.display, el.style.flexDirection, el.style.width]).toEqual([
-      'flex',
-      'row',
-      '100%',
-    ]);
+    expect([
+      box.style.display,
+      box.style.flexDirection,
+      box.style.overflow,
+    ]).toEqual(['flex', 'row', 'auto']);
+    expect([el.style.width, el.style.display]).toEqual(['100%', '']);
+
+    // ipywidgets styles a widget's element from its layout and clears what that
+    // leaves unset: the row stays a row.
+    el.style.removeProperty('display');
+    el.style.removeProperty('overflow');
+    expect(getComputedStyle(box).display).toBe('flex');
 
     // A layout changed in Python resizes the place, and clears what it dropped.
     row.set('child_css', [{ width: '500px' }, { width: '400px' }]);
@@ -109,6 +119,50 @@ describe('Celldega layouts', () => {
     expect(models.a.listening()).toBe(0);
     expect(row.listening()).toBe(0);
     expect(el.children.length).toBe(0);
+  });
+
+  test('a row that scrolls itself lets its box overflow into it', async () => {
+    const models = { a: widget_model({ component: 'Landscape' }) };
+    const row = widget_model(
+      {
+        children: ['IPY_MODEL_a'],
+        child_css: [{ width: '900px' }],
+        own_css: { width: '100%', overflow: 'auto hidden' },
+      },
+      manager(models)
+    );
+    const el = document.createElement('div');
+    await render_arrangement({ model: row, el, render_child });
+    const box = el.firstElementChild;
+    expect(el.style.overflow).toBe('auto hidden');
+    expect(box.style.overflow).toBe('visible');
+
+    row.set('own_css', { width: '100%' });
+    expect(el.style.overflow).toBe('');
+    expect(box.style.overflow).toBe('auto');
+  });
+
+  test('a place is sized before its widget draws', async () => {
+    const models = { a: widget_model({ component: 'Yearbook' }) };
+    const row = widget_model(
+      {
+        children: ['IPY_MODEL_a'],
+        child_css: [{ width: '820px', height: '900px' }],
+        own_css: {},
+      },
+      manager(models)
+    );
+    const seen = [];
+    const measuring = async ({ el }) => {
+      // Celldega's render may measure its place before its first await.
+      seen.push([el.style.width, el.style.height]);
+    };
+    await render_arrangement({
+      model: row,
+      el: document.createElement('div'),
+      render_child: measuring,
+    });
+    expect(seen).toEqual([['820px', '900px']]);
   });
 
   test('a column puts its widgets one under another and draws again when they change', async () => {
@@ -132,14 +186,15 @@ describe('Celldega layouts', () => {
       render_child,
       direction: 'column',
     });
-    expect(el.style.flexDirection).toBe('column');
-    expect(el.children.length).toBe(2);
+    expect(el.firstElementChild.style.flexDirection).toBe('column');
+    expect(el.firstElementChild.children.length).toBe(2);
 
     column.set('children', ['IPY_MODEL_c']);
     await flush();
-    expect([...el.children].map((place) => place.textContent)).toEqual([
-      'Clerk',
-    ]);
+    expect(el.children.length).toBe(1);
+    expect(
+      [...el.firstElementChild.children].map((place) => place.textContent)
+    ).toEqual(['Clerk']);
     expect(models.a.listening()).toBe(0);
   });
 

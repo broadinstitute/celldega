@@ -1,6 +1,7 @@
 """A Landscape of three datasets side by side (a group landscape): drawn in a row, no
-dataset menu, a loading mark on each dataset while it loads, and focus moving to a
-dataset clicked or zoomed in on."""
+dataset menu, a loading mark on each dataset while it loads (its cells, then the
+genes selected), focus moving to a dataset clicked or zoomed in on, and its Snapshot
+reopened side by side on the dataset that was in focus."""
 
 from playwright.sync_api import expect
 
@@ -15,12 +16,25 @@ COHORT = {COHORT!r}
 group_landscape = dega.viz.Landscape(
     technology="Xenium", base_url=COHORT, datasets=["P1", "P2", "P5"], grid=(1, 3), height=450
 )
+
+# Its Snapshot, once a test saves one, and the Landscape reopened from it.
+import tempfile
+group_landscape.snapshot_dir = tempfile.mkdtemp()
+saved = None
 """
 
-CELLS = {"setup": SETUP, "group_landscape": "group_landscape"}
+# The last cell shows nothing until a test has saved a Snapshot and runs it again.
+REOPENED = """
+reopened = dega.viz.from_png(saved.path) if saved is not None else None
+reopened
+"""
+
+CELLS = {"setup": SETUP, "group_landscape": "group_landscape", "reopened": REOPENED}
 
 # The datasets, left to right; P1 is in focus first.
 P1, P2, P5 = range(3)
+# A gene every dataset has, with another max in each.
+GENE = "GPX2"
 
 
 def canvas(notebook):
@@ -92,6 +106,25 @@ def test_the_datasets_out_of_focus_show_a_mark_while_their_cells_load(notebook):
     assert {dataset_under(columns, mark) for mark in shown} == {P2, P5}, marks
 
 
+def test_selected_genes_load_in_every_dataset_under_a_mark_each(notebook):
+    """A gene's expression loads in every dataset at once, a loading mark's box over
+    each meanwhile (the datasets take the gene together, once all have loaded)."""
+    wait_marks_gone(notebook)
+    columns = dataset_columns(notebook)
+    notebook.marks()
+    notebook.python(f"group_landscape.apply_state({{'genes': [{GENE!r}]}})")
+    reply = notebook.wait_reply("group_landscape")
+    assert reply["event"] == "applied", reply
+    wait_marks_gone(notebook)
+    boxes = [mark for mark in notebook.marks() if mark["kind"] == "box"]
+    assert {dataset_under(columns, mark) for mark in boxes} == {P1, P2, P5}, boxes
+    # Back to the clusters' colors, for the tests below.
+    notebook.python("group_landscape.apply_state({'genes': []})")
+    reply = notebook.wait_reply("group_landscape")
+    assert reply["event"] == "applied", reply
+    wait_marks_gone(notebook)
+
+
 def test_clicking_a_dataset_focuses_it(notebook):
     wait_marks_gone(notebook)
     columns = dataset_columns(notebook)
@@ -134,6 +167,52 @@ def test_zooming_in_on_a_dataset_focuses_it(notebook):
     else:
         raise AssertionError("zooming in on P2 didn't focus it")
     wait_marks_gone(notebook)
+
+
+def test_a_snapshot_reopens_side_by_side_on_the_dataset_in_focus(notebook):
+    """Capture, then ``from_png``, with P2 in focus (zoomed in on, above): a Landscape
+    of the same datasets in the same grid, on P2 and the saved view."""
+    wait_marks_gone(notebook)
+    box = canvas(notebook)
+    notebook.settled_picture(box)
+    notebook.python("saved = group_landscape.snapshot(name='Cohort')")
+    notebook.wait_value("bool(saved.done)", True, timeout=60)
+    assert not notebook.value("saved.error")
+    record = notebook.value("dega.viz.load_snapshot(saved.path)['widgets'][0]")
+    view = record["snapshot"]
+    # The dataset in focus and the grid, as the browser and Python each recorded them.
+    assert view["state"]["dataset"] == P2
+    assert view["source"]["options"]["grid"] == [1, 3]
+    assert record["source"]["options"]["grid"] == [1, 3]
+
+    notebook.run("reopened")
+    assert notebook.value("[type(reopened).__name__, list(reopened.grid_shape)]") == [
+        "Landscape",
+        [1, 3],
+    ]
+    assert notebook.value("[d['url'] for d in reopened.base_urls]") == notebook.value(
+        "[d['url'] for d in group_landscape.base_urls]"
+    )
+    expect(notebook.output("reopened").locator("canvas").first).to_be_visible(timeout=90_000)
+    # A view of P2 opens on P2, though a Landscape starts on its first dataset.
+    reply = notebook.wait_reply("reopened")
+    assert reply["event"] == "applied", reply
+    expect(notebook.output("reopened").locator("select.dataset-dropdown")).to_have_count(0)
+    again = notebook.canvas_box(notebook.output("reopened"))
+    assert abs(again["width"] - box["width"]) <= 2 and abs(again["height"] - box["height"]) <= 2
+    notebook.python("check = reopened.request_snapshot()")
+    now = None
+    for _ in range(120):
+        now = notebook.value("(reopened.latest_snapshot or {}).get('state')")
+        if now:
+            break
+        notebook.page.wait_for_timeout(500)
+    assert now and now["dataset"] == P2, now
+    camera = view["state"]["view"]
+    assert abs(now["view"]["zoom"] - camera["zoom"]) < 1e-6, (now["view"], camera)
+    assert all(
+        abs(a - b) < 1e-3 for a, b in zip(now["view"]["target"], camera["target"], strict=True)
+    )
 
 
 def test_no_errors_in_the_page(notebook):

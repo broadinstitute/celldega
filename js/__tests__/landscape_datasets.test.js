@@ -14,7 +14,7 @@ const read = (file) =>
   fs
     .readFileSync(path.join(__dirname, '..', file), 'utf8')
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
-    .replace(/^export const /gm, 'const ');
+    .replace(/^export (const|function) /gm, '$1 ');
 
 // Network stand-ins, set for each test.
 const shims = {};
@@ -45,8 +45,8 @@ const api = new Function(
     shims.set_landscape_parameters(...args);
   const get_image_dimensions = (...args) => shims.get_image_dimensions(...args);
   const get_arrow_table = (...args) => shims.get_arrow_table(...args);
-  const update_cell_exp_array = (...args) =>
-    shims.update_cell_exp_array(...args);
+  // A gene's table (cbg/<gene>.parquet), read as its cells and their values.
+  const getGeneExpressionColumns = (table) => table;
   const show_loading = (...args) => shims.show_loading(...args);
   const set_cell_names_array = (cats, table) => {
     cats.cell_names_array = table.names;
@@ -67,9 +67,20 @@ const api = new Function(
   const getTableColumnArray = (table, column) => table[column + 's'];
   ${read('utils/rotation.js')}
   ${read('global_variables/image_info.js')}
+  ${read('global_variables/cell_exp_array.js')}
+  // Just what cell_attributes.js uses of d3: a hue per position.
+  const d3 = {
+    rgb: (color) => {
+      const [r, g, b] = String(color).match(/\\d+/g).map(Number);
+      return { r, g, b };
+    },
+    interpolateRainbow: (t) => 'rgb(' + Math.round(t * 200) + ', 10, 20)',
+  };
+  ${read('global_variables/cell_attributes.js')}
   ${read('deck-gl/layers/cell_color.js')}
   ${read('deck-gl/core/views.js')}
   ${read('viz/yearbook_panels.js')}
+  ${read('global_variables/select_genes.js')}
   ${read('viz/landscape_datasets.js')}
   return {
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
@@ -77,7 +88,10 @@ const api = new Function(
     grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
     dataset_cell_colors, dataset_grid_layers, dataset_at, zoomed_in_dataset,
     on_dataset_grid_view, dataset_tooltip_html, dataset_loading,
-    dataset_screen_rect, make_dataset_loading_marks,
+    dataset_screen_rect, make_dataset_loading_marks, shared_expression_max,
+    load_expression_beside, awaiting_expression,
+    update_cell_exp_array, rescale_cell_exp_array, cell_exp_display_max,
+    set_cell_attribute, reset_cell_attribute,
   };
 `
 )(Matrix4, shims);
@@ -105,6 +119,14 @@ const {
   dataset_loading,
   dataset_screen_rect,
   make_dataset_loading_marks,
+  shared_expression_max,
+  load_expression_beside,
+  awaiting_expression,
+  update_cell_exp_array,
+  rescale_cell_exp_array,
+  cell_exp_display_max,
+  set_cell_attribute,
+  reset_cell_attribute,
 } = api;
 
 const RED = [255, 0, 0];
@@ -137,6 +159,29 @@ const TABLES = {
   },
 };
 
+// Genes' expression tables, by URL (see set_expression); set for each test.
+const EXPRESSION = {};
+
+/**
+ * Give datasets their cells' expression: `{url: {gene: {cell: value}}}`, each
+ * a gene's table in the dataset's DegaFiles (`<url>/cbg/<gene>.parquet`).
+ */
+const set_expression = (by_url) => {
+  Object.entries(by_url).forEach(([url, genes]) => {
+    Object.entries(genes).forEach(([gene, cells]) => {
+      EXPRESSION[`${url}/cbg/${gene}.parquet`] = {
+        cell_names: Object.keys(cells),
+        cell_exp: Object.values(cells),
+      };
+    });
+  });
+};
+
+// How often genes' expression was fetched.
+const expression_fetches = () =>
+  shims.get_arrow_table.mock.calls.filter(([url]) => url.includes('/cbg/'))
+    .length;
+
 const params = (technology = 'Xenium') => ({
   technology,
   image_info: CHANNELS,
@@ -153,13 +198,11 @@ beforeEach(() => {
     ...SIZES[url],
     tileSize: 512,
   }));
+  Object.keys(EXPRESSION).forEach((url) => delete EXPRESSION[url]);
   shims.get_arrow_table = jest.fn(async (url) => {
-    if (!TABLES[url]) throw new Error(`404: ${url}`);
-    return TABLES[url];
-  });
-  shims.update_cell_exp_array = jest.fn(async (cats) => {
-    cats.cell_exp_array = new Uint8Array([0, 128, 255]);
-    return true;
+    const table = TABLES[url] ?? EXPRESSION[url];
+    if (!table) throw new Error(`404: ${url}`);
+    return table;
   });
   // The Celldega mark (ui/loading.js), as a plain element.
   shims.show_loading = jest.fn((el) => {
@@ -616,7 +659,13 @@ describe('cells', () => {
   const entry_with_cells = (index, names) => ({
     index,
     url: `u${index}`,
-    cells: { cats: { cell_names_array: names }, count: names.length },
+    cells: {
+      cats: {
+        cell_names_array: names,
+        cell_name_to_index_map: new Map(names.map((name, i) => [name, i])),
+      },
+      count: names.length,
+    },
   });
 
   test("an AnnData covering every dataset gives each dataset's categories", () => {
@@ -654,50 +703,117 @@ describe('cells', () => {
     expect(colors.every((value) => value === 0)).toBe(true);
   });
 
-  test("selected genes' expression loads for each dataset, on the focused scale", async () => {
+  // One AnnData over two datasets with no cell type in common, shown by that
+  // attribute: every category has a color, whichever dataset is in focus.
+  test('a category only another dataset has is drawn there, in its color', () => {
+    const groups = [
+      { a: ['1', 'B'], b: ['1', 'T'] },
+      { c: ['2', 'NK'], d: ['2', 'Mono'], e: ['2', 'NK'] },
+    ];
+    const names = [
+      ['a', 'b'],
+      ['c', 'd', 'e'],
+    ];
+    const model_state = { cell_attr_colors: { type: { Mono: '#00ff00' } } };
+    const viz_state = make_viz_state({ urls: ['u0', 'u1'] });
+    viz_state.cells_by_dataset = { meta_cell: groups };
+    viz_state.model = { get: (key) => model_state[key] };
+    const entries = names.map((cell_names, index) =>
+      entry_with_cells(index, cell_names)
+    );
+    const state = { token: 0, redraw: jest.fn(), entries };
+    // What switch_dataset leaves: the focused dataset's rows, shown by cluster.
+    const show = (index) => {
+      viz_state.show_dataset(index);
+      reset_cell_attribute(viz_state.cats);
+      Object.assign(viz_state.cats, {
+        has_meta_cell: true,
+        cell_names_array: names[index],
+        meta_cell: groups[index],
+        cell_cats: names[index].map((name) => groups[index][name][0]),
+      });
+    };
+    // The colors a dataset beside the focused one is drawn in, by cell.
+    const drawn = (index) => {
+      const colors = dataset_cell_colors(state, entries[index], viz_state);
+      return names[index].map((_name, i) => color_at(colors, i));
+    };
+
+    show(0);
+    set_cell_attribute(viz_state, 'type');
+    const palette = { ...viz_state.cats.color_dict_cluster };
+    // NK and Mono are in the other dataset only: its cells are all drawn.
+    expect(drawn(1)).toEqual([
+      [...palette.NK, 255],
+      [...GREEN, 255],
+      [...palette.NK, 255],
+    ]);
+    expect(palette.NK).toHaveLength(3);
+    // Its counts are the focused dataset's own.
+    expect(viz_state.cats.cluster_counts.map(({ name }) => name)).toEqual([
+      'B',
+      'T',
+    ]);
+
+    // The other dataset in focus, shown by the attribute again: the first
+    // one's cells are drawn in the colors they had.
+    show(1);
+    set_cell_attribute(viz_state, 'type');
+    expect(viz_state.cats.color_dict_cluster).toEqual(palette);
+    expect(drawn(0)).toEqual([
+      [...palette.B, 255],
+      [...palette.T, 255],
+    ]);
+    expect(viz_state.cats.cluster_counts.map(({ name }) => name)).toEqual([
+      'NK',
+      'Mono',
+    ]);
+
+    // A category of another dataset can be selected: only its cells stay.
+    viz_state.cats.selected_cats = ['T'];
+    expect(drawn(0)).toEqual([
+      [0, 0, 0, 0],
+      [...palette.T, 255],
+    ]);
+  });
+
+  test("selected genes' expression loads for each dataset, once", async () => {
+    set_expression({ u1: { OLFM4: { a: 0, b: 3, c: 15 } } });
     const viz_state = make_viz_state();
-    Object.assign(viz_state.cats, {
-      cat: 'OLFM4',
-      cell_exp_genes: ['OLFM4'],
-      cell_exp_scale: 7,
-    });
+    Object.assign(viz_state.cats, { cat: 'OLFM4', cell_exp_genes: ['OLFM4'] });
     viz_state.genes = { meta_gene: {} };
     const entry = entry_with_cells(1, ['a', 'b', 'c']);
-    const state = { token: 0, redraw: jest.fn() };
+    const state = { token: 0, redraw: jest.fn(), entries: [{}, entry] };
 
     // Nothing drawn while it loads, and one request however often it is asked.
     expect(
       dataset_cell_colors(state, entry, viz_state).every((v) => v === 0)
     ).toBe(true);
     dataset_cell_colors(state, entry, viz_state);
-    expect(shims.update_cell_exp_array).toHaveBeenCalledTimes(1);
-    const [cats, , url, genes] = shims.update_cell_exp_array.mock.calls[0];
-    expect([url, genes, cats.cell_exp_scale]).toEqual(['u1', ['OLFM4'], 7]);
+    expect(expression_fetches()).toBe(1);
+    expect(shims.get_arrow_table.mock.calls[0][0]).toBe('u1/cbg/OLFM4.parquet');
 
     expect(entry.expression.loading).toBe(true);
     await flush();
     expect(state.redraw).toHaveBeenCalled();
     expect(entry.expression.loading).toBe(false);
+    // Its raw values are kept: opacity is worked out when it is drawn.
+    expect(Array.from(entry.expression.raw)).toEqual([0, 3, 15]);
     const colors = dataset_cell_colors(state, entry, viz_state);
     expect(color_at(colors, 0)).toEqual([0, 0, 0, 0]);
     expect(color_at(colors, 1)).toEqual([255, 0, 0, 128]);
     expect(color_at(colors, 2)).toEqual([255, 0, 0, 255]);
+    expect(expression_fetches()).toBe(1);
   });
 
   test('expression that fails to load is asked for again at the next recoloring', async () => {
     const viz_state = make_viz_state();
-    Object.assign(viz_state.cats, {
-      cat: 'OLFM4',
-      cell_exp_genes: ['OLFM4'],
-      cell_exp_scale: 7,
-    });
+    Object.assign(viz_state.cats, { cat: 'OLFM4', cell_exp_genes: ['OLFM4'] });
     viz_state.genes = { meta_gene: {} };
     const entry = entry_with_cells(1, ['a', 'b', 'c']);
-    const state = { token: 0, redraw: jest.fn() };
-    shims.update_cell_exp_array.mockImplementationOnce(async () => {
-      throw new Error('network');
-    });
+    const state = { token: 0, redraw: jest.fn(), entries: [{}, entry] };
 
+    // The gene's table is not there yet.
     dataset_cell_colors(state, entry, viz_state);
     expect(entry.expression.loading).toBe(true);
     await flush();
@@ -705,14 +821,354 @@ describe('cells', () => {
     expect(state.redraw).toHaveBeenCalledTimes(1);
     expect(state.token).toBe(0);
     expect(entry.expression).toBeNull();
+    expect(shared_expression_max(state, viz_state)).toBeNull();
 
+    set_expression({ u1: { OLFM4: { c: 15 } } });
     dataset_cell_colors(state, entry, viz_state);
-    expect(shims.update_cell_exp_array).toHaveBeenCalledTimes(2);
+    expect(expression_fetches()).toBe(2);
     await flush();
     expect(state.token).toBe(1);
     const colors = dataset_cell_colors(state, entry, viz_state);
     expect(color_at(colors, 2)).toEqual([255, 0, 0, 255]);
-    expect(shims.update_cell_exp_array).toHaveBeenCalledTimes(2);
+    expect(expression_fetches()).toBe(2);
+  });
+});
+
+// Equal expression gets equal opacity in every dataset, whichever is in focus:
+// full opacity is set by the largest (summed) expression in any of them.
+describe('expression on one scale', () => {
+  // The opacity toExpressionByte gives `exp` when `max` is drawn at full opacity.
+  const byte = (exp, max) =>
+    Math.round((Math.log1p(exp) / Math.log1p(max)) * 255);
+
+  const named_cells = (names) => ({
+    cell_names_array: names,
+    cell_name_to_index_map: new Map(names.map((name, i) => [name, i])),
+  });
+
+  /**
+   * Datasets side by side with their cells loaded (`{url: cell names}`), wired
+   * as viz/landscape_ist.js wires them: the dataset in focus is the Landscape
+   * itself, its expression in `viz_state.cats`; the others are drawn beside it
+   * from their own raw values, and newly selected genes load in every dataset
+   * before any shows them. `beside: false` leaves that wait out (as when it
+   * ran out, or a dataset's cells arrive after the genes were selected): each
+   * dataset then loads the genes when it is drawn. `wait_ms` is how long the
+   * wait lasts at most.
+   */
+  const grid_of = (
+    cells,
+    { stacked = false, beside = true, wait_ms = undefined } = {}
+  ) => {
+    const urls = Object.keys(cells);
+    const viz_state = make_viz_state({ urls });
+    viz_state.genes = { meta_gene: {} };
+    const entries = urls.map((url, index) => ({
+      index,
+      url,
+      dimensions: { width: 10, height: 10 },
+      cells: { cats: named_cells(cells[url]), count: cells[url].length },
+    }));
+    const { cats } = viz_state;
+    const state = { token: 0, entries, stacked, redraw: jest.fn() };
+    state.recolor_focused = jest.fn(() => rescale_cell_exp_array(cats));
+    viz_state.dataset_grid = state;
+    cats.shared_cell_exp_max = () => shared_expression_max(state, viz_state);
+    if (beside) {
+      cats.load_expression_beside = (genes) =>
+        load_expression_beside(state, viz_state, genes, wait_ms);
+    }
+    let focus = 0;
+
+    // What switch_dataset leaves: the dataset's URL and cells. Its expression
+    // of the selected genes loads next (see select).
+    const show = (index) => {
+      focus = index;
+      viz_state.show_dataset(index);
+      viz_state.global_base_url = urls[index];
+      Object.assign(cats, named_cells(cells[urls[index]]));
+    };
+    // Load genes' expression in the focused dataset, as selecting them does.
+    const select = (genes) => {
+      cats.cat = genes.join(' + ');
+      return update_cell_exp_array(
+        cats,
+        viz_state.genes,
+        viz_state.global_base_url,
+        genes,
+        'default',
+        false,
+        undefined
+      );
+    };
+    // Each cell's opacity in a dataset: the focused dataset's from the
+    // Landscape's own array, another's as its cells are drawn.
+    const opacity = (index) => {
+      if (index === focus) return Array.from(cats.cell_exp_array);
+      const colors = dataset_cell_colors(state, entries[index], viz_state);
+      return entries[index].cells.cats.cell_names_array.map(
+        (_name, i) => colors[i * 4 + 3]
+      );
+    };
+    // Draw every dataset once its expression has loaded: each one's opacities.
+    const draw = async () => {
+      urls.forEach((_url, index) => opacity(index));
+      await flush();
+      return urls.map((_url, index) => opacity(index));
+    };
+    // Move the TRX slider (ui/sliders.js, set_cell_exp_scale).
+    const set_trx = (percent) => {
+      cats.cell_exp_scale = percent / 100;
+      rescale_cell_exp_array(cats);
+    };
+    show(0);
+    return { viz_state, state, entries, show, select, draw, set_trx };
+  };
+
+  // Dataset u0 reaches 100, u1 only 10; both have cells at 10.
+  const UNEQUAL = {
+    u0: { G: { a: 10, b: 100 } },
+    u1: { G: { c: 10, d: 5 } },
+  };
+  const CELLS = { u0: ['a', 'b'], u1: ['c', 'd'] };
+
+  test('equal expression gets equal opacity in datasets with different maxima', async () => {
+    set_expression(UNEQUAL);
+    const { viz_state, state, select, draw } = grid_of(CELLS);
+
+    await select(['G']);
+    const [focused, other] = await draw();
+
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(focused).toEqual([byte(10, 100), 255]);
+    expect(other).toEqual([byte(10, 100), byte(5, 100)]);
+    expect(focused[0]).toBe(132);
+    expect(other[0]).toBe(focused[0]);
+    // The other dataset's smaller max left the focused dataset as it was.
+    expect(state.recolor_focused).not.toHaveBeenCalled();
+  });
+
+  test('newly selected genes are shown once every dataset has them, on the scale they share', async () => {
+    set_expression(UNEQUAL);
+    const { viz_state, state, entries, show, select, draw } = grid_of(CELLS);
+    // The focus is on the dataset with the smaller max.
+    show(1);
+
+    await select(['G']);
+    // Its cells never showed the genes on its own max (10): the other
+    // dataset's (100) was known before any dataset was colored.
+    expect(Array.from(viz_state.cats.cell_exp_array)).toEqual([
+      byte(10, 100),
+      byte(5, 100),
+    ]);
+    expect(entries[0].expression).toMatchObject({ key: 'G', loading: false });
+    expect(entries[0].next_expression).toBeNull();
+    const [other, focused] = await draw();
+    expect(focused).toEqual([byte(10, 100), byte(5, 100)]);
+    expect(other).toEqual([byte(10, 100), 255]);
+    expect(state.recolor_focused).not.toHaveBeenCalled();
+    expect(expression_fetches()).toBe(2);
+  });
+
+  test('a larger max in a dataset that loads later scales the focused dataset again', async () => {
+    set_expression(UNEQUAL);
+    const { viz_state, state, show, select, draw } = grid_of(CELLS, {
+      beside: false,
+    });
+    show(1);
+
+    await select(['G']);
+    // Until the other dataset's expression arrives, its own max is all it knows.
+    expect(Array.from(viz_state.cats.cell_exp_array)).toEqual([
+      255,
+      byte(5, 10),
+    ]);
+    const [other, focused] = await draw();
+
+    expect(state.recolor_focused).toHaveBeenCalledTimes(1);
+    expect(focused).toEqual([byte(10, 100), byte(5, 100)]);
+    expect(other).toEqual([byte(10, 100), 255]);
+    expect(cell_exp_display_max(viz_state.cats)).toBe(100);
+  });
+
+  test('the TRX slider rescales every dataset, without another fetch', async () => {
+    set_expression(UNEQUAL);
+    const { select, draw, set_trx } = grid_of(CELLS);
+    await select(['G']);
+    await draw();
+    const fetched = expression_fetches();
+    expect(fetched).toBe(2);
+
+    set_trx(150);
+    let [focused, other] = await draw();
+    expect(focused).toEqual([byte(10, 150), byte(100, 150)]);
+    expect(other).toEqual([byte(10, 150), byte(5, 150)]);
+    expect(focused[0]).toBe(122);
+    expect(other[0]).toBe(122);
+
+    set_trx(40);
+    [focused, other] = await draw();
+    // Expression past the slider's value is at full opacity in each.
+    expect(focused).toEqual([byte(10, 40), 255]);
+    expect(other).toEqual([byte(10, 40), byte(5, 40)]);
+
+    set_trx(100);
+    [focused, other] = await draw();
+    expect(focused[0]).toBe(132);
+    expect(other[0]).toBe(132);
+    expect(expression_fetches()).toBe(fetched);
+  });
+
+  test('a change of focus leaves the scale as it was', async () => {
+    set_expression(UNEQUAL);
+    const { viz_state, state, entries, show, select, draw } = grid_of(CELLS);
+    await select(['G']);
+    const before = await draw();
+
+    // The focus moves to the dataset with the smaller max. Until its
+    // expression loads, the Landscape still holds the last dataset's: it is
+    // not taken for the new one's.
+    show(1);
+    const last = viz_state.cats.cell_exp_raw;
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(entries[1].expression_max.raw).not.toBe(last);
+    expect(entries[1].expression_max.max).toBe(10);
+
+    await select(['G']);
+    const after = await draw();
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(after).toEqual(before);
+    expect(after[1][0]).toBe(132);
+
+    // And back.
+    show(0);
+    await select(['G']);
+    expect(await draw()).toEqual(before);
+  });
+
+  test('several genes are scaled by the largest per-cell sum in any dataset', async () => {
+    // Sums: a 100 and b 10 in u0; c 10 and d 10 in u1.
+    set_expression({
+      u0: { G1: { a: 60, b: 10 }, G2: { a: 40 } },
+      u1: { G1: { c: 4, d: 10 }, G2: { c: 6 } },
+    });
+    const { viz_state, state, show, select, draw } = grid_of(CELLS);
+
+    await select(['G1', 'G2']);
+    let [focused, other] = await draw();
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(focused).toEqual([255, 132]);
+    expect(other).toEqual([132, 132]);
+
+    // The same with the other dataset in focus.
+    show(1);
+    await select(['G1', 'G2']);
+    [focused, other] = await draw();
+    expect(focused).toEqual([255, 132]);
+    expect(other).toEqual([132, 132]);
+
+    // One of the genes alone is another selection, with its own max.
+    await select(['G1']);
+    [focused, other] = await draw();
+    expect(shared_expression_max(state, viz_state)).toBe(60);
+    expect(focused).toEqual([255, byte(10, 60)]);
+    expect(other).toEqual([byte(4, 60), byte(10, 60)]);
+  });
+
+  test('no expression draws no cells, in one dataset or in all', async () => {
+    set_expression({
+      u0: { G: { a: 0, b: 0 }, H: { a: 0, b: 0 } },
+      u1: { G: { c: 0, d: 7 }, H: { c: 0 } },
+    });
+    const { viz_state, state, select, draw, set_trx } = grid_of(CELLS);
+
+    // None in the focused dataset: the other's max sets the scale.
+    await select(['G']);
+    let [focused, other] = await draw();
+    expect(focused).toEqual([0, 0]);
+    expect(other).toEqual([0, 255]);
+    expect(shared_expression_max(state, viz_state)).toBe(7);
+
+    // None anywhere: no opacity, whatever the slider says.
+    await select(['H']);
+    [focused, other] = await draw();
+    expect(shared_expression_max(state, viz_state)).toBe(0);
+    expect(cell_exp_display_max(viz_state.cats)).toBe(0);
+    expect(focused).toEqual([0, 0]);
+    expect(other).toEqual([0, 0]);
+    set_trx(150);
+    [focused, other] = await draw();
+    expect(focused).toEqual([0, 0]);
+    expect(other).toEqual([0, 0]);
+  });
+
+  test('a load that other genes replaced is dropped', async () => {
+    set_expression({
+      u0: { OLD: { a: 1 }, NEW: { a: 10, b: 20 } },
+      u1: { NEW: { c: 10, d: 20 } },
+    });
+    // The other dataset's first gene arrives late, with large values.
+    let arrive;
+    const late = new Promise((resolve) => {
+      arrive = () => resolve({ cell_names: ['c', 'd'], cell_exp: [900, 1000] });
+    });
+    const fetch = shims.get_arrow_table.getMockImplementation();
+    shims.get_arrow_table.mockImplementation((url) =>
+      url === 'u1/cbg/OLD.parquet' ? late : fetch(url)
+    );
+    const { viz_state, state, entries, select, draw } = grid_of(CELLS, {
+      beside: false,
+    });
+
+    await select(['OLD']);
+    await draw();
+    expect(entries[1].expression).toMatchObject({ key: 'OLD', loading: true });
+
+    await select(['NEW']);
+    const drawn = await draw();
+    expect(drawn).toEqual([
+      [byte(10, 20), 255],
+      [byte(10, 20), 255],
+    ]);
+    const { token } = state;
+
+    arrive();
+    await flush();
+    // Neither its values nor its max reach what is drawn.
+    expect(entries[1].expression.key).toBe('NEW');
+    expect(Array.from(entries[1].expression.raw)).toEqual([10, 20]);
+    expect(entries[1].expression_max).toMatchObject({ key: 'NEW', max: 20 });
+    expect(shared_expression_max(state, viz_state)).toBe(20);
+    expect(state.token).toBe(token);
+    expect(await draw()).toEqual(drawn);
+  });
+
+  test("portraits of datasets (a Yearbook's) share the scale too", async () => {
+    set_expression({ ...UNEQUAL, u2: { G: { e: 10, f: 1000 } } });
+    const { viz_state, state, select, draw, set_trx } = grid_of(
+      { ...CELLS, u2: ['e', 'f'] },
+      { stacked: true }
+    );
+
+    await select(['G']);
+    let drawn = await draw();
+    expect(shared_expression_max(state, viz_state)).toBe(1000);
+    expect(drawn.map((dataset) => dataset[0])).toEqual([
+      byte(10, 1000),
+      byte(10, 1000),
+      byte(10, 1000),
+    ]);
+    // The largest max came from another dataset, and was known before any
+    // dataset was colored: the focused one was not scaled a second time.
+    expect(state.recolor_focused).not.toHaveBeenCalled();
+
+    set_trx(50);
+    drawn = await draw();
+    expect(drawn.map((dataset) => dataset[0])).toEqual([
+      byte(10, 500),
+      byte(10, 500),
+      byte(10, 500),
+    ]);
   });
 });
 
@@ -809,6 +1265,54 @@ describe('layers', () => {
     expect(again[0].props.data).toBe(cells[0].props.data);
   });
 
+  test("the TRX slider and a new max remake the other datasets' cell colors", async () => {
+    set_expression({
+      u1: { G: { a: 10, b: 100 } },
+      u2: { G: { c: 10 } },
+    });
+    const viz_state = await joint_viz_state();
+    const state = viz_state.dataset_grid;
+    viz_state.genes = { meta_gene: {} };
+    const layers_obj = focused_layers();
+    dataset_grid_layers(viz_state, layers_obj);
+    await Promise.all(state.entries.map((entry) => entry.cells_request));
+    const opacities = () =>
+      dataset_grid_layers(viz_state, layers_obj).cells.map((layer) =>
+        Array.from(layer.props.data.attributes.getFillColor.value).filter(
+          (_value, i) => i % 4 === 3
+        )
+      );
+
+    Object.assign(viz_state.cats, { cat: 'G', cell_exp_genes: ['G'] });
+    opacities();
+    await flush();
+    // Cells at 10 in a dataset reaching 100 and in one reaching 10.
+    expect(opacities()).toEqual([
+      [132, 255],
+      [132, 0],
+    ]);
+    // Kept until the scale changes.
+    const kept = dataset_grid_layers(viz_state, layers_obj).cells;
+    expect(dataset_grid_layers(viz_state, layers_obj).cells[0].props.data).toBe(
+      kept[0].props.data
+    );
+
+    viz_state.cats.cell_exp_scale = 1.5;
+    expect(opacities()).toEqual([
+      [122, 235],
+      [122, 0],
+    ]);
+
+    // The dataset in focus turns out to reach 1000.
+    viz_state.global_base_url = 'u0';
+    Object.assign(viz_state.cats, {
+      cell_exp_scale: 1,
+      cell_exp_url: 'u0',
+      cell_exp_raw: new Float64Array([1000]),
+    });
+    expect(opacities().map(([first]) => first)).toEqual([89, 89]);
+  });
+
   test('without a joint AnnData, each dataset shows its own clusters', async () => {
     const viz_state = await ini({ urls: ['u0', 'u1'] }, [1, 2]);
     const state = viz_state.dataset_grid;
@@ -874,6 +1378,327 @@ describe('tooltip', () => {
       'DS-2',
       'Third',
     ]);
+  });
+});
+
+// Newly selected genes are shown once their expression has loaded in every
+// dataset: until then each dataset keeps the colors it had, under a loading
+// mark while its own expression loads.
+describe('genes are shown once every dataset has loaded them', () => {
+  const named_cells = (names) => ({
+    cell_names_array: names,
+    cell_name_to_index_map: new Map(names.map((name, i) => [name, i])),
+  });
+  const byte = (exp, max) =>
+    Math.round((Math.log1p(exp) / Math.log1p(max)) * 255);
+  const CELLS = { u0: ['a', 'b'], u1: ['c', 'd'], u2: ['e', 'f'] };
+
+  // Three datasets with their cells loaded, u0 in focus; the tables named in
+  // `late` arrive when their `arrive()` is called.
+  const grid_of = (late = [], { wait_ms = undefined } = {}) => {
+    const urls = Object.keys(CELLS);
+    const viz_state = make_viz_state({ urls });
+    viz_state.genes = { meta_gene: {} };
+    viz_state.global_base_url = 'u0';
+    const { cats } = viz_state;
+    Object.assign(cats, named_cells(CELLS.u0), {
+      // Every dataset's cells are of cluster 1 (red) or 2 (green).
+      cell_cats: ['1', '2'],
+    });
+    viz_state.cells_by_dataset = null;
+    const entries = urls.map((url, index) => ({
+      index,
+      url,
+      dimensions: { width: 10, height: 10 },
+      cells: { cats: named_cells(CELLS[url]), count: 2 },
+      own: { cell_cats: ['1', '2'], colors: { 1: RED, 2: GREEN } },
+    }));
+    const state = { token: 0, entries, redraw: jest.fn() };
+    state.recolor_focused = jest.fn(() => rescale_cell_exp_array(cats));
+    viz_state.dataset_grid = state;
+    cats.shared_cell_exp_max = () => shared_expression_max(state, viz_state);
+    cats.load_expression_beside = (genes) =>
+      load_expression_beside(state, viz_state, genes, wait_ms);
+
+    const arrive = {};
+    const fetch = shims.get_arrow_table.getMockImplementation();
+    const held = Object.fromEntries(
+      late.map((url) => [
+        url,
+        new Promise((resolve, reject) => {
+          arrive[url] = () => fetch(url).then(resolve, reject);
+        }),
+      ])
+    );
+    shims.get_arrow_table.mockImplementation((url) => held[url] ?? fetch(url));
+
+    // Select genes as select_genes does: named at once, shown once loaded.
+    const select = (genes) => {
+      cats.cat = genes.join(' + ');
+      return update_cell_exp_array(
+        cats,
+        viz_state.genes,
+        'u0',
+        genes,
+        'default',
+        false,
+        undefined
+      );
+    };
+    // A dataset's cells as drawn: [r, g, b, a] each.
+    const drawn = (index) => {
+      const colors = dataset_cell_colors(state, entries[index], viz_state);
+      return [0, 1].map((cell) => color_at(colors, cell));
+    };
+    const loading = () =>
+      entries.map((entry) => dataset_loading(state, entry, viz_state));
+    return { viz_state, state, entries, cats, select, drawn, loading, arrive };
+  };
+
+  const CLUSTERS = [
+    [...RED, 255],
+    [...GREEN, 255],
+  ];
+
+  test('each dataset keeps its colors, under a mark while it loads, until the last has loaded', async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 } },
+      u1: { G: { c: 10, d: 100 } },
+      u2: { G: { e: 10, f: 1000 } },
+    });
+    const { state, entries, cats, select, drawn, loading, arrive } = grid_of([
+      'u1/cbg/G.parquet',
+      'u2/cbg/G.parquet',
+    ]);
+    expect(awaiting_expression(cats)).toBe(false);
+    expect(drawn(1)).toEqual(CLUSTERS);
+
+    let shown = false;
+    const selected = select(['G']).then((applied) => {
+      shown = applied;
+    });
+    // Every dataset loads at once: the focused one's mark is its own
+    // (cats.loading_genes), the others' their loads'.
+    expect(cats.loading_genes).toBe(1);
+    expect(loading()).toEqual([true, true, true]);
+    expect(expression_fetches()).toBe(3);
+    await flush();
+
+    // The focused dataset's has arrived, and waits for the others'.
+    expect(cats.loading_genes).toBe(0);
+    expect(loading()).toEqual([false, true, true]);
+    expect(awaiting_expression(cats)).toBe(true);
+    expect(shown).toBe(false);
+    expect(cats.cell_exp_array).toBeUndefined();
+    expect(drawn(1)).toEqual(CLUSTERS);
+    expect(drawn(2)).toEqual(CLUSTERS);
+
+    arrive['u1/cbg/G.parquet']();
+    await flush();
+    // One more has loaded: its mark goes, and nothing is colored yet, on a
+    // scale the last dataset would change.
+    expect(loading()).toEqual([false, false, true]);
+    expect(state.redraw).toHaveBeenCalled();
+    expect(shown).toBe(false);
+    expect(entries[1].next_expression).toMatchObject({ key: 'G', max: 100 });
+    expect(entries[1].expression ?? null).toBeNull();
+    expect(drawn(1)).toEqual(CLUSTERS);
+
+    arrive['u2/cbg/G.parquet']();
+    await selected;
+    // All at once, on the largest max of the three.
+    expect(shown).toBe(true);
+    expect(loading()).toEqual([false, false, false]);
+    expect(awaiting_expression(cats)).toBe(false);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 1000),
+      byte(20, 1000),
+    ]);
+    expect(drawn(1).map((color) => color[3])).toEqual([
+      byte(10, 1000),
+      byte(100, 1000),
+    ]);
+    expect(drawn(2).map((color) => color[3])).toEqual([byte(10, 1000), 255]);
+    expect(state.recolor_focused).not.toHaveBeenCalled();
+    expect(expression_fetches()).toBe(3);
+  });
+
+  test('other genes meanwhile: the ones shown stay, on their scale, until the new ones have loaded', async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 }, H: { a: 1, b: 2 } },
+      u1: { G: { c: 10, d: 100 }, H: { c: 3, d: 4 } },
+      u2: { G: { e: 10, f: 50 }, H: { e: 5, f: 8 } },
+    });
+    const { viz_state, state, cats, select, drawn, arrive } = grid_of([
+      'u2/cbg/H.parquet',
+    ]);
+    await select(['G']);
+    const before = [drawn(1), drawn(2)];
+    expect(before[0].map((color) => color[3])).toEqual([byte(10, 100), 255]);
+
+    const selected = select(['H']);
+    await flush();
+    // H has loaded in two datasets; all three still show G, scaled as it was.
+    expect(awaiting_expression(cats)).toBe(true);
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect([drawn(1), drawn(2)]).toEqual(before);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 100),
+      byte(20, 100),
+    ]);
+
+    arrive['u2/cbg/H.parquet']();
+    await selected;
+    expect(shared_expression_max(state, viz_state)).toBe(8);
+    expect(Array.from(cats.cell_exp_array)).toEqual([byte(1, 8), byte(2, 8)]);
+    expect(drawn(1).map((color) => color[3])).toEqual([byte(3, 8), byte(4, 8)]);
+    expect(drawn(2).map((color) => color[3])).toEqual([byte(5, 8), 255]);
+    expect(state.recolor_focused).not.toHaveBeenCalled();
+  });
+
+  test('genes selected while others load replace them', async () => {
+    set_expression({
+      u0: { OLD: { a: 1 }, NEW: { a: 10, b: 20 } },
+      u1: { OLD: { c: 900, d: 1000 }, NEW: { c: 10, d: 20 } },
+      u2: { OLD: { e: 1 }, NEW: { e: 5 } },
+    });
+    const { viz_state, state, entries, cats, select, drawn, arrive } = grid_of([
+      'u1/cbg/OLD.parquet',
+    ]);
+    const old = select(['OLD']);
+    await flush();
+    expect(entries[1].next_expression).toMatchObject({ key: 'OLD' });
+
+    expect(await select(['NEW'])).toBe(true);
+    expect(Array.from(cats.cell_exp_array)).toEqual([byte(10, 20), 255]);
+    const shown = [drawn(1), drawn(2)];
+    const { token } = state;
+
+    // The first selection's late dataset: neither its values nor its max
+    // reach what is drawn, and its selection is not the one shown.
+    arrive['u1/cbg/OLD.parquet']();
+    expect(await old).toBe(false);
+    expect(entries[1].expression).toMatchObject({ key: 'NEW', max: 20 });
+    expect(entries[1].next_expression).toBeNull();
+    expect(shared_expression_max(state, viz_state)).toBe(20);
+    expect(state.token).toBe(token);
+    expect([drawn(1), drawn(2)]).toEqual(shown);
+  });
+
+  test('a dataset without the genes does not hold the others back', async () => {
+    // u1 has no table for G.
+    set_expression({
+      u0: { G: { a: 10, b: 20 } },
+      u2: { G: { e: 10, f: 40 } },
+    });
+    const { viz_state, state, entries, cats, select, drawn, loading } =
+      grid_of();
+
+    expect(await select(['G'])).toBe(true);
+    expect(shared_expression_max(state, viz_state)).toBe(40);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 40),
+      byte(20, 40),
+    ]);
+    expect(drawn(2).map((color) => color[3])).toEqual([byte(10, 40), 255]);
+    expect(entries[1].next_expression).toBeNull();
+    // The dataset without them shows none of its cells, and asks again when
+    // its cells are next colored.
+    const fetched = expression_fetches();
+    expect(drawn(1).map((color) => color[3])).toEqual([0, 0]);
+    expect(expression_fetches()).toBe(fetched + 1);
+    await flush();
+    expect(loading()).toEqual([false, false, false]);
+  });
+
+  test('the wait has a limit: a dataset that arrives after it is drawn then', async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 } },
+      u1: { G: { c: 10, d: 100 } },
+      u2: { G: { e: 10, f: 15 } },
+    });
+    const { viz_state, state, entries, cats, select, drawn, loading, arrive } =
+      grid_of(['u1/cbg/G.parquet'], { wait_ms: 20 });
+
+    expect(await select(['G'])).toBe(true);
+    // Shown without the dataset still loading: on the max of the other two.
+    expect(Array.from(cats.cell_exp_array)).toEqual([byte(10, 20), 255]);
+    expect(drawn(2).map((color) => color[3])).toEqual([
+      byte(10, 20),
+      byte(15, 20),
+    ]);
+    expect(entries[1].expression).toMatchObject({ key: 'G', loading: true });
+    expect(drawn(1).map((color) => color[3])).toEqual([0, 0]);
+    expect(loading()).toEqual([false, true, false]);
+    expect(expression_fetches()).toBe(3);
+
+    arrive['u1/cbg/G.parquet']();
+    await flush();
+    // Its larger max scales every dataset again.
+    expect(state.recolor_focused).toHaveBeenCalledTimes(1);
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 100),
+      byte(20, 100),
+    ]);
+    expect(drawn(1).map((color) => color[3])).toEqual([byte(10, 100), 255]);
+    expect(expression_fetches()).toBe(3);
+  });
+
+  test('nothing to wait for once every dataset has the genes, or outside the spatial view', async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 } },
+      u1: { G: { c: 10, d: 100 } },
+      u2: { G: { e: 10, f: 15 } },
+    });
+    const { viz_state, state, entries, select } = grid_of();
+    expect(load_expression_beside(state, viz_state, [])).toBeNull();
+    await select(['G']);
+    const fetched = expression_fetches();
+    // A change of focus, the same genes again: each dataset's max is known.
+    expect(load_expression_beside(state, viz_state, ['G'])).toBeNull();
+    expect(expression_fetches()).toBe(fetched);
+
+    // UMAP and XY show the focused dataset only.
+    viz_state.view.umap = true;
+    expect(load_expression_beside(state, viz_state, ['H'])).toBeNull();
+    viz_state.view.umap = false;
+    // A dataset left out of the layout (its images failed) is not waited for.
+    entries[1].dimensions = null;
+    entries[2].error = new Error('404');
+    expect(load_expression_beside(state, viz_state, ['H'])).toBeNull();
+    expect(expression_fetches()).toBe(fetched);
+  });
+
+  test("a dataset's cells load first when it has none yet", async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 } },
+      u1: { G: { a: 10, b: 100 } },
+      u2: { G: { c: 10, d: 15 } },
+    });
+    const { viz_state, state, entries, cats, select, loading } = grid_of();
+    // u1's cells come from its cell metadata (TABLES); u2's fail to load.
+    entries[1].cells = null;
+    entries[2].cells = null;
+    const fetch = shims.get_arrow_table.getMockImplementation();
+    shims.get_arrow_table.mockImplementation((url) =>
+      url === 'u2/cell_metadata.parquet'
+        ? Promise.reject(new Error('404'))
+        : fetch(url)
+    );
+
+    const selected = select(['G']);
+    expect(loading()).toEqual([true, true, true]);
+    expect(await selected).toBe(true);
+    expect(entries[1].cells.count).toBe(2);
+    expect(entries[2].error).toBeInstanceOf(Error);
+    expect(entries[2].next_expression).toBeNull();
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 100),
+      byte(20, 100),
+    ]);
+    expect(loading()).toEqual([false, false, false]);
   });
 });
 
@@ -952,6 +1777,64 @@ describe('loading marks', () => {
 
     marks.remove();
     expect(root.children).toHaveLength(0);
+  });
+
+  test("in a Yearbook, a mark in each loading dataset's portrait", async () => {
+    const viz_state = await ini_stacked();
+    const state = viz_state.dataset_grid;
+    const root = document.createElement('div');
+    // Three portraits, 200 px wide each, side by side; every one frames the
+    // same place (the datasets are stacked), from its own top left.
+    const viewports = [0, 1, 2].map((index) => ({
+      id: `panel-${index}`,
+      x: 200 * index,
+      y: 0,
+      width: 200,
+      height: 150,
+      project: ([x, y]) => [x * 0.1 + 5, y * 0.1 + 5],
+    }));
+    const marks = make_dataset_loading_marks(root, viz_state, {
+      getViewports: () => viewports,
+    });
+    const boxes = () =>
+      [...root.querySelectorAll('.loading-mark')].map(
+        (mark) => mark.parentElement.style
+      );
+
+    marks.update();
+    expect(boxes()).toHaveLength(0);
+
+    // The focused dataset's genes load, and two others' cells or genes.
+    viz_state.cats.loading_genes = 1;
+    state.entries[1].cells_request = new Promise(() => {});
+    state.entries[2].cells = { cats: { cell_names_array: [] }, count: 0 };
+    state.entries[2].next_expression = { key: 'G', loading: true };
+    marks.update();
+    expect(boxes()).toHaveLength(3);
+    const lefts = boxes().map((box) => parseFloat(box.left));
+    // Each in its own portrait.
+    lefts.forEach((left, index) => {
+      expect(left).toBeGreaterThanOrEqual(200 * index);
+      expect(left).toBeLessThan(200 * (index + 1));
+    });
+    const rect = dataset_screen_rect(state, state.entries[2], viewports[2]);
+    expect(rect[0]).toBe(lefts[2]);
+    expect(rect[0] + rect[2]).toBeLessThanOrEqual(600);
+
+    // One by one, as each has loaded.
+    state.entries[2].next_expression.loading = false;
+    marks.update();
+    expect(boxes()).toHaveLength(2);
+    viz_state.cats.loading_genes = 0;
+    marks.update();
+    expect(boxes()).toHaveLength(1);
+    expect(parseFloat(boxes()[0].left)).toBeGreaterThanOrEqual(200);
+
+    // A portrait deck.gl has no viewport for gets no mark.
+    viewports.splice(1, 1);
+    marks.update();
+    expect(boxes()).toHaveLength(0);
+    marks.remove();
   });
 
   test('no marks, and no error, from a deck without viewports yet (or finalized)', async () => {

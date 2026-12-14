@@ -13,7 +13,10 @@
  * dataset sits beside it, placed by a model matrix (translate x rotate), and
  * shows its images and cells, colored as the focused dataset's cells are: by
  * the attribute shown, the selected clusters, or the selected genes'
- * expression (loaded for each dataset, on the focused dataset's scale).
+ * expression (loaded for each dataset, on one scale for all of them: see
+ * shared_expression_max). Newly selected genes are shown once their expression
+ * has loaded in every dataset (load_expression_beside), with a loading mark
+ * over each dataset meanwhile.
  * Transcripts and boundaries load tile by tile when zoomed in, for the focused
  * dataset only: zooming in on another dataset, or clicking one of its cells,
  * brings it into focus (switch_dataset), and the camera moves with the layout
@@ -36,7 +39,12 @@ import {
   create_simple_render_tile_sublayers,
 } from '../deck-gl/utils/tiles';
 import { set_cell_cats } from '../global_variables/cat';
-import { update_cell_exp_array } from '../global_variables/cell_exp_array';
+import {
+  expression_bytes,
+  expression_key,
+  raw_expression_max,
+  update_cell_exp_array,
+} from '../global_variables/cell_exp_array';
 import {
   set_cell_name_to_index_map,
   set_cell_names_array,
@@ -51,6 +59,7 @@ import {
   technology_has_image_layer,
 } from '../global_variables/image_info';
 import { set_landscape_parameters } from '../global_variables/landscape_parameters';
+import { gene_selection_cat } from '../global_variables/select_genes';
 import { get_image_dimensions } from '../image_tile/get_image_dimensions';
 import { get_arrow_table } from '../read_parquet/get_arrow_table';
 import { get_scatter_data } from '../read_parquet/get_scatter_data';
@@ -72,6 +81,11 @@ const FOCUS_SPAN = 1.5;
 const STACKED_FOCUS_SPAN = 1;
 /** How long the camera rests before the dataset zoomed in on takes focus. */
 const FOCUS_DELAY_MS = 500;
+/**
+ * How long newly selected genes wait for every dataset's expression before
+ * the datasets that have it are colored (load_expression_beside).
+ */
+const EXPRESSION_WAIT_MS = 30000;
 /** The image layers' default intensity (as make_image_layer's). */
 const IMAGE_OPACITY = 5;
 // A name no cell has: cells highlighted by name are the focused dataset's.
@@ -248,6 +262,7 @@ export const ini_dataset_grid = async (
     // Set by the Landscape (landscape_ist.js).
     redraw: () => {},
     focus: () => {},
+    recolor_focused: () => {},
   };
   state.origin = layout_origin(state, viz_state);
   return state;
@@ -524,21 +539,79 @@ export const dataset_categories = (viz_state, entry) => {
   return values;
 };
 
-// The selected genes' expression in a dataset's cells, scaled as the focused
-// dataset's (its meta_gene max); null while it loads. A load that fails is
-// forgotten, so the next recoloring of the dataset's cells asks again.
-const dataset_expression = (state, entry, viz_state) => {
-  const genes = viz_state.cats.cell_exp_genes || [];
-  const key = genes.join('\u0001');
+// Once the focused dataset's cells show genes, the expression loaded ahead for
+// them (next_expression) is each dataset's own: what its cells show, and its
+// max one of those the scale is set by.
+const adopt_next_expression = (state, key) => {
+  state.entries.forEach((entry) => {
+    const next = entry.next_expression;
+    if (next?.key !== key) return;
+    entry.next_expression = null;
+    entry.expression = next;
+    // One still loading (the wait ran out) is drawn when it arrives.
+    if (next.raw) entry.expression_max = { key, raw: next.raw, max: next.max };
+    state.token += 1;
+  });
+};
+
+/**
+ * The largest (summed) expression of the selected genes in a cell of any
+ * dataset whose expression has loaded: what full opacity is set by, before the
+ * TRX slider's scale, in every dataset. Equal expression then gets equal
+ * opacity in each, whichever is in focus: a dataset's own max is the largest
+ * value among its cells, however its expression was loaded (as the focused
+ * dataset's, or beside it), and is remembered when the focus moves on.
+ *
+ * @returns {number|null} null while no dataset's expression is known.
+ */
+export const shared_expression_max = (state, viz_state) => {
+  const { cats } = viz_state;
+  const key = expression_key(cats.cell_exp_genes);
   if (!key) return null;
-  if (entry.expression?.key === key) return entry.expression.values;
-  entry.expression = { key, values: null, loading: true };
+  adopt_next_expression(state, key);
+  // The focused dataset's expression is the Landscape's own (cats), once it is
+  // of the dataset shown (cats keeps the last dataset's until the new one's
+  // loads).
+  const focused = state.entries[active_index(viz_state)];
+  const raw = cats.cell_exp_raw;
+  if (
+    focused &&
+    raw &&
+    cats.cell_exp_url === viz_state.global_base_url &&
+    (focused.expression_max?.key !== key || focused.expression_max.raw !== raw)
+  ) {
+    focused.expression_max = { key, raw, max: raw_expression_max(raw) };
+  }
+  let max = null;
+  state.entries.forEach((entry) => {
+    if (entry.expression_max?.key !== key) return;
+    max = Math.max(max ?? 0, entry.expression_max.max);
+  });
+  return max;
+};
+
+// Ask for genes' expression in a dataset's cells: its raw (summed) values are
+// kept, so the opacity can follow the TRX slider and the max the datasets
+// share without another fetch. The record is the dataset's `slot`: what its
+// cells show (`expression`), or what they are about to (`next_expression`, see
+// load_expression_beside). A load that fails is forgotten, so the next
+// recoloring of the dataset's cells asks again; one that other genes replaced
+// meanwhile is dropped. `record.settled` resolves either way.
+const load_dataset_expression = (
+  state,
+  entry,
+  viz_state,
+  genes,
+  key,
+  slot = 'expression'
+) => {
+  const record = { key, loading: true, raw: null, included: null, max: null };
+  entry[slot] = record;
   const cats = {
     ...entry.cells.cats,
     expression_cache: (entry.expression_cache ??= new Map()),
-    cell_exp_scale: viz_state.cats.cell_exp_scale,
   };
-  update_cell_exp_array(
+  record.settled = update_cell_exp_array(
     cats,
     viz_state.genes,
     entry.url,
@@ -549,17 +622,152 @@ const dataset_expression = (state, entry, viz_state) => {
     null
   )
     .then((applied) => {
-      if (entry.expression?.key !== key) return;
+      const shown = entry.expression === record;
+      if (!shown && entry.next_expression !== record) return;
       if (!applied) throw new Error('expression not applied');
-      entry.expression.values = cats.cell_exp_array;
-      entry.expression.loading = false;
+      const current =
+        shown && expression_key(viz_state.cats.cell_exp_genes) === key;
+      const before = current ? shared_expression_max(state, viz_state) : null;
+      Object.assign(record, {
+        raw: cats.cell_exp_raw,
+        included: cats.cell_exp_included,
+        max: raw_expression_max(cats.cell_exp_raw),
+        loading: false,
+      });
+      // Kept until the focused dataset's cells show these genes: nothing drawn
+      // changes, nor the scale of what is.
+      if (!shown) return;
+      entry.expression_max = { key, raw: record.raw, max: record.max };
       state.token += 1;
+      // A larger max than the datasets drawn so far were scaled by: the focused
+      // dataset's cells are scaled again too (the others at their next drawing).
+      if (current && !(record.max <= before)) state.recolor_focused?.();
     })
     .catch(() => {
-      if (entry.expression?.key === key) entry.expression = null;
+      if (entry.expression === record) entry.expression = null;
+      if (entry.next_expression === record) entry.next_expression = null;
     })
     .finally(() => state.redraw());
-  return null;
+  return record;
+};
+
+// A dataset's load of genes its cells are about to show: null when its max for
+// them is known already (it shows them, or was in focus with them), so the
+// scale does not wait on it.
+const next_dataset_expression = (state, entry, viz_state, genes, key) => {
+  if (entry.expression_max?.key === key) return null;
+  if (entry.expression?.key === key) return entry.expression.settled;
+  if (entry.next_expression?.key === key) return entry.next_expression.settled;
+  if (entry.cells) {
+    return load_dataset_expression(
+      state,
+      entry,
+      viz_state,
+      genes,
+      key,
+      'next_expression'
+    ).settled;
+  }
+  // Its cells first. Cells that fail to load have no expression to wait for.
+  load_dataset_cells(state, entry, viz_state);
+  const record = { key, loading: true, raw: null, included: null, max: null };
+  entry.next_expression = record;
+  record.settled = Promise.resolve(entry.cells_request).then(() => {
+    if (entry.next_expression !== record && entry.expression !== record)
+      return null;
+    const slot = entry.expression === record ? 'expression' : 'next_expression';
+    if (!entry.cells) {
+      entry[slot] = null;
+      return null;
+    }
+    return load_dataset_expression(state, entry, viz_state, genes, key, slot)
+      .settled;
+  });
+  return record.settled;
+};
+
+/**
+ * Load `genes`' expression in the datasets drawn beside the focused one, before
+ * any dataset's cells show them. The focused dataset's own load waits for the
+ * promise returned (`cats.load_expression_beside`, see update_cell_exp_array),
+ * so every dataset is colored at once, on the scale they share from the start;
+ * until then each keeps the colors it had (shown_cat), under a loading mark
+ * while its own expression loads (dataset_loading).
+ *
+ * A dataset whose load fails (it may lack the genes) does not hold the others
+ * back, and none waits longer than `wait_ms`: a dataset that arrives later is
+ * drawn then, and scales the others again if its max is larger.
+ *
+ * @returns {Promise<void>|null} null with nothing to wait for (every dataset's
+ *   max for the genes is known, or only the focused dataset is drawn).
+ */
+export const load_expression_beside = (
+  state,
+  viz_state,
+  genes,
+  wait_ms = EXPRESSION_WAIT_MS
+) => {
+  const key = expression_key(genes);
+  if (!key || !spatial_view(viz_state)) return null;
+  const active = active_index(viz_state);
+  const loads = state.entries
+    .filter(
+      (entry) => entry.index !== active && entry.dimensions && !entry.error
+    )
+    .map((entry) =>
+      next_dataset_expression(state, entry, viz_state, genes, key)
+    )
+    .filter(Boolean);
+  if (!loads.length) return null;
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, wait_ms);
+    Promise.all(loads).then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+};
+
+/**
+ * Whether selected genes' expression is still to be shown: a selection names
+ * its genes at once (`cats.cat`), and the focused dataset's cells show them
+ * once the expression has loaded, in every dataset (load_expression_beside).
+ */
+export const awaiting_expression = (cats) =>
+  !is_cluster_color_mode(cats) &&
+  gene_selection_cat(cats.cell_exp_genes ?? []) !== cats.cat;
+
+// What the other datasets' cells are colored by: the focused dataset's
+// selection (`cats.cat`), except while newly selected genes' expression loads:
+// then what they showed before it.
+const shown_cat = (state, cats) => {
+  if (!awaiting_expression(cats)) state.shown_cat = cats.cat;
+  return state.shown_cat ?? 'cluster';
+};
+
+// The selected genes' expression in a dataset's cells, as opacity bytes on the
+// scale every dataset shares (shared_expression_max, times the TRX slider's
+// scale); null while it loads. The bytes are made again from the raw values
+// whenever that scale changes, so none outlive the genes, the TRX setting or
+// the max they were made for.
+const dataset_expression = (state, entry, viz_state) => {
+  const { cats } = viz_state;
+  const genes = cats.cell_exp_genes || [];
+  const key = expression_key(genes);
+  if (!key) return null;
+  adopt_next_expression(state, key);
+  if (entry.expression?.key !== key) {
+    load_dataset_expression(state, entry, viz_state, genes, key);
+  }
+  const loaded = entry.expression;
+  if (!loaded?.raw) return null;
+  const full_at =
+    (shared_expression_max(state, viz_state) ?? 0) * (cats.cell_exp_scale ?? 1);
+  if (loaded.full_at !== full_at) {
+    loaded.values = expression_bytes(loaded.raw, loaded.included, full_at);
+    loaded.full_at = full_at;
+  }
+  return loaded.values;
 };
 
 /**
@@ -570,15 +778,16 @@ const dataset_expression = (state, entry, viz_state) => {
 export const dataset_cell_colors = (state, entry, viz_state) => {
   const { cats } = viz_state;
   const own = !viz_state.cells_by_dataset?.meta_cell;
+  const cat = shown_cat(state, cats);
   const shown = {
-    cat: cats.cat,
+    cat,
     selected_cats: cats.selected_cats || [],
     color_dict_cluster: own
       ? (entry.own?.colors ?? {})
       : cats.color_dict_cluster || {},
     cell_names_array: entry.cells.cats.cell_names_array,
     cell_cats: dataset_categories(viz_state, entry),
-    cell_exp_array: is_cluster_color_mode(cats)
+    cell_exp_array: is_cluster_color_mode({ cat })
       ? null
       : dataset_expression(state, entry, viz_state),
   };
@@ -608,7 +817,12 @@ const dataset_cell_layer = (state, entry, viz_state, cell_layer) => {
     kept = new Map();
     state.cell_data.set(key, kept);
   }
-  const stamp = `${state.token}|${radius}`;
+  // Expression is drawn on the scale the datasets share, times the TRX slider's.
+  const cat = shown_cat(state, viz_state.cats);
+  const scale = is_cluster_color_mode({ cat })
+    ? ''
+    : `${viz_state.cats.cell_exp_scale ?? 1}|${shared_expression_max(state, viz_state)}`;
+  const stamp = `${state.token}|${radius}|${cat}|${scale}`;
   let cached = kept.get(entry.index);
   if (cached?.stamp !== stamp) {
     const { count, positions, size } = entry.cells;
@@ -831,7 +1045,8 @@ export const dataset_tooltip_html = (viz_state, info, escape) => {
 
 /**
  * Whether a dataset is loading what the grid shows of it: its cells, or the
- * selected genes' expression. The focused dataset is the Landscape's own: it
+ * selected genes' expression (what its cells show, or are about to: see
+ * load_expression_beside). The focused dataset is the Landscape's own: it
  * loads while it takes focus (`state.focusing`) and while its genes'
  * expression loads (`cats.loading_genes`, see global_variables/cell_exp_array.js).
  */
@@ -842,13 +1057,15 @@ export const dataset_loading = (state, entry, viz_state) => {
     return state.focusing == null && (viz_state.cats?.loading_genes ?? 0) > 0;
   }
   if (!entry.cells) return Boolean(entry.cells_request) && !entry.error;
-  return Boolean(entry.expression?.loading);
+  return Boolean(entry.expression?.loading || entry.next_expression?.loading);
 };
 
 /**
  * Where a dataset is drawn in a deck.gl viewport, in pixels from the map's top
  * left, cut to the viewport (zoomed in, a dataset spreads far past it):
- * [left, top, width, height], empty when the dataset is out of view.
+ * [left, top, width, height], empty when the dataset is out of view. A
+ * portrait's viewport is a part of the map (its `x` and `y`), and projects
+ * from its own top left.
  */
 export const dataset_screen_rect = (state, entry, viewport) => {
   const [x, y] = dataset_center(state, entry);
@@ -859,13 +1076,25 @@ export const dataset_screen_rect = (state, entry, viewport) => {
   const bottom = Math.min(Math.max(y0, y1), viewport.height ?? Infinity);
   const left = Math.max(Math.min(x0, x1), 0);
   const top = Math.max(Math.min(y0, y1), 0);
-  return [left, top, Math.max(right - left, 0), Math.max(bottom - top, 0)];
+  return [
+    left + (viewport.x ?? 0),
+    top + (viewport.y ?? 0),
+    Math.max(right - left, 0),
+    Math.max(bottom - top, 0),
+  ];
 };
+
+// The viewport a dataset is drawn in: its portrait's (stacked), else the map's.
+const dataset_viewport = (state, entry, viewports) =>
+  (state.stacked
+    ? viewports.find((viewport) => panel_index(viewport.id) === entry.index)
+    : viewports[0]) ?? null;
 
 /**
  * A loading mark (ui/loading.js: the Celldega mark, "Loading…") over each
- * dataset of a grid while it loads (dataset_loading), on the map in `root`
- * (positioned) over the dataset. `update()` shows, places and hides the marks:
+ * dataset while it loads (dataset_loading), on the map in `root` (positioned)
+ * over the dataset: in a grid where it is drawn, in a Yearbook in its
+ * portrait. `update()` shows, places and hides the marks:
  * call it after each frame and when a load starts or ends.
  *
  * @returns {{update: () => void, remove: () => void}}
@@ -892,20 +1121,21 @@ export const make_dataset_loading_marks = (root, viz_state, deck_ist) => {
   };
   // A deck has no viewports before its device is ready or once it is finalized
   // (getViewports throws then), and a load may start or end at either time.
-  const first_viewport = () => {
+  const all_viewports = () => {
     try {
-      return deck_ist.getViewports?.()?.[0] ?? null;
+      return deck_ist.getViewports?.() ?? [];
     } catch {
-      return null;
+      return [];
     }
   };
   const update = () => {
     const state = viz_state.dataset_grid;
-    const viewport = first_viewport();
-    const shown = Boolean(state && viewport) && spatial_view(viz_state);
+    const viewports = all_viewports();
+    const shown = Boolean(state) && spatial_view(viz_state);
     (state?.entries ?? []).forEach((entry) => {
+      const viewport = shown ? dataset_viewport(state, entry, viewports) : null;
       const rect =
-        shown && dataset_loading(state, entry, viz_state)
+        viewport && dataset_loading(state, entry, viz_state)
           ? dataset_screen_rect(state, entry, viewport)
           : null;
       if (!rect || !rect[2] || !rect[3]) {

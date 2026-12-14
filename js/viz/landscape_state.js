@@ -27,6 +27,8 @@ const MAX_BARS = 25;
 
 /** Settings `apply_landscape_state` understands (the Python apply_state keys). */
 export const LANDSCAPE_APPLY_KEYS = [
+  // First: the other settings are about the dataset it shows.
+  'dataset',
   'clusters',
   'genes',
   'view',
@@ -66,6 +68,14 @@ const current_space = (viz_state) =>
   viz_state.obs_store?.landscape_view?.get?.() ||
   (viz_state.umap_state ? 'umap' : 'spatial');
 
+// A dataset's names: the short one its menu and the Landscape's state show, and
+// its full label.
+const dataset_names = (dataset, index) => ({
+  short: String(dataset?.short_label || dataset?.label || `DS-${index + 1}`),
+  full: String(dataset?.label || ''),
+});
+const dataset_name = (dataset, index) => dataset_names(dataset, index).short;
+
 /** Whether the Landscape shows a 3D orbit view (point and neighborhood clouds). */
 const is_orbit_view = (viz_state) =>
   'rotationOrbit' in (viz_state.initial_view_state || {});
@@ -89,8 +99,11 @@ export const get_landscape_available = (viz_state) => {
   const attributes = viz_state.show_cell_attribute
     ? cell_attribute_options(viz_state)
     : [];
+  const datasets = viz_state.base_urls || [];
   return {
     spaces: spaces.length ? spaces : [current_space(viz_state)],
+    // The datasets a `dataset` setting can name, with several.
+    ...(datasets.length > 1 ? { datasets: datasets.map(dataset_name) } : {}),
     ...(names.length
       ? {
           clusters: {
@@ -126,12 +139,50 @@ const dataset_shown = (viz_state) => {
   const datasets = viz_state.base_urls || [];
   if (datasets.length < 2) return null;
   const index = viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
-  const dataset = datasets[index] || {};
   return {
     index,
-    name: String(dataset.short_label || dataset.label || `DS-${index + 1}`),
+    name: dataset_name(datasets[index], index),
     total: datasets.length,
   };
+};
+
+/**
+ * The position of the dataset a `dataset` setting names: its position itself
+ * (from 0) or its name, as the dataset menu and the Landscape's state give it
+ * (a `base_urls` entry's `short_label`, else its `label`).
+ *
+ * @param {object} viz_state
+ * @param {number|string} value - A position or a name.
+ * @returns {number} The dataset's position in `base_urls`.
+ * @throws {Error} For a position or name the Landscape has no dataset for, or
+ *   a name two of its datasets share.
+ */
+export const dataset_index_of = (viz_state, value) => {
+  const datasets = viz_state.base_urls || [];
+  const names = datasets.map(dataset_name);
+  const listed = names.map((name) => `"${name}"`).join(', ');
+  if (Number.isInteger(value)) {
+    if (value >= 0 && value < Math.max(1, datasets.length)) return value;
+    throw new Error(
+      `dataset ${value} is not one of the Landscape's ${datasets.length} (from 0): ${listed}`
+    );
+  }
+  if (typeof value !== 'string' || !value)
+    throw new Error("dataset must be a dataset's name or its position");
+  const by_name = (key) =>
+    datasets
+      .map((dataset, index) =>
+        dataset_names(dataset, index)[key] === value ? index : -1
+      )
+      .filter((index) => index >= 0);
+  // The name shown first; a full label only where no short name matches.
+  const found = by_name('short').length ? by_name('short') : by_name('full');
+  if (found.length === 1) return found[0];
+  throw new Error(
+    found.length
+      ? `several datasets are named "${value}"; give its position (from 0)`
+      : `the Landscape has no dataset "${value}"; its datasets are: ${listed}`
+  );
 };
 
 /**
@@ -212,6 +263,8 @@ export const get_landscape_state = (
 export const get_landscape_replay_state = (viz_state) => {
   const observed = get_landscape_state(viz_state, { max_bars: 0 });
   return {
+    // Of several datasets, the one shown: the rest of the view is of it.
+    ...(observed.dataset ? { dataset: observed.dataset.index } : {}),
     space: observed.space,
     view: observed.view_state,
     ...(observed.selected_genes.length
@@ -354,8 +407,10 @@ export const view_for_cells = (
  *
  * @param {object} viz_state
  * @param {{layers_obj: object, update_view_state: Function, size: {width: number,
- *   height: number}}} context
+ *   height: number}, show_dataset?: (index: number) => Promise<void>}} context
  * @param {object} changes - Any of `LANDSCAPE_APPLY_KEYS`:
+ *   dataset: of several datasets, the one to show (its name or position),
+ *     switched to before the other settings, which are then about it;
  *   space: 'spatial', 'umap' or 'xy';
  *   clusters: cluster names to select (exactly; [] clears the selection);
  *   genes: genes to color cells by (up to 20; [] returns to cluster colors);
@@ -384,6 +439,21 @@ export const apply_landscape_state = async (
     throw new Error(
       `unknown Landscape setting(s): ${unknown.join(', ')}; supported: ${LANDSCAPE_APPLY_KEYS.join(', ')}`
     );
+  }
+
+  if ('dataset' in changes) {
+    // Before anything else is checked: the layers, cells, genes and clusters the
+    // other settings name are the dataset's.
+    const index = dataset_index_of(viz_state, changes.dataset);
+    const shown = viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
+    if (index !== shown) {
+      if (!context.show_dataset)
+        throw new Error('this Landscape cannot switch datasets');
+      await context.show_dataset(index);
+      done.push(
+        `dataset -> ${dataset_name(viz_state.base_urls[index], index)}`
+      );
+    }
   }
 
   validate_landscape_layers(viz_state, changes);

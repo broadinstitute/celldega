@@ -214,6 +214,97 @@ def test_each_view_of_a_snapshot_of_several_is_labeled(tmp_path) -> None:
     assert several["state"].startswith("Landscape:\nSpace: spatial")
 
 
+def test_transcripts_loaded_on_demand_are_said_with_the_transcripts() -> None:
+    layers = {"image": True, "cells": True, "transcripts": True, "transcripts_on_demand": True}
+    text = clerk_llm.format_landscape_state({"space": "spatial", "layers": layers})
+    assert "Layers: image on, cells on, transcripts on (loaded on demand at this zoom)" in text
+    assert "transcripts_on_demand" not in text
+
+    layers["transcripts_on_demand"] = False
+    text = clerk_llm.format_landscape_state({"space": "spatial", "layers": layers})
+    assert "Layers: image on, cells on, transcripts on\n" in text + "\n"
+    assert "on demand" not in text
+
+
+def _portraits(tmp_path, options: dict, *, browser: dict | None = None) -> dict:
+    """A sent Snapshot of a Yearbook of datasets: a Landscape's state and saved
+    view, of a Yearbook (what Python records of it, and what its browser does)."""
+    from celldega.viz.widget import _snapshot_attachment
+
+    png = tmp_path / "portraits.png"
+    png.write_bytes(base64.b64decode(_png(10, 10)))
+    panel = {
+        "source": {"widget": "Yearbook", "options": {"entity": "dataset", **options}},
+        "observed_state": STATE,
+        "snapshot": {"kind": "landscape", "source": {"widget": "Yearbook", "options": browser}},
+    }
+    return _snapshot_attachment({"_path": str(png), "widgets": [panel]})
+
+
+def test_a_multiverse_yearbook_is_described_as_the_landscape_it_draws(tmp_path) -> None:
+    sent = _portraits(
+        tmp_path,
+        {"color": ["attr_a", "attr_b", "attr_c"], "color_labels": {"attr_a": "Method A"}},
+    )
+
+    first, *rest = sent["state"].split("\n")
+    assert first == (
+        "A multiverse Yearbook: 3 portraits of one dataset under one camera, each showing "
+        "its cells by another attribute (Method A (attr_a), attr_b, attr_c). What follows "
+        "is the view they share."
+    )
+    assert rest[0].startswith("Space: spatial")
+    assert "GENE1" in sent["state"]
+    # Not the state of portraits of cells, which it has none of.
+    assert "single-cell portraits" not in sent["state"]
+    assert sent["widget"] == "yearbook"
+    # Clerk's Yearbook shows portraits of cells: no link to show this view again.
+    assert sent["snapshots"] == {}
+
+
+def test_portraits_of_several_datasets_are_named(tmp_path) -> None:
+    datasets = [
+        {"url": "https://example.invalid/a", "label": "Section A", "short_label": "A"},
+        {"url": "https://example.invalid/b", "label": "Section B"},
+        {"url": "https://example.invalid/c"},
+    ]
+    # Its datasets as its browser recorded them, where Python's record has none.
+    for sent in (
+        _portraits(tmp_path, {"base_urls": datasets}),
+        _portraits(tmp_path, {}, browser={"base_urls": datasets}),
+    ):
+        assert sent["state"].startswith(
+            "A Yearbook of 3 portraits, one per dataset (A, Section B, DS-3), under one "
+            "camera. What follows is of the dataset in focus.\nSpace: spatial"
+        )
+
+
+def test_portraits_of_cells_keep_their_own_description(tmp_path) -> None:
+    from celldega.viz.widget import _snapshot_attachment
+
+    png = tmp_path / "cells.png"
+    png.write_bytes(base64.b64decode(_png(10, 10)))
+    view = {"kind": "yearbook"}
+    panel = {
+        "source": {"widget": "Yearbook"},
+        "observed_state": {"kind": "yearbook", "cells": ["cell1", "cell2"], "page": 0},
+        "snapshot": view,
+    }
+    sent = _snapshot_attachment({"_path": str(png), "widgets": [panel]})
+    assert sent["state"].startswith("A grid of single-cell portraits: no query; 2 cells")
+    assert sent["snapshots"] == {"yearbook": view}
+
+
+def test_dataset_portraits_say_nothing_without_datasets_or_attributes() -> None:
+    assert clerk_llm.format_dataset_portraits(None) == ""
+    assert clerk_llm.format_dataset_portraits({"entity": "dataset"}) == ""
+    assert clerk_llm.format_dataset_portraits({"color": ["attr_a"]}) == (
+        "A Yearbook with one portrait of a dataset, its cells shown by attr_a."
+    )
+    many = clerk_llm.format_dataset_portraits({"color": [f"a{i}" for i in range(40)]})
+    assert "a29, +10 more" in many
+
+
 def test_the_prompt_numbers_the_sent_snapshots_after_the_views() -> None:
     attachments = [
         {"title": "Border", "note": "GENE1 high", "widget": "landscape", "state": "Space: spatial"},

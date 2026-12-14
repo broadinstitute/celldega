@@ -93,7 +93,11 @@ All notable changes to Celldega are documented here. This project follows
   it. `multiverse` or several datasets imply `entity="dataset"`; the grid is as
   square as fits unless `rows` or `cols` set it. A portrait of a dataset works
   like a Landscape, and `spatial_clustergram` links it to a Clustergram in the
-  browser, as it links a Landscape.
+  browser, as it links a Landscape. A Snapshot of a multiverse Yearbook, or of
+  portraits of datasets, records what its portraits show (`entity`, the
+  attributes and their titles, the datasets and the grid), and
+  `dega.viz.from_png` reopens it as the same Yearbook, on the dataset that was
+  in focus.
 - **Yearbook cells from several datasets:** `Yearbook(base_url=[...],
   entity="cell")` shows portraits of cells from one dataset at a time. The
   dataset shown is named under the IMG row; picking another there, or setting
@@ -106,6 +110,31 @@ All notable changes to Celldega are documented here. This project follows
   out side by side under one camera, a group landscape: only the focused one
   loads transcripts and boundaries, and zooming in on another, or clicking it,
   focuses it. The web page API takes `landscape(el, {grid: [rows, cols]})`.
+  Selected genes color every dataset's cells on one scale: full opacity is set
+  by the largest expression (of several genes, the largest per-cell sum) in any
+  of the datasets, so equal expression looks the same in each, whichever is in
+  focus, and the TRX slider rescales them all. Newly selected genes load in
+  every dataset at once, with a loading mark over each dataset while its own
+  expression loads, and the datasets take the genes together once every one
+  has loaded: until then each keeps the colors it had, so none is drawn on a
+  scale that a later dataset would change. A dataset without the genes does
+  not hold the others back, and the wait ends after 30 seconds. Shown by
+  another cell attribute of an AnnData covering the datasets, every dataset's
+  categories have a color, also those the focused dataset lacks. A Yearbook's
+  portraits of datasets do the same, each mark in its dataset's portrait. A
+  Snapshot of a group landscape records its grid and the dataset in focus, and
+  `dega.viz.from_png` (or `celldega.from_png` on a web page) reopens the
+  datasets side by side on that dataset.
+- **The dataset a Landscape shows is a setting:** `apply_state({"dataset":
+  "P2"})` (a dataset's name, or its position from 0) shows another dataset of a
+  Landscape of several, in Python and on a web page: it brings the dataset into
+  focus in a group landscape or a Yearbook of datasets, and picks it in the
+  dataset menu otherwise. It is applied before the other settings of a
+  request, which are then about that dataset. A saved view records the dataset
+  it was taken of and opens on it; before, a view of any dataset but the first
+  was refused as not matching the loaded data. `get_state({available: true})`
+  lists the `datasets`. Clerk is not offered the setting: its requests are
+  checked against the dataset shown, so it asks you to bring another into view.
 - **Datasets by name:** `Landscape(base_url=folder, datasets=["P1", "P2"])`,
   and the same for a `Yearbook`, finds each dataset's DegaFiles in the folder
   under its name, or where its name replaces `{dataset}` in `base_url`
@@ -164,7 +193,10 @@ All notable changes to Celldega are documented here. This project follows
   note, above Clerk's question box (× removes one); several go with the next
   question, which shows them, and Clerk receives each image, note and the state
   of the view when it was taken. `clerk.attach(path_or_snapshot, note)` does the
-  same from Python; at most `Clerk.MAX_ATTACHMENTS` (6) wait at a time.
+  same from Python; at most `Clerk.MAX_ATTACHMENTS` (6) wait at a time. A sent
+  Snapshot of a multiverse Yearbook, or of portraits of datasets, is described
+  to Clerk as what it is: its portraits (the attributes and their titles, or
+  the datasets), then the view they share.
 
 ### Changed
 
@@ -197,6 +229,13 @@ All notable changes to Celldega are documented here. This project follows
   names the clusters), and a refusal for leaving it out says so.
 - **`apply_state(changes, dry_run=True)`** on a Landscape or Clustergram checks
   a change and returns what it would do, without changing anything.
+- **A saved view says whether transcripts were loaded on demand:** its
+  `layers` have `transcripts_on_demand`, true when a click on TRX had loaded
+  transcripts and cell boundaries at intermediate zoom. A view saved at
+  intermediate zoom without them now reopens without them; before, it reopened
+  as if TRX had been clicked, loading every tile in view. `layers:
+  {"transcripts": true}` alone still loads them there, as do views saved
+  before the flag, and `transcripts_on_demand` can be set on its own.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be
   given: its views, cluster names, cell attributes and image sources. The state
   of a Landscape of several datasets names the one shown (`dataset`: its
@@ -303,10 +342,18 @@ All notable changes to Celldega are documented here. This project follows
   `"<dataset>_"` prefix of each obs name is now matched to a dataset's name
   (`dataset_names`, or a `base_url` entry's `short_label` or `label`) instead of
   cut at the first `_`, so dataset names may contain `_`, and cells a linked
-  Clustergram selects stay in the dataset on screen. When no obs name starts
+  Clustergram selects stay in the dataset on screen. Where one dataset's name
+  starts another's (`a` and `a_b`), the longest name that starts an obs name is
+  its dataset's, in the browser as in Python. When no obs name starts
   with a dataset's name, names are still cut at the first `_`, with a warning if
   there are several datasets. The Yearbook and CellCloud read the prefixes the
-  same way.
+  same way. A dataset whose cells use several prefixes (its name and its
+  label, say) has them all read in the browser, and a widget made without an
+  AnnData (`cell_name_prefix=True` for a linked Clustergram's cell names)
+  records the names a prefix may be, so those names are split the same way.
+- **Switching datasets keeps the image hidden when IMG is off.** The image and
+  its black background came back with the next dataset, in the dataset menu
+  and in a group landscape's change of focus, while IMG stayed gray.
 
 - **Tooltips above the map's overlays:** the Landscape's tooltip was drawn
   under the scale bar, and under the titles and frames of a Yearbook's
@@ -381,9 +428,17 @@ All notable changes to Celldega are documented here. This project follows
 - **Browser tests** (`tests/browser`, see its README): notebooks run in a live
   JupyterLab and are checked in headless Chrome with Playwright, for stacks and
   rows, captions, a Clustergram of several matrices, group landscapes (loading
-  marks, focus by click and zoom), the attribute menu under CELL, the dataset
-  menu under IMG, a multiverse Yearbook, and Yearbook portraits of datasets. They run only with `CELLDEGA_BROWSER_TESTS=1`
-  (install the `browser-tests` extra), so `pytest` and CI skip them.
+  marks for cells and for a selected gene, focus by click and zoom, and a
+  Snapshot reopened on the dataset in focus), the attribute menu under CELL,
+  the dataset menu under IMG, a multiverse Yearbook, and Yearbook portraits of
+  datasets (each with its Snapshot reopened). They run only with
+  `CELLDEGA_BROWSER_TESTS=1` (install the `browser-tests` extra), so `pytest`
+  and CI skip them. While a notebook opens, its kernel is asked again for the
+  answer JupyterLab asks for once; a notebook whose kernel never answers, or
+  never starts a cell, gets a new kernel and runs again from its first cell;
+  and a cell whose widget drew before its model arrived is run again. A run's
+  summary lists the notebooks that needed any of this, and a failure reports
+  each cell's prompt, output text and the page's errors beside the screenshot.
 
 ## [0.30.0a1] - 2026-11-25
 

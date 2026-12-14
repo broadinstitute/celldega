@@ -69,9 +69,9 @@ What the Landscape shows. `options.max_bars` caps the per-cluster and per-gene c
 given here, as the controls offer it. It holds `spaces` (the views this Landscape
 has), `clusters` (`{attribute, names, total, truncated}`: up to 200 names of what
 cells are shown by, their clusters unless `attribute` names another), and, where
-there are any, `cell_attributes` (`[{value, label, kind}]`, the other cell attributes
-and label sets) and `image_sources`. Clerk asks for it so its requests use only names
-the Landscape has.
+there are any, `datasets` (the names of several datasets), `cell_attributes`
+(`[{value, label, kind}]`, the other cell attributes and label sets) and
+`image_sources`. Clerk asks for it so its requests use only names the Landscape has.
 
 ```json
 {
@@ -107,6 +107,7 @@ Returns a promise of short descriptions of what changed, for example
 
 | Key | Value | Like |
 | --- | --- | --- |
+| `dataset` | with several datasets, the one to show: its name (as `get_state` gives it) or its position from 0 | the dataset menu, or bringing a dataset into focus among datasets side by side; it shows before the other changes, which are then about it |
 | `space` | `"spatial"`, `"umap"` or `"xy"` | the SPATIAL / UMAP / XY buttons |
 | `clusters` | cluster names; `[]` clears the selection | clicking (and shift-clicking) cluster bars |
 | `genes` | gene names (up to 20); `[]` returns to cluster colors | the comma-separated gene search |
@@ -115,7 +116,7 @@ Returns a promise of short descriptions of what changed, for example
 | `selected_cells` | exact cell IDs; `[]` clears them | selecting cells |
 | `xy` | `{"genes": ["GENE1", "GENE2"], "scale": "linear"}`; 0–2 genes, scale `linear` or `log1p` | XY axes and scaling |
 | `reset_view` | `true` | the initial view |
-| `layers` | booleans for `image`, `cells`, `transcripts`, `neighborhoods` | IMG / CELL / TRX / NBHD visibility |
+| `layers` | booleans for `image`, `cells`, `transcripts`, `neighborhoods`, and `transcripts_on_demand` | IMG / CELL / TRX / NBHD visibility. At intermediate zoom, where a click on TRX loads the transcripts in view, `transcripts: true` loads them; `transcripts_on_demand` says so apart from showing the layer (a saved view records both) |
 | `channels` | `{channelName: {visible, intensity}}` | image channel toggles and sliders; intensity is 0–100 |
 | `sliders` | `{cell, nbhd, trx: {size, opacity}}` | layer size/opacity sliders; only available sliders are accepted |
 | `image_source` | `"primary"` or `"he"` | the image source selector; H&E must be available |

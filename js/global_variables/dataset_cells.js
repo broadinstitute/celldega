@@ -57,12 +57,68 @@ export const dataset_cluster_counts = (viz_state) => {
 };
 
 /**
+ * Reads the dataset out of AnnData obs names "<prefix>_<cell>", from every
+ * dataset's prefixes: those Python found in the AnnData's obs names
+ * (`cell_name_prefix` in its `base_urls` entry, and `cell_name_prefixes` where a
+ * dataset's cells use several, e.g. its short name and its label) or, where it
+ * had no AnnData to look in, the names a prefix may be (`cell_name_candidates`).
+ * A name is the dataset's whose prefix is the longest one starting it, as Python
+ * matches them (`_match_dataset_prefixes`): with datasets "a" and "a_b",
+ * "a_b_cell2" is cell2 of "a_b", not b_cell2 of "a". A prefix must be followed by
+ * a cell name, and one that two datasets share names neither.
+ *
+ * @param {Array<{cell_name_prefix?: string, cell_name_prefixes?: string[],
+ *   cell_name_candidates?: string[]}>} datasets - The `base_urls`.
+ * @returns {((name: *) => {index: number, cell: string}|null) & {known: boolean,
+ *   candidates: boolean}} The dataset (its position) and DegaFiles cell name of
+ *   an obs name, or null for a name of no dataset. `known` says whether Python
+ *   found any dataset's prefix; `candidates`, whether the reader goes by the
+ *   names a prefix may be instead (none of them checked against obs names).
+ */
+export const dataset_name_reader = (datasets) => {
+  const found_in = (dataset) => [
+    ...(dataset?.cell_name_prefixes || []),
+    ...(dataset?.cell_name_prefix ? [dataset.cell_name_prefix] : []),
+  ];
+  const known = (datasets || []).some((dataset) => found_in(dataset).length);
+  const owner = new Map();
+  (datasets || []).forEach((dataset, index) => {
+    const prefixes = known
+      ? found_in(dataset)
+      : dataset?.cell_name_candidates || [];
+    new Set(prefixes.filter(Boolean).map(String)).forEach((prefix) => {
+      owner.set(prefix, owner.has(prefix) ? null : index);
+    });
+  });
+  const heads = [...owner]
+    .filter(([, index]) => index !== null)
+    .map(([prefix, index]) => ({ head: `${prefix}_`, index }))
+    .sort((a, b) => b.head.length - a.head.length);
+  const read = (name) => {
+    if (typeof name !== 'string') return null;
+    const match = heads.find(
+      ({ head }) => name.length > head.length && name.startsWith(head)
+    );
+    return match
+      ? { index: match.index, cell: name.slice(match.head.length) }
+      : null;
+  };
+  read.known = known && heads.length > 0;
+  read.candidates = !known && heads.length > 0;
+  return read;
+};
+
+/**
  * The DegaFiles names, in the dataset on screen, of cells a linked widget names
  * by their AnnData obs names (e.g. a Clustergram whose columns are cells).
  *
- * With `cell_name_prefix`, a dataset whose prefix Python found keeps only its
- * own cells ("<prefix>_<cell>" becomes "<cell>"); otherwise each name loses the
- * text up to its first "_". Without `cell_name_prefix`, names are unchanged.
+ * With `cell_name_prefix`, where Python found the datasets' prefixes, the
+ * dataset on screen keeps only its own cells ("<prefix>_<cell>" becomes
+ * "<cell>", see {@link dataset_name_reader}). Where it had no AnnData to find
+ * them in, the same holds when a name starts with a name a dataset's prefix may
+ * be. Otherwise (no prefix found, or none of the names starts with one) each
+ * name loses the text up to its first "_". Without `cell_name_prefix`, names
+ * are unchanged.
  *
  * @param {Object} viz_state - The visualization state object.
  * @param {string[]} names - AnnData obs names.
@@ -71,12 +127,15 @@ export const dataset_cluster_counts = (viz_state) => {
 export const dataset_cell_names = (viz_state, names) => {
   if (!viz_state.cell_name_prefix) return names;
   const index = viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
-  const prefix = viz_state.base_urls?.[index]?.cell_name_prefix;
-  if (prefix) {
-    const head = `${prefix}_`;
-    return names
-      .filter((name) => typeof name === 'string' && name.startsWith(head))
-      .map((name) => name.slice(head.length));
+  const read = dataset_name_reader(viz_state.base_urls);
+  if (read.known || read.candidates) {
+    const found = names.map(read);
+    // Names that may be prefixes were not checked against these names: when
+    // none of them starts one, the names are read as before.
+    if (read.known || found.some(Boolean))
+      return found
+        .filter((each) => each?.index === index)
+        .map((each) => each.cell);
   }
   return names.map((name) => {
     if (typeof name !== 'string') return name;

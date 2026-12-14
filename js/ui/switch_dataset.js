@@ -1,4 +1,7 @@
-import { ini_background_layer } from '../deck-gl/layers/background_layer';
+import {
+  ini_background_layer,
+  toggle_background_layer_visibility,
+} from '../deck-gl/layers/background_layer';
 import {
   get_meta_cell_attrs,
   refresh_cell_layer_data,
@@ -8,7 +11,10 @@ import {
   set_scatterplot_umap_positions_from_names,
   set_spatial_bounds_from_flat_coordinates,
 } from '../deck-gl/layers/cell_layer';
-import { make_image_layers } from '../deck-gl/layers/image_layers';
+import {
+  make_image_layers,
+  toggle_visibility_image_layers,
+} from '../deck-gl/layers/image_layers';
 import { get_layers_list } from '../deck-gl/utils/layers_ist';
 import {
   set_cell_cats,
@@ -184,6 +190,25 @@ const restore_persistent_state = async (viz_state, layers_obj, saved_state) => {
     viz_image_layers: viz_state.obs_store.viz_image_layers.get(),
     landscape_view: saved_state.landscape_view,
   });
+};
+
+/**
+ * Show or hide the image and background layers made for a dataset as the ones
+ * they replace were. New layers start visible, and the observables that hide
+ * them (IMG turned off; a gene or clusters selected while zoomed out) tell
+ * their subscribers of changes only, which a switch is not: without this the
+ * image came back under a gene selection, and the black background under IMG
+ * turned off. Each channel keeps its own setting.
+ *
+ * @param {Object} viz_state - The visualization state object.
+ * @param {Object} layers_obj - The layers object, holding the new layers.
+ */
+export const keep_image_visibility = (viz_state, layers_obj) => {
+  const { viz_image_layers, viz_background_layer } = viz_state.obs_store;
+  if (layers_obj.image_layers?.length)
+    toggle_visibility_image_layers(layers_obj, viz_image_layers.get(), true);
+  if (layers_obj.background_layer)
+    toggle_background_layer_visibility(layers_obj, viz_background_layer.get());
 };
 
 /**
@@ -469,6 +494,7 @@ export const switch_dataset = async (
     if (viz_state.dimensions) {
       layers_obj.background_layer = ini_background_layer(viz_state);
     }
+    keep_image_visibility(viz_state, layers_obj);
 
     // Clear transcript and path data for the new dataset (keeps the cell_compact
     // rebuilt above, which the zoomed-in cell bars count from)

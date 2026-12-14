@@ -202,23 +202,86 @@ const count_categories = (cell_cats) => {
     .sort((a, b) => b.value - a.value);
 };
 
+const category_name = (cat) =>
+  cat == null || cat === 'nan' ? 'N.A.' : String(cat);
+
+// Cells no row describes, where the rows' own categories set the palette.
+const NO_DATA = 'N.A.';
+const NO_DATA_COLOR = [128, 128, 128];
+
+// Each palette of several datasets' rows, by attribute (the rows don't change).
+const dataset_palettes = new WeakMap();
+
+/**
+ * The categories of column `index` in the rows of every dataset an AnnData
+ * describes (`cells_by_dataset.meta_cell`, see dataset_cells.js), with how many
+ * cells each has over all the datasets: most first, ties by name. Null unless
+ * the rows come grouped by dataset.
+ */
+const all_dataset_categories = (viz_state, value, index) => {
+  const groups = viz_state.cells_by_dataset?.meta_cell;
+  if (!Array.isArray(groups) || index < 0) return null;
+  let kept = dataset_palettes.get(groups);
+  if (!kept) {
+    kept = new Map();
+    dataset_palettes.set(groups, kept);
+  }
+  if (!kept.has(value)) {
+    const totals = new Map();
+    groups.forEach((rows) => {
+      Object.values(rows || {}).forEach((attrs) => {
+        const cat = category_name(attrs?.[index]);
+        totals.set(cat, (totals.get(cat) || 0) + 1);
+      });
+    });
+    kept.set(
+      value,
+      [...totals]
+        .map(([name, count]) => ({ name, value: count }))
+        .sort(
+          (a, b) =>
+            b.value - a.value ||
+            (a.name < b.name ? -1 : Number(a.name > b.name))
+        )
+    );
+  }
+  return kept.get(value);
+};
+
+/**
+ * A per-cell attribute's colors: those given (`cell_attr_colors`), else evenly
+ * spaced hues in order of the categories' counts.
+ *
+ * With several datasets described by one AnnData, the colors cover every
+ * dataset's categories and are ranked by their counts over all of them, so a
+ * category keeps its color whichever dataset is in focus, and one the focused
+ * dataset lacks is still drawn in the others (viz/landscape_datasets.js).
+ * `counts` (the cells shown) stay the focused dataset's own.
+ */
+const attribute_colors = (viz_state, value, index, counts) => {
+  const given = viz_state.model?.get?.('cell_attr_colors')?.[value] || {};
+  const everywhere = all_dataset_categories(viz_state, value, index);
+  const colors = {};
+  (everywhere ?? counts).forEach(({ name: cat }, i, all) => {
+    colors[cat] = to_rgb(given[cat]) || palette_color(i, all.length);
+  });
+  // Cells without a row: not ranked (how many depends on the dataset shown).
+  if (everywhere) colors[NO_DATA] ??= to_rgb(given[NO_DATA]) || NO_DATA_COLOR;
+  return colors;
+};
+
 // The cells' categories by a per-cell `cell_attr` column, their counts (largest
-// first) and colors (`cell_attr_colors`, else evenly spaced hues by count).
+// first) and colors (see attribute_colors).
 const per_cell_attribute = (viz_state, value) => {
   const { cats } = viz_state;
   const index = (cats.meta_cell_attr || []).indexOf(value);
   const prefix = viz_state.cell_name_prefix || false;
   const cell_cats = (cats.cell_names_array || []).map((cell) => {
     const attrs = meta_cell_attrs(cell, cats.meta_cell || {}, prefix);
-    const cat = index < 0 ? undefined : attrs?.[index];
-    return cat == null || cat === 'nan' ? 'N.A.' : String(cat);
+    return category_name(index < 0 ? undefined : attrs?.[index]);
   });
   const counts = count_categories(cell_cats);
-  const given = viz_state.model?.get?.('cell_attr_colors')?.[value] || {};
-  const colors = {};
-  counts.forEach(({ name: cat }, i, all) => {
-    colors[cat] = to_rgb(given[cat]) || palette_color(i, all.length);
-  });
+  const colors = attribute_colors(viz_state, value, index, counts);
   return { cell_cats, counts, colors };
 };
 

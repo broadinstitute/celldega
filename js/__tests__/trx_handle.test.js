@@ -288,4 +288,20 @@ describe('TRX slider while zoomed out', () => {
       viz_state.genes.gene_text_box.querySelector('.expression_note')
     ).toBeNull();
   });
+
+  it('notes the max the datasets drawn together share', () => {
+    // A group landscape: another dataset reaches 200 (its own max is 40).
+    let shared = 200;
+    const viz_state = make_viz_state(['UMOD'], {
+      shared_cell_exp_max: () => shared,
+    });
+    const note = () => viz_state.genes.gene_text_box.firstChild.textContent;
+    update_expression_note(viz_state);
+    expect(note()).toBe('Full opacity at ≥ 50');
+
+    // Until any dataset's expression is known: its own.
+    shared = null;
+    update_expression_note(viz_state);
+    expect(note()).toBe('Full opacity at ≥ 10');
+  });
 });

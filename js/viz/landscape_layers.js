@@ -9,7 +9,11 @@ import { toggle_path_layer_visibility } from '../deck-gl/layers/path_layer';
 import { toggle_trx_layer_visibility } from '../deck-gl/layers/trx_layer';
 import { get_aligned_he } from '../global_variables/image_info';
 import { toggle_slider } from '../ui/sliders';
-import { sync_trx_button, trx_forced_size_scale } from '../ui/trx_handle';
+import {
+  is_trx_force_shown,
+  sync_trx_button,
+  trx_forced_size_scale,
+} from '../ui/trx_handle';
 import { refresh_layer } from '../utils/refresh_layer';
 
 const LAYERS = {
@@ -17,6 +21,12 @@ const LAYERS = {
   transcripts: 'trx_layer',
   neighborhoods: 'nbhd_layer',
 };
+/**
+ * Whether transcripts were loaded by a click on TRX at intermediate zoom (see
+ * ui/trx_handle.js). `transcripts` alone says only that the layer is shown: at
+ * intermediate zoom it is, with nothing loaded, until TRX is clicked.
+ */
+const ON_DEMAND = 'transcripts_on_demand';
 const object = (value) =>
   value && typeof value === 'object' && !Array.isArray(value);
 const number = (value, max) =>
@@ -75,6 +85,13 @@ export const get_landscape_layers = (state) => {
               : layers[key].props.visible !== false,
           ])
       ),
+      ...(layers.trx_layer
+        ? {
+            [ON_DEMAND]:
+              layers.trx_layer.props.visible !== false &&
+              is_trx_force_shown(state),
+          }
+        : {}),
     },
     channels,
     sliders,
@@ -87,14 +104,17 @@ export const validate_landscape_layers = (state, changes) => {
     if (!object(changes.layers)) throw new Error('layers must be an object');
     for (const [key, value] of Object.entries(changes.layers)) {
       if (
-        !['image', ...Object.keys(LAYERS)].includes(key) ||
+        !['image', ...Object.keys(LAYERS), ON_DEMAND].includes(key) ||
         typeof value !== 'boolean'
       ) {
         throw new Error(`invalid layer setting: ${key}`);
       }
-      if (key !== 'image' && !state.layers_obj?.[LAYERS[key]])
+      const layer = key === ON_DEMAND ? LAYERS.transcripts : LAYERS[key];
+      if (key !== 'image' && !state.layers_obj?.[layer])
         throw new Error(`layer unavailable: ${key}`);
     }
+    if (changes.layers[ON_DEMAND] && changes.layers.transcripts === false)
+      throw new Error(`${ON_DEMAND} needs transcripts shown`);
   }
   if ('channels' in changes) {
     if (!object(changes.channels))
@@ -160,7 +180,10 @@ export const apply_landscape_layers = async (state, context, changes) => {
   );
   if (!keys.length) return [];
   const { layers_obj: layers, deck } = context;
-  const requested = changes.layers || {};
+  const requested = { ...(changes.layers || {}) };
+  // Loading transcripts on demand shows them, as a click on TRX does.
+  if (requested[ON_DEMAND] && !('transcripts' in requested))
+    requested.transcripts = true;
   if ('image_source' in changes) {
     state.img.image_source = changes.image_source;
     layers.image_source = changes.image_source;
@@ -201,9 +224,19 @@ export const apply_landscape_layers = async (state, context, changes) => {
     toggle_slider(state.sliders?.[buttons[key]], visible);
     refresh_layer(state, layers, LAYERS[key]);
   }
-  if ('transcripts' in requested) {
-    state.trx_forced = requested.transcripts && state.trx_zone === 'forceable';
-    if (state.trx_forced && state.last_viewport_params) {
+  if ('transcripts' in requested || ON_DEMAND in requested) {
+    const shown =
+      requested.transcripts ?? layers.trx_layer?.props?.visible !== false;
+    // A saved view says whether they were loaded on demand. One saved before
+    // it did, and a request for `transcripts` alone, loads them at
+    // intermediate zoom.
+    const on_demand = requested[ON_DEMAND] ?? requested.transcripts;
+    const was_forced = Boolean(state.trx_forced);
+    state.trx_forced =
+      Boolean(shown && on_demand) && state.trx_zone === 'forceable';
+    // Also when it ends: what was loaded for this view is dropped now, not at
+    // the next pan.
+    if ((state.trx_forced || was_forced) && state.last_viewport_params) {
       await calc_viewport(state.last_viewport_params, deck, layers, state);
     }
     sync_trx_button(state, layers);

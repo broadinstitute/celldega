@@ -14,12 +14,17 @@ const read_stripped = (rel_path) =>
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
     .replace(/^export const /gm, 'const ');
 
-const calls = { umap: [], centroids: [] };
+const calls = { umap: [], centroids: [], background: [] };
 const control = { technology: 'Xenium', cells: {} };
 
 // Data loading and rendering are stubbed; the cell bookkeeping is real.
 const shims = `
   const ini_background_layer = () => ({});
+  const toggle_visibility_image_layers = () => {};
+  const toggle_background_layer_visibility = (layers, visible) => {
+    calls.background.push(visible);
+    layers.background_layer = { visible };
+  };
   const refresh_cell_layer_data = () => {};
   const set_point_cloud_cell_position_buffers = () => {};
   const set_point_cloud_centroid_override = (_viz_state, num_rows) => {
@@ -172,6 +177,7 @@ describe('switch_dataset with one AnnData for several datasets', () => {
   beforeEach(() => {
     calls.umap.length = 0;
     calls.centroids.length = 0;
+    calls.background.length = 0;
     control.technology = 'Xenium';
     control.cells = {
       'https://x/dsA/cell_metadata.parquet': ['cell1', 'cell2', 'cell3'],
@@ -210,5 +216,18 @@ describe('switch_dataset with one AnnData for several datasets', () => {
     await switch_dataset(1, viz_state, deck_ist, layers_obj());
     expect(calls.centroids).toEqual([2]);
     expect(viz_state.cats.cell_cats).toEqual(['2', '2']);
+  });
+
+  it('hides the background made for a dataset when it was hidden', async () => {
+    // These datasets have no image, so their black background is hidden; the
+    // layer a switch makes starts visible.
+    const viz_state = make_viz_state();
+    viz_state.dimensions = { width: 10, height: 10 };
+    const layers = layers_obj();
+
+    await switch_dataset(1, viz_state, deck_ist, layers);
+    expect(viz_state.obs_store.viz_background_layer.get()).toBe(false);
+    expect(calls.background).toEqual([false]);
+    expect(layers.background_layer).toEqual({ visible: false });
   });
 });

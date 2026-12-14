@@ -38,10 +38,18 @@ def test_keys_offered_in_requests_and_views() -> None:
         offered = set(settings.ACTION_KEYS[name]) | set(settings.VIEW_KEYS[name])
         resolved = {s.key for s in settings.SETTINGS[name] if s.resolved}
         assert offered - resolved <= set(WIDGETS[name].APPLY_STATE_KEYS)
-    # Clerk may set every setting; a view leaves out edits and long name lists.
+    # Clerk may set every setting it is told about; a view leaves out edits and
+    # long name lists.
     for name in WIDGETS:
-        own = {s.key for s in settings.SETTINGS[name] if not s.resolved}
+        own = {s.key for s in settings.SETTINGS[name] if not s.resolved and s.text}
         assert own <= set(settings.ACTION_KEYS[name])
+    # The dataset a Landscape of several shows is the scientist's to change: a
+    # request's names are checked against the dataset shown.
+    untold = {s.key for s in settings.SETTINGS["landscape"] if not s.text}
+    assert untold == {"dataset"}
+    assert "dataset" not in settings.ACTION_KEYS["landscape"]
+    assert "dataset" not in settings.VIEW_KEYS["landscape"]
+    assert not {s.key for s in settings.SETTINGS["clustergram"] if not s.text}
     assert "selected_cells" not in settings.VIEW_KEYS["landscape"]
     assert "annotations" not in settings.VIEW_KEYS["clustergram"]
     assert "view" in settings.VIEW_KEYS["clustergram"]

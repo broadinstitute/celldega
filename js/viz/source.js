@@ -14,6 +14,8 @@ export const SOURCE_OPTIONS = {
   landscape: [
     'base_url',
     'base_urls',
+    // Several datasets side by side: [rows, cols] (see landscape_source).
+    'grid',
     'zarr_url',
     'zarr_layer',
     'technology',

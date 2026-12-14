@@ -208,6 +208,154 @@ describe('per-cell attributes (cell_attr columns)', () => {
   });
 });
 
+// One AnnData describing several datasets shown together (a group landscape,
+// or a Yearbook's portraits of datasets): their rows come grouped by dataset
+// (global_variables/dataset_cells.js), and the Landscape's own are the focused
+// dataset's.
+describe('a per-cell attribute over several datasets', () => {
+  // The first dataset has B and T cells, the second NK and Mono: no category
+  // in common. Cell x of the first has no row.
+  const GROUPS = [
+    { a: ['4', 'B'], b: ['4', 'T'], c: ['7', 'B'] },
+    { a: ['1', 'NK'], b: ['1', 'NK'], c: ['2', 'Mono'], d: ['2', 'NK'] },
+  ];
+  const NAMES = [
+    ['a', 'b', 'c', 'x'],
+    ['a', 'b', 'c', 'd'],
+  ];
+  // Colors given for one category of each dataset.
+  const GIVEN = { cell_type: { B: '#0000ff', Mono: '#00ff00' } };
+
+  // The Landscape with dataset `focus` in focus, as switch_dataset leaves it.
+  const make_grouped = (focus, { groups = GROUPS, given = GIVEN } = {}) => {
+    const model_state = { label_sets: {}, cell_attr_colors: given };
+    const viz_state = {
+      cells_by_dataset: { meta_cell: groups },
+      cats: {
+        inst_cell_attr: 'leiden',
+        color_dict_cluster: { 1: RED, 2: GREEN, 4: BLUE, 7: RED },
+        has_meta_cell: true,
+        meta_cell_attr: ['leiden', 'cell_type'],
+      },
+      model: { get: (key) => model_state[key] },
+    };
+    const show = (index) => {
+      api.reset_cell_attribute(viz_state.cats);
+      Object.assign(viz_state.cats, {
+        cell_names_array: NAMES[index],
+        meta_cell: groups[index],
+        cell_cats: NAMES[index].map(
+          (name) => groups[index][name]?.[0] ?? 'N.A.'
+        ),
+        cluster_counts: [],
+      });
+    };
+    show(focus);
+    return { viz_state, show };
+  };
+
+  test("colors cover every dataset's categories, given or not", () => {
+    const { viz_state } = make_grouped(0);
+    api.set_cell_attribute(viz_state, 'cell_type');
+    const colors = viz_state.cats.color_dict_cluster;
+
+    // Given colors, for a category of this dataset and one only the other has.
+    expect(colors.B).toEqual(BLUE);
+    expect(colors.Mono).toEqual(GREEN);
+    // The others by their rank over all the datasets (NK 3, B 2, Mono 1, T 1),
+    // of four categories: evenly spaced hues.
+    expect(colors.NK).toEqual([0, 10, 20]);
+    expect(colors.T).toEqual([150, 10, 20]);
+    // Cells without a row are gray, not ranked.
+    expect(colors['N.A.']).toEqual([128, 128, 128]);
+    expect(Object.keys(colors).sort()).toEqual([
+      'B',
+      'Mono',
+      'N.A.',
+      'NK',
+      'T',
+    ]);
+  });
+
+  test('counts stay those of the dataset in focus', () => {
+    const { viz_state, show } = make_grouped(0);
+    api.set_cell_attribute(viz_state, 'cell_type');
+    expect(viz_state.cats.cell_cats).toEqual(['B', 'T', 'B', 'N.A.']);
+    expect(viz_state.cats.cluster_counts).toEqual([
+      { name: 'B', value: 2 },
+      { name: 'T', value: 1 },
+      { name: 'N.A.', value: 1 },
+    ]);
+
+    show(1);
+    api.set_cell_attribute(viz_state, 'cell_type');
+    expect(viz_state.cats.cluster_counts).toEqual([
+      { name: 'NK', value: 3 },
+      { name: 'Mono', value: 1 },
+    ]);
+  });
+
+  test('a category keeps its color whichever dataset is in focus', () => {
+    const { viz_state, show } = make_grouped(0);
+    api.set_cell_attribute(viz_state, 'cell_type');
+    const first = { ...viz_state.cats.color_dict_cluster };
+
+    // The focus moves on (the clusters are shown again), then the attribute.
+    show(1);
+    expect(viz_state.cats.attribute).toBe('');
+    api.set_cell_attribute(viz_state, 'cell_type');
+    expect(viz_state.cats.color_dict_cluster).toEqual(first);
+
+    // The same in a Landscape that opened on the other dataset.
+    const other = make_grouped(1).viz_state;
+    api.set_cell_attribute(other, 'cell_type');
+    expect(other.cats.color_dict_cluster).toEqual(first);
+    // And back to the clusters, and to the attribute again.
+    api.set_cell_attribute(other, '');
+    api.set_cell_attribute(other, 'cell_type');
+    expect(other.cats.color_dict_cluster).toEqual(first);
+  });
+
+  test('without given colors every category still has one, in a fixed order', () => {
+    const { viz_state } = make_grouped(1, { given: {} });
+    api.set_cell_attribute(viz_state, 'cell_type');
+    // NK 3, B 2, then Mono before T (as many cells each: by name).
+    expect(viz_state.cats.color_dict_cluster).toEqual({
+      NK: [0, 10, 20],
+      B: [50, 10, 20],
+      Mono: [100, 10, 20],
+      T: [150, 10, 20],
+      'N.A.': [128, 128, 128],
+    });
+  });
+
+  test('values missing from rows are a category of their own', () => {
+    const groups = [{ a: ['4', 'B'] }, { a: ['1', 'nan'], b: ['1', null] }];
+    const { viz_state } = make_grouped(0, {
+      groups,
+      given: { cell_type: { 'N.A.': '#ff0000' } },
+    });
+    api.set_cell_attribute(viz_state, 'cell_type');
+    // Its given color, as any category's.
+    expect(viz_state.cats.color_dict_cluster['N.A.']).toEqual(RED);
+    expect(Object.keys(viz_state.cats.color_dict_cluster).sort()).toEqual([
+      'B',
+      'N.A.',
+    ]);
+  });
+
+  test("one dataset's rows rank its own categories, as before", () => {
+    const viz_state = make_viz_state({ meta_cell: true });
+    api.set_cell_attribute(viz_state, 'cell_type');
+    // B 2, T 1, N.A. 1 (a cell without a value), in the cells' order.
+    expect(viz_state.cats.color_dict_cluster).toEqual({
+      B: BLUE,
+      T: [67, 10, 20],
+      'N.A.': [133, 10, 20],
+    });
+  });
+});
+
 describe('the attribute menu under CELL', () => {
   // A column: the row of the CELL button and slider, then the cell bars.
   const make_menu = (viz_state) => {

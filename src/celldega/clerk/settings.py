@@ -52,6 +52,14 @@ class Setting:
 
 SETTINGS: dict[str, tuple[Setting, ...]] = {
     "landscape": (
+        Setting(
+            "dataset",
+            actions=False,
+            views=False,
+            withheld="Clerk asks the scientist to bring another dataset into view: its "
+            "requests are checked against the dataset shown (cluster names, regions), "
+            "which a switch within a request would change",
+        ),
         Setting("clusters", '"clusters": ["A"] highlights clusters ([] clears the selection).'),
         Setting(
             "genes",

@@ -31,6 +31,7 @@ from .widget import (
     _hsv_to_hex,
     _local_dir_for_url,
     _RasterCapture,
+    _record_prefix_candidates,
     _StateSnapshots,
     _zarr_store_url,
 )
@@ -161,6 +162,10 @@ class _SpatialWidget(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidge
         # explicitly-passed binary payloads. Runs whether or not adata is given,
         # so those kwargs never leak into super().__init__ as unknown traits.
         extra_payloads = dict(self._consume_extra_kwargs(kwargs))
+
+        if adata is None and cell_name_prefix_setting:
+            # A linked widget may name cells by obs name ("<dataset>_<cell>").
+            _record_prefix_candidates(kwargs.get("base_urls"), kwargs.get("dataset_name") or "")
 
         if adata is not None:
             # With cell_name_prefix, obs names are "<dataset>_<cell>": find each

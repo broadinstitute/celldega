@@ -228,7 +228,17 @@ Each portrait works like a [Landscape](landscape/index.md), with the same
 control panel, gene search, and bars. With several datasets, only the dataset
 in focus (its title in bold) loads transcripts and cell boundaries; zoom in on
 another, or click one of its cells, to bring it into focus. The grid is as
-square as fits unless `rows` or `cols` set it, and it is not paged.
+square as fits unless `rows` or `cols` set it, and it is not paged. Portraits of
+several datasets color genes and cell attributes as a
+[group landscape](landscape/index.md#several-datasets-in-one-view) does: on one
+expression scale, and with one color per category in every dataset. Newly
+selected genes show in every portrait together, once each dataset has loaded
+them; a loading mark covers a portrait while its dataset loads.
+
+A [Snapshot](index.md#snapshots) of a multiverse Yearbook, or of portraits of
+datasets, records what its portraits show, and `dega.viz.from_png` reopens it as
+the same Yearbook, on the dataset that was in focus. Pass the AnnData again
+where its attributes came from one: `dega.viz.from_png(path, adata=adata)`.
 
 A Clustergram linked with [`dega.viz.spatial_clustergram`](../python/viz/api.md)
 works as it does with a Landscape, in the browser without a kernel. Its clusters

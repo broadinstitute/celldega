@@ -365,6 +365,53 @@ def _check_yearbook_entity(entity, colors: list, datasets: list, kwargs: dict) -
 _DATASET_INDEX_COLUMN = "__dataset_index__"
 
 
+def _dataset_label(base_urls, position: int) -> str:
+    """A dataset's name as its menu and a Landscape's state give it: its
+    ``base_urls`` entry's ``short_label``, else its ``label``."""
+    entry = base_urls[position] if position < len(base_urls or ()) else {}
+    entry = entry if isinstance(entry, dict) else {}
+    return str(entry.get("short_label") or entry.get("label") or f"DS-{position + 1}")
+
+
+def _dataset_position(base_urls, dataset) -> int:
+    """The position of the dataset an ``apply_state`` ``dataset`` names.
+
+    Args:
+        base_urls: The widget's datasets (``base_urls`` entries).
+        dataset: A position (from 0) or a name: a dataset's ``short_label`` or,
+            where no short name matches, its ``label``.
+
+    Returns:
+        int: The dataset's position in ``base_urls``.
+
+    Raises:
+        ValueError: For a position or a name no dataset has, or a name several share.
+    """
+    entries = [entry if isinstance(entry, dict) else {} for entry in base_urls or ()]
+    count = max(1, len(entries))
+    names = [_dataset_label(entries, position) for position in range(len(entries))]
+    listed = ", ".join(repr(name) for name in names) or "none named"
+    if isinstance(dataset, numbers.Integral) and not isinstance(dataset, bool):
+        if 0 <= dataset < count:
+            return int(dataset)
+        raise ValueError(
+            f"dataset takes 0 to {count - 1}, a dataset's position in base_url, or its "
+            f"name ({listed}); not {dataset}."
+        )
+    if not isinstance(dataset, str) or not dataset:
+        raise ValueError("dataset must be a dataset's name or its position (from 0)")
+    found = [position for position, name in enumerate(names) if name == dataset] or [
+        position for position, entry in enumerate(entries) if entry.get("label") == dataset
+    ]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise ValueError(
+            f"several datasets are named {dataset!r}; give its position in base_url (from 0)"
+        )
+    raise ValueError(f"no dataset is named {dataset!r}; the datasets are: {listed}")
+
+
 def _dataset_names(base_urls, dataset_name: str = "") -> list[list[str]]:
     """Each dataset's names an obs name prefix may use: a ``base_urls`` entry's
     ``short_label`` (which ``dataset_names`` sets) and ``label``, and with a single
@@ -382,7 +429,7 @@ def _dataset_names(base_urls, dataset_name: str = "") -> list[list[str]]:
 
 def _match_dataset_prefixes(
     names: pd.Series, candidates: list[list[str]]
-) -> tuple[np.ndarray, np.ndarray, list[str | None]]:
+) -> tuple[np.ndarray, np.ndarray, list[list[str]]]:
     """Match each name to the dataset whose name, followed by ``_``, starts it.
 
     Longer dataset names are tried first, so ``"a_b_cell1"`` belongs to a dataset
@@ -395,7 +442,8 @@ def _match_dataset_prefixes(
 
     Returns:
         Each name's dataset index (-1 for none), the name without its prefix
-        (None for none), and each dataset's most used prefix (None for none).
+        (None for none), and each dataset's prefixes found in the names, the
+        most used first (empty for none).
     """
     owner: dict[str, int | None] = {}
     for index, prefixes in enumerate(candidates):
@@ -422,12 +470,12 @@ def _match_dataset_prefixes(
         for head, count in pd.Series(heads[hit][named]).value_counts().items():
             used[head[:-1]] = used.get(head[:-1], 0) + int(count)
 
-    prefixes: list[str | None] = [None] * len(candidates)
+    found: list[list[str]] = [[] for _ in candidates]
     for prefix, _count in sorted(used.items(), key=lambda item: -item[1]):
         index = owner[prefix]
-        if index is not None and prefixes[index] is None:
-            prefixes[index] = prefix
-    return dataset, bare, prefixes
+        if index is not None:
+            found[index].append(prefix)
+    return dataset, bare, found
 
 
 class _CellNames:
@@ -449,7 +497,11 @@ class _CellNames:
         rows: Positions of the obs rows kept, or None for all of them.
         names: The kept rows' cell names in their DegaFiles.
         dataset: The kept rows' dataset indices with several datasets, else None.
-        prefixes: Each dataset's prefix found in the obs names (None for none).
+        prefixes: Each dataset's prefix found in the obs names, the most used
+            one (None for none).
+        found: Each dataset's prefixes found in the obs names, the most used
+            first: a dataset's cells may be named by its ``short_label`` and by
+            its ``label``.
     """
 
     def __init__(self, obs_names, base_urls=(), dataset_name: str = "", enabled: bool = True):
@@ -458,19 +510,22 @@ class _CellNames:
         self.rows: np.ndarray | None = None
         self.dataset: np.ndarray | None = None
         self.prefixes: list[str | None] = [None] * len(candidates)
+        self.found: list[list[str]] = [[] for _ in candidates]
         self.names = obs_names
         if not enabled:
             return
 
         values = pd.Series(obs_names.astype(str))
         several = len(candidates) > 1
-        dataset, bare, prefixes = _match_dataset_prefixes(values, candidates)
+        dataset, bare, found = _match_dataset_prefixes(values, candidates)
+        prefixes = [each[0] if each else None for each in found]
         kept = np.flatnonzero(dataset >= 0)
         if len(kept):
             self.rows = kept
             self.names = pd.Index(bare[kept], name=obs_names.name)
             self.dataset = dataset[kept].astype(np.int32) if several else None
             self.prefixes = prefixes
+            self.found = found
             missing = [index for index, prefix in enumerate(prefixes) if prefix is None]
             if several and missing:
                 described = "; ".join(
@@ -526,11 +581,30 @@ class _CellNames:
 
     def record_prefixes(self, base_urls) -> None:
         """Note each dataset's prefix in its ``base_urls`` entry
-        (``cell_name_prefix``): the front end keeps the cells a linked widget
-        names by obs name to those of the dataset on screen."""
-        for entry, prefix in zip(base_urls or (), self.prefixes, strict=False):
+        (``cell_name_prefix``, and ``cell_name_prefixes`` where its cells use
+        several): the front end keeps the cells a linked widget names by obs name
+        to those of the dataset on screen."""
+        for entry, prefix, found in zip(base_urls or (), self.prefixes, self.found, strict=False):
             if prefix and isinstance(entry, dict):
                 entry["cell_name_prefix"] = prefix
+                if len(found) > 1:
+                    entry["cell_name_prefixes"] = list(found)
+
+
+def _record_prefix_candidates(base_urls, dataset_name: str = "") -> None:
+    """Without an AnnData to find the datasets' prefixes in, note in each
+    ``base_urls`` entry the names its cells' prefix may be
+    (``cell_name_candidates``, see :func:`_dataset_names`).
+
+    A linked widget may still name cells by obs name (``"<dataset>_<cell>"``, a
+    Clustergram of single cells): the front end then finds a name's dataset by
+    the longest of these names starting it, as :class:`_CellNames` does, rather
+    than cutting the name at its first ``_``.
+    """
+    candidates = _dataset_names(base_urls, dataset_name)
+    for entry, names in zip(base_urls or (), candidates, strict=False):
+        if names and isinstance(entry, dict):
+            entry["cell_name_candidates"] = list(names)
 
 
 def _quote_prefixes(names: list[str]) -> str:
@@ -590,7 +664,12 @@ def _snapshot_attachment(snapshot, *, note=None, title=None, size: int = 1024) -
 
     from PIL import Image
 
-    from ..clerk.llm import format_clustergram_state, format_landscape_state, format_yearbook_state
+    from ..clerk.llm import (
+        format_clustergram_state,
+        format_dataset_portraits,
+        format_landscape_state,
+        format_yearbook_state,
+    )
     from .screenshots import Screenshot, read_png_record
     from .snapshot_widget import Snapshot
 
@@ -637,17 +716,38 @@ def _snapshot_attachment(snapshot, *, note=None, title=None, size: int = 1024) -
     for panel in record.get("widgets") or []:
         if not isinstance(panel, dict):
             continue
-        kind = str((panel.get("source") or {}).get("widget") or "")
+        source = panel.get("source") if isinstance(panel.get("source"), dict) else {}
+        kind = str(source.get("widget") or "")
         name = _ATTACHED_WIDGETS.get(kind, kind.lower() or "view")
         widgets.append(name)
         observed = panel.get("observed_state")
+        saved = panel.get("snapshot") if isinstance(panel.get("snapshot"), dict) else {}
+        # A Yearbook of datasets (also a multiverse Yearbook) is drawn as a
+        # Landscape is: its state and its saved view are a Landscape's.
+        of_datasets = name == "yearbook" and "landscape" in (
+            (observed or {}).get("kind") if isinstance(observed, dict) else None,
+            saved.get("kind"),
+        )
         try:
-            text = formatters[name](observed) if name in formatters and observed else ""
+            if of_datasets:
+                browser = saved.get("source") if isinstance(saved.get("source"), dict) else {}
+                options = {**(browser.get("options") or {}), **(source.get("options") or {})}
+                text = "\n".join(
+                    part
+                    for part in (
+                        format_dataset_portraits(options),
+                        format_landscape_state(observed) if observed else "",
+                    )
+                    if part
+                )
+            else:
+                text = formatters[name](observed) if name in formatters and observed else ""
         except Exception:  # an older or unusual record: the image still goes
             text = ""
         if text:
             states.append((name, text))
-        if panel.get("snapshot") and name in _EVIDENCE_VIEW_WIDGETS:
+        # Clerk's Yearbook shows portraits of cells: it cannot show this view again.
+        if panel.get("snapshot") and name in _EVIDENCE_VIEW_WIDGETS and not of_datasets:
             views[name] = panel["snapshot"]
     # Of several views, each state says whose it is (the first one's too).
     several = len(widgets) > 1
@@ -1570,6 +1670,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
     #: Keys :meth:`apply_state` understands.
     APPLY_STATE_KEYS = (
+        "dataset",
         "clusters",
         "genes",
         "view",
@@ -1614,6 +1715,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         Args:
             changes: Any of:
 
+                - ``dataset``: with several datasets, the one to show: its name (as
+                  the dataset menu gives it) or its position in ``base_url``, from
+                  0. Like its dataset menu or, of datasets side by side
+                  (``grid``), like bringing it into focus. It is shown before the
+                  other changes apply; they are then about that dataset.
                 - ``clusters``: cluster names to select / highlight (exactly; ``[]``
                   clears the selection), like clicking cluster bars.
                 - ``genes``: genes to color cells by (up to 20; ``[]`` returns to
@@ -1628,6 +1734,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 - ``xy``: ``{"genes": [x_gene, y_gene], "scale": "linear" | "log1p"}``
                   for the XY expression view (up to two genes).
                 - ``layers``: booleans for image, cells, transcripts, neighborhoods.
+                  At intermediate zoom, where TRX loads transcripts on demand,
+                  ``transcripts`` loads them; ``transcripts_on_demand`` says
+                  so apart from showing the layer (``False`` leaves them unloaded,
+                  as a saved view records).
                 - ``channels``: ``{name: {"visible": bool, "intensity": 0..100}}``.
                 - ``sliders``: cell/nbhd values and ``trx: {"size": ..., "opacity": ...}``.
                 - ``image_source``: ``"primary"`` or ``"he"`` (when available).
@@ -1661,6 +1771,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
         browser: dict[str, Any] = {}
         described: list[str] = []
+        if "dataset" in changes:
+            position = _dataset_position(self.base_urls, changes["dataset"])
+            browser["dataset"] = position
+            described.append(f"showed dataset {_dataset_label(self.base_urls, position)}")
         for key in ("layers", "channels", "sliders"):
             if key in changes:
                 _validate_landscape_controls(key, changes[key])
@@ -1944,6 +2058,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         # covers several datasets (_CellNames.with_dataset).
         meta_cell_sent = None
         umap_sent = None
+
+        if adata is None and cell_name_prefix_setting:
+            # A linked widget may name cells by obs name ("<dataset>_<cell>").
+            _record_prefix_candidates(kwargs.get("base_urls"), kwargs.get("dataset_name") or "")
 
         if adata is not None:
             # Never mutate the caller's AnnData. Derive cell metadata from a
@@ -7289,10 +7407,19 @@ def _validate_landscape_controls(key: str, value: dict) -> None:
         )
 
     if key == "layers":
-        if set(value) - {"image", "cells", "transcripts", "neighborhoods"} or any(
-            not isinstance(v, bool) for v in value.values()
-        ):
-            raise ValueError("layers accepts image/cells/transcripts/neighborhoods booleans")
+        if set(value) - {
+            "image",
+            "cells",
+            "transcripts",
+            "neighborhoods",
+            "transcripts_on_demand",
+        } or any(not isinstance(v, bool) for v in value.values()):
+            raise ValueError(
+                "layers accepts image/cells/transcripts/neighborhoods (and "
+                "transcripts_on_demand) booleans"
+            )
+        if value.get("transcripts_on_demand") and value.get("transcripts") is False:
+            raise ValueError("transcripts_on_demand needs transcripts shown")
     elif key == "channels":
         for settings in value.values():
             if (

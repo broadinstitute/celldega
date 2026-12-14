@@ -640,7 +640,9 @@ Clustergram's matrices and columns.
 | Landscape | `clusters`, `genes` (up to 20), `zoom_to` (clusters, cells or a region Clerk found), `view`, `reset_view` (one of these three at a time), `space`, `cell_attribute`, `xy`, `layers`, `image_source`, `channels`, `sliders`, `selected_cells` | `selected_cells` |
 | Clustergram | `matrix`, `marker_level`, `mode`, `size`, `focus_gene`, `order`, `crop`, `view` (the heatmap camera), `dendrogram`, `selection`, `dendrogram_group`, and `categories` and `annotations` when you ask for labels | `dendrogram`, `selection`, `categories`, `annotations` |
 
-Clerk can set everything the widgets' setters take. A cited view leaves out edits
+Clerk can set everything the widgets' setters take but the dataset a Landscape of
+several shows (`dataset`): its requests are checked against the dataset shown, so
+it asks you to bring another one into view. A cited view leaves out edits
 (labels) and long lists of names; it selects a dendrogram group through
 `dendrogram_group`. **Your labels stay yours**: a request that would change or clear
 a Clustergram label you set (one Clerk didn't put there) is refused, and Clerk is

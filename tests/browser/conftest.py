@@ -164,21 +164,61 @@ def notebook(request, lab, browser):
         try:
             nb.run_all()
         except Exception:
-            print(f"Screenshot: {nb.screenshot('setup')}")
+            print(_failure_notes(nb, "setup"))
             raise
+        finally:
+            _note_recoveries(request.config, name, nb)
         yield nb
     finally:
         nb.close()
 
 
+def _note_recoveries(config, name: str, nb) -> None:
+    """Keep what the harness did to get a notebook running, for the run's summary:
+    a passing run says nothing else of a kernel it had to ask again or replace."""
+    notes = []
+    if nb.kernel_asks:
+        notes.append(f"its kernel was asked again {nb.kernel_asks} time(s) before it answered")
+    notes.extend(f"it was given a new kernel ({why})" for why in nb.new_kernels)
+    if nb.reruns:
+        notes.append(f"cells run again: {', '.join(nb.reruns)}")
+    if notes:
+        recoveries = getattr(config, "_celldega_recoveries", None)
+        if recoveries is None:
+            recoveries = config._celldega_recoveries = []
+        recoveries.append(f"{name}: {'; '.join(notes)}")
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    """List the notebooks the harness had to nudge (see README.md, "How they work")."""
+    recoveries = getattr(config, "_celldega_recoveries", None)
+    if recoveries:
+        terminalreporter.section("browser test notebooks that needed a nudge")
+        for line in recoveries:
+            terminalreporter.line(line)
+
+
+def _failure_notes(nb, name: str) -> str:
+    """Where a screenshot of the page was saved, and what its cells hold (the
+    screenshot shows only the part of the page in view)."""
+    notes = []
+    try:
+        notes.append(f"Screenshot: {nb.screenshot(name)}")
+    except Exception as error:
+        notes.append(f"No screenshot: {error}")
+    try:
+        notes.append(nb.describe())
+    except Exception as error:
+        notes.append(f"No description of the cells: {error}")
+    return "\n".join(notes)
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
-    """Save a screenshot of the page when a test fails, and say where it is."""
+    """When a test fails, save a screenshot of the page and report where it is and
+    what each cell holds."""
     outcome = yield
     report = outcome.get_result()
     nb = getattr(item, "funcargs", {}).get("notebook")
     if report.when == "call" and report.failed and nb is not None:
-        try:
-            report.sections.append(("browser", f"Screenshot: {nb.screenshot(item.name)}"))
-        except Exception as error:
-            report.sections.append(("browser", f"No screenshot: {error}"))
+        report.sections.append(("browser", _failure_notes(nb, item.name)))

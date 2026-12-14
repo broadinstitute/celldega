@@ -21,6 +21,7 @@ import {
   zoom_to_fit,
 } from '../deck-gl/core/zoom_limits';
 import { ini_background_layer } from '../deck-gl/layers/background_layer';
+import { is_cluster_color_mode } from '../deck-gl/layers/cell_color';
 import {
   get_point_cloud_cell_radius,
   ini_cell_layer,
@@ -72,7 +73,11 @@ import {
 import { get_layers_list } from '../deck-gl/utils/layers_ist';
 import { ini_cache } from '../global_variables/cache';
 import { update_cat, update_selected_cats } from '../global_variables/cat';
-import { update_cell_exp_array } from '../global_variables/cell_exp_array';
+import {
+  cell_exp_display_max,
+  rescale_cell_exp_array,
+  update_cell_exp_array,
+} from '../global_variables/cell_exp_array';
 import { has_dataset_rows } from '../global_variables/dataset_cells';
 import { options, set_options } from '../global_variables/fetch_options';
 import { set_global_base_url } from '../global_variables/global_base_url';
@@ -114,7 +119,7 @@ import { add_pins_control } from '../ui/pins';
 import { toggle_slider, set_image_layer_sliders } from '../ui/sliders';
 import { switch_dataset } from '../ui/switch_dataset';
 import { get_img_layer_visible } from '../ui/text_buttons';
-import { sync_trx_button } from '../ui/trx_handle';
+import { sync_trx_button, update_expression_note } from '../ui/trx_handle';
 import { make_ist_ui_container } from '../ui/ui_containers';
 import { collapse_view_modes } from '../ui/view_mode_menu';
 import { initialize_expression_scatter } from '../umap/expression_scatter';
@@ -140,12 +145,15 @@ import {
   dataset_grid_view,
   grid_frame_size,
   ini_dataset_grid,
+  load_expression_beside,
   make_dataset_loading_marks,
   on_dataset_grid_view,
   refocus_dataset_grid,
+  shared_expression_max,
 } from './landscape_datasets';
 import {
   apply_landscape_state,
+  dataset_index_of,
   get_landscape_state,
   get_landscape_replay_state,
   wait_for_expression,
@@ -157,6 +165,7 @@ import {
   create_snapshot_api,
   landscape_identity,
   landscape_source,
+  yearbook_datasets_source,
 } from './snapshot';
 import { announce_view, listen_for_view_requests } from './view_requests';
 import {
@@ -1055,21 +1064,59 @@ export const landscape_ist = async (
         ),
       });
     };
-    // A loading mark over each dataset of a grid while it loads: placed after
-    // each frame, and when the focused dataset's genes start or end loading.
-    const marks = datasets.stacked
-      ? null
-      : make_dataset_loading_marks(root, viz_state, deck_ist);
-    if (marks) {
-      viz_state.cats.on_loading_genes = marks.update;
-      deck_ist.setProps({ onAfterRender: marks.update });
-      cleanup_callbacks.push(() => {
-        // A gene load that ends later has no marks to place.
-        if (viz_state.cats.on_loading_genes === marks.update)
-          viz_state.cats.on_loading_genes = null;
-        marks.remove();
+    // Expression is drawn on one scale in every dataset: the focused dataset's
+    // cells take the max the datasets share (shared_expression_max), and are
+    // scaled again when another dataset's expression arrives with a larger one.
+    viz_state.cats.shared_cell_exp_max = () =>
+      shared_expression_max(datasets, viz_state);
+    datasets.recolor_focused = () => {
+      const { cats } = viz_state;
+      if (
+        viz_state.disposed ||
+        viz_state.obs_store.dataset_switching.get() ||
+        is_cluster_color_mode(cats)
+      )
+        return;
+      rescale_cell_exp_array(cats);
+      refresh_cell_layer_data(viz_state.layers_obj || layers_obj, viz_state, {
+        updateTriggers: {
+          getFillColor: [
+            viz_state.selection_token,
+            cats.cell_exp_scale,
+            cell_exp_display_max(cats),
+          ],
+        },
       });
-    }
+      update_expression_note(viz_state);
+    };
+    // Newly selected genes load in every dataset before any shows them: the
+    // focused dataset's load waits for the others' (update_cell_exp_array).
+    viz_state.cats.load_expression_beside = (genes) =>
+      load_expression_beside(datasets, viz_state, genes);
+    cleanup_callbacks.push(() => {
+      viz_state.cats.shared_cell_exp_max = null;
+      viz_state.cats.load_expression_beside = null;
+    });
+    // A loading mark over each dataset while it loads (in a grid, where the
+    // dataset is drawn; in a Yearbook, in its portrait): placed after each
+    // frame, and when the focused dataset's genes start or end loading.
+    const marks = make_dataset_loading_marks(root, viz_state, deck_ist);
+    viz_state.cats.on_loading_genes = marks.update;
+    deck_ist.setProps({ onAfterRender: marks.update });
+    // A load that ends redraws the datasets. Its mark goes then, whether or
+    // not a frame follows: a dataset waiting for the others' genes is drawn
+    // as it was.
+    const redraw_datasets = datasets.redraw;
+    datasets.redraw = () => {
+      redraw_datasets();
+      marks.update();
+    };
+    cleanup_callbacks.push(() => {
+      // A gene load that ends later has no marks to place.
+      if (viz_state.cats.on_loading_genes === marks.update)
+        viz_state.cats.on_loading_genes = null;
+      marks.remove();
+    });
     // The focus a resting camera is about to bring (on_dataset_grid_view).
     cleanup_callbacks.push(() => clearTimeout(datasets.focus_timer));
     // Bring a dataset into focus, as the dataset menu does; it shows a loading
@@ -1082,12 +1129,12 @@ export const landscape_ist = async (
       )
         return;
       datasets.focusing = index;
-      marks?.update();
+      marks.update();
       try {
         await switch_dataset(index, viz_state, deck_ist, layers_obj);
       } finally {
         datasets.focusing = null;
-        marks?.update();
+        marks.update();
       }
       viz_state.refresh_viewport?.();
     };
@@ -1856,6 +1903,31 @@ export const landscape_ist = async (
      * @returns {Promise<string[]>} What changed.
      */
     get_replay_state: () => get_landscape_replay_state(viz_state),
+    /**
+     * Show another of several datasets, as its menu does or, of datasets side
+     * by side, as bringing it into focus does. A switch under way ends first.
+     * @param {number} index - The dataset's position.
+     */
+    show_dataset: async (index) => {
+      const { dataset_switching, current_dataset_index } = viz_state.obs_store;
+      if (dataset_switching.get())
+        await new Promise((resolve) => {
+          const stop = dataset_switching.subscribe(
+            (switching) => {
+              if (switching) return;
+              stop();
+              resolve();
+            },
+            { immediate: false }
+          );
+        });
+      if (finalized || index === current_dataset_index.get()) return;
+      if (viz_state.dataset_grid?.focus)
+        await viz_state.dataset_grid.focus(index);
+      else await switch_dataset(index, viz_state, deck_ist, layers_obj);
+      if (!finalized && current_dataset_index.get() !== index)
+        throw new Error('the dataset could not be shown');
+    },
     apply_state: (changes = {}, { timeout_ms = 30000 } = {}) => {
       const canvas = deck_ist.getCanvas?.();
       // The view changes: linked Snapshot cards drop their "shown" mark (a
@@ -1870,6 +1942,7 @@ export const landscape_ist = async (
               deck: deck_ist,
               layers_obj,
               update_view_state: landscape.update_view_state,
+              show_dataset: landscape.show_dataset,
               // With panels, a view is framed in one panel.
               size: view_size(
                 viz_state,
@@ -1927,6 +2000,27 @@ export const landscape_ist = async (
         await wait_for_canvas(deck_ist, () => finalized);
         await wait_for_operation(() => wait_for_expression(viz_state));
       },
+      // A saved view of another dataset than the one shown (of several): its
+      // identity is that dataset's, so it shows first; the one shown before
+      // returns if the view is not of this Landscape's data after all. Views
+      // saved before the dataset was a replay setting name it in what they
+      // observed.
+      prepare: async (snapshot) => {
+        const saved =
+          snapshot.state?.dataset ?? snapshot.observed_state?.dataset?.index;
+        if (saved === undefined || saved === null) return null;
+        const shown = viz_state.obs_store.current_dataset_index.get();
+        let index;
+        try {
+          index = dataset_index_of(viz_state, saved);
+        } catch {
+          // Not a dataset of this Landscape: the identity check says so.
+          return null;
+        }
+        if (index === shown) return null;
+        await landscape.show_dataset(index);
+        return () => landscape.show_dataset(shown);
+      },
       // While a saved view (a Snapshot card, a pin, Clerk's evidence) loads: the
       // visualization dims under the Celldega mark until its layers are ready.
       busy: () => show_loading(root, { overlay: true, delay: 150 }),
@@ -1937,7 +2031,15 @@ export const landscape_ist = async (
       apply_state: landscape.apply_state,
       get_replay_state: landscape.get_replay_state,
       identity: () => landscape_identity(viz_state),
-      source: () => landscape_source(viz_state),
+      // A Yearbook of datasets is drawn here too: its saved views are a
+      // Landscape's, their source a Yearbook's.
+      source: () =>
+        model_option('entity') === 'dataset'
+          ? yearbook_datasets_source(viz_state, {
+              width: deck_ist.getCanvas()?.clientWidth,
+              height: deck_ist.getCanvas()?.clientHeight,
+            })
+          : landscape_source(viz_state),
       // CSS pixels: the camera framing depends on them, not on the device pixel
       // ratio. With panels, the camera frames one panel.
       viewport: () =>

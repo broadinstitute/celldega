@@ -173,6 +173,59 @@ def test_one_dataset_named_like_a_prefix_keeps_its_cells() -> None:
     assert warned == []
 
 
+def test_every_prefix_a_datasets_cells_use_is_recorded() -> None:
+    """Some of a dataset's obs names carry its short name, others its label: the
+    front end reads both (a linked widget's cells, by obs name)."""
+    names = ["A_cell1", "A_cell2", "Section A_cell3", "B_cell1"]
+    datasets = [
+        {"url": URLS[0], "label": "Section A", "short_label": "A"},
+        {"url": URLS[1], "label": "Section B", "short_label": "B"},
+    ]
+    landscape, warned = _landscape(_adata(names, ["0", "1", "2", "0"]), base_url=datasets)
+
+    sent = _read(landscape.meta_cell_parquet)
+    assert _shown(sent, 0) == {"cell1": "0", "cell2": "1", "cell3": "2"}
+    first, second = landscape.base_urls
+    # The most used one first.
+    assert first["cell_name_prefix"] == "A"
+    assert first["cell_name_prefixes"] == ["A", "Section A"]
+    assert second["cell_name_prefix"] == "B"
+    assert "cell_name_prefixes" not in second
+    assert "cell_name_candidates" not in first
+    assert warned == []
+
+
+@pytest.mark.parametrize("widget_class", [Landscape, CellCloud])
+def test_without_an_anndata_the_names_a_prefix_may_be_are_recorded(widget_class) -> None:
+    """A linked widget may still name cells by obs name: the front end reads them
+    by these names, the longest first, rather than cutting at the first "_"."""
+    extra = {"transform": np.eye(3)} if widget_class is Landscape else {}
+    technology = "Xenium" if widget_class is Landscape else "point-cloud"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        single = widget_class(
+            base_url=URLS[0],
+            dataset_name="sec_1",
+            cell_name_prefix=True,
+            technology=technology,
+            **extra,
+        )
+        several = widget_class(
+            base_url=URLS,
+            dataset_names=["a", "a_b"],
+            cell_name_prefix=True,
+            technology=technology,
+            **extra,
+        )
+        plain = widget_class(base_url=URLS, technology=technology, **extra)
+
+    assert single.base_urls[0]["cell_name_candidates"] == ["DS-1", "Dataset 1", "sec_1"]
+    assert [entry["cell_name_candidates"] for entry in several.base_urls] == [["a"], ["a_b"]]
+    assert all("cell_name_prefix" not in entry for entry in several.base_urls)
+    # Not without cell_name_prefix: names are DegaFiles names already.
+    assert all("cell_name_candidates" not in entry for entry in plain.base_urls)
+
+
 def test_names_are_unchanged_without_cell_name_prefix() -> None:
     landscape = Landscape(
         technology="Xenium",

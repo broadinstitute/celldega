@@ -8,11 +8,18 @@
 const fs = require('fs');
 const path = require('path');
 
+// The source of a module, as plain script: its imports come from the modules
+// read before it.
+const read = (file) =>
+  fs
+    .readFileSync(path.join(__dirname, '..', file), 'utf8')
+    .replace(/^import [\s\S]*?;\n/gm, '')
+    .replace(/^export const /gm, 'const ');
+
 const { cells_of_dataset, names_tell_datasets, yearbook_of_datasets } =
   new Function(
-    `${fs
-      .readFileSync(path.join(__dirname, '../viz/yearbook_datasets.js'), 'utf8')
-      .replace(/^export const /gm, 'const ')}
+    `${read('global_variables/dataset_cells.js')}
+     ${read('viz/yearbook_datasets.js')}
      return { cells_of_dataset, names_tell_datasets, yearbook_of_datasets };`
   )();
 
@@ -24,6 +31,11 @@ const PREFIXED = [
 const PLAIN = [
   { url: 'https://host/S1', label: 'S1' },
   { url: 'https://host/S2', label: 'S2' },
+];
+// A dataset whose name, with "_", starts another's.
+const NESTED = [
+  { url: 'https://host/a', label: 'a', cell_name_prefix: 'a' },
+  { url: 'https://host/a_b', label: 'a_b', cell_name_prefix: 'a_b' },
 ];
 
 // A widget model: values, change listeners, and what was saved.
@@ -97,6 +109,40 @@ describe('cells_of_dataset', () => {
   it('has none for a dataset whose prefix is unknown', () => {
     const datasets = [PREFIXED[0], PLAIN[1]];
     expect(cells_of_dataset(['S1_cell1'], datasets, 1, 0)).toEqual([]);
+  });
+
+  it('gives a name to the dataset with the longest prefix starting it', () => {
+    // "a_b_cell2" is cell2 of "a_b", not b_cell2 of "a" (as Python reads it).
+    const names = ['a_cell1', 'a_b_cell2', 'a_bcell3', 'a_b_'];
+    expect(cells_of_dataset(names, NESTED, 0, 0)).toEqual([
+      'cell1',
+      'bcell3',
+      'b_',
+    ]);
+    expect(cells_of_dataset(names, NESTED, 1, 0)).toEqual(['cell2']);
+    // The same whichever order the datasets come in.
+    const reversed = [...NESTED].reverse();
+    expect(cells_of_dataset(names, reversed, 1, 0)).toEqual([
+      'cell1',
+      'bcell3',
+      'b_',
+    ]);
+    expect(cells_of_dataset(names, reversed, 0, 0)).toEqual(['cell2']);
+  });
+
+  it('gives no dataset a name whose prefix two datasets share', () => {
+    const shared = [
+      { url: 'https://host/1', cell_name_prefix: 'S' },
+      { url: 'https://host/2', cell_name_prefix: 'S' },
+    ];
+    expect(names_tell_datasets(['S_cell1'], shared)).toBe(false);
+    // Read as names of the dataset they arrived in, as any other name.
+    expect(cells_of_dataset(['S_cell1'], shared, 0, 1)).toEqual([]);
+    expect(cells_of_dataset(['S_cell1'], shared, 1, 1)).toEqual(['S_cell1']);
+  });
+
+  it('needs a cell name after the prefix', () => {
+    expect(names_tell_datasets(['S1_', 'S1'], PREFIXED)).toBe(false);
   });
 });
 

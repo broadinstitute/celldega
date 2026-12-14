@@ -12,7 +12,7 @@
  * query, and the cells Python named.
  */
 
-const prefix_of = (dataset) => dataset?.cell_name_prefix || '';
+import { dataset_name_reader } from '../global_variables/dataset_cells';
 
 /**
  * Whether `names` are AnnData obs names that tell their dataset,
@@ -25,20 +25,17 @@ const prefix_of = (dataset) => dataset?.cell_name_prefix || '';
  * @returns {boolean}
  */
 export const names_tell_datasets = (names, datasets) => {
-  const heads = datasets.map(prefix_of).filter(Boolean);
-  return (
-    heads.length > 0 &&
-    (names || []).some((name) =>
-      heads.some((head) => String(name).startsWith(`${head}_`))
-    )
-  );
+  const read = dataset_name_reader(datasets);
+  return (names || []).some((name) => read(String(name)) !== null);
 };
 
 /**
  * The cells of `names` that are in dataset `index`, as its DegaFiles name them.
  *
  * Obs names that tell their dataset: a dataset keeps its own, without the
- * prefix. Other names belong to the dataset shown when they arrived, `origin`.
+ * prefix (the longest prefix starting a name is its dataset's, see
+ * dataset_name_reader). Other names belong to the dataset shown when they
+ * arrived, `origin`.
  *
  * @param {string[]} names - Cell names.
  * @param {Array<{cell_name_prefix?: string}>} datasets - The `base_urls`.
@@ -48,15 +45,9 @@ export const names_tell_datasets = (names, datasets) => {
  */
 export const cells_of_dataset = (names, datasets, index, origin) => {
   const list = Array.isArray(names) ? names.map(String) : [];
-  if (!names_tell_datasets(list, datasets)) {
-    return index === origin ? list : [];
-  }
-  const prefix = prefix_of(datasets[index]);
-  if (!prefix) return [];
-  const head = `${prefix}_`;
-  return list
-    .filter((name) => name.startsWith(head))
-    .map((name) => name.slice(head.length));
+  const found = list.map(dataset_name_reader(datasets));
+  if (!found.some(Boolean)) return index === origin ? list : [];
+  return found.filter((each) => each?.index === index).map((each) => each.cell);
 };
 
 /**

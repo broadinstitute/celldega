@@ -97,8 +97,9 @@ capture:
 
 | Visualization | Identity |
 | --- | --- |
-| Landscape (and the spatial clouds) | Cell names, gene names and each cell's cluster label (with the cluster attribute), each as a count and a fast hash |
-| Yearbook | Landscape identity plus portrait grid rows, columns, size and gap |
+| Landscape (and the spatial clouds) | Cell names, gene names and each cell's cluster label (with the cluster attribute), each as a count and a fast hash. With several datasets, those of the dataset shown: the view's `state` records which (`dataset`), and restoring it shows that dataset first, then compares |
+| Yearbook (portraits of cells) | Landscape identity plus portrait grid rows, columns, size and gap |
+| Yearbook (a multiverse, or portraits of datasets) | Landscape identity of the dataset in focus. It is drawn as a Landscape is, so its saved view has `kind: "landscape"` and its `source` names the Yearbook |
 | Clustergram | Row names and column names, each as a count and a fast hash |
 
 Restoring onto other cells, genes, clusterings, rows or columns is refused. Hashes
@@ -190,6 +191,12 @@ data identity and canvas size. Pass `allow_resize=True` only when accepting the
 different field of view implied by a different canvas size. The original renderer
 version is recorded; exact pixel equality across versions or GPUs is not promised.
 
+A Landscape of several datasets reopens on the dataset its view was taken of, and
+a group landscape with its datasets side by side in the same grid (the `grid` its
+source records; pass `grid=` to lay them out otherwise). At intermediate zoom,
+transcripts and cell boundaries load again only if a click on TRX had loaded them
+when the view was saved (`layers.transcripts_on_demand`).
+
 Each call opens one panel. For a composite Snapshot, use `panel=0`, `panel=1`,
 and so on to reopen its widgets separately; cross-widget links must be reconnected.
 An existing widget with its data already loaded can instead use
@@ -210,6 +217,11 @@ const cgm = await celldega.from_png(otherContainer, file, { network });
 `from_png` resolves after restoration succeeds and rejects on failure. It accepts
 `panel`, `allow_resize`, and constructor options, including a replacement source.
 `read_png` accepts a `File`, `Blob`, `ArrayBuffer`, or `Uint8Array`.
+
+A web page reopens a Landscape or a Clustergram. A Yearbook's PNG reopens in
+Python: `dega.viz.from_png` constructs portraits of cells, a multiverse Yearbook
+or portraits of datasets from the recorded `entity`, attributes and grid, and the
+browser `from_png` rejects it by name.
 
 ### What the PNG stores
 

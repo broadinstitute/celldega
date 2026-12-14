@@ -10,7 +10,9 @@ import pytest
 try:
     import anndata as ad
 
-    from celldega.viz import Landscape
+    from celldega.viz import Landscape, from_png, load_snapshot
+    from celldega.viz.screenshots import save_from_browser
+    from tests.unit.test_viz.test_screenshot import _png
 except Exception as e:  # pragma: no cover - if deps missing skip
     pytest.skip(f"celldega modules unavailable: {e}", allow_module_level=True)
 
@@ -112,3 +114,84 @@ def test_rejects_a_grid_too_small_for_the_datasets() -> None:
 def test_rejects_point_clouds() -> None:
     with pytest.raises(ValueError, match="point-cloud"):
         Landscape(technology="point-cloud", base_url=URLS, transform=np.eye(3), grid=True)
+
+
+def _snap(landscape: Landscape, folder, *, dataset: int, grid=None):
+    """Save ``landscape``'s Snapshot as its SNAP button does, with the dataset at
+    position ``dataset`` in focus; returns the PNG's path. The browser records
+    the grid drawn (js/viz/snapshot.js, ``landscape_source``) and, in the replay
+    settings, the dataset shown."""
+    landscape.snapshot_dir = folder
+    options = {"base_url": landscape.base_urls[dataset]["url"], "technology": "Xenium"}
+    if grid:
+        options["grid"] = grid
+    view = {
+        "schema": "celldega.view",
+        "version": 2,
+        "kind": "landscape",
+        "identity": {"revision": "", "cells": {"count": 4, "hash": "0" * 14}},
+        "viewport": {"width": 900, "height": 600},
+        "source": {"widget": "Landscape", "options": options, "requires_data": False},
+        "state": {
+            "dataset": dataset,
+            "space": "spatial",
+            "view": {"target": [10.0, 20.0, 0], "zoom": -2.0},
+        },
+        "observed_state": {"kind": "landscape"},
+        "image": {"png": _png(30, 20), "view_state": {"zoom": -2}},
+    }
+    return save_from_browser(landscape, {"snapshot": view, "title": "Cohort"})
+
+
+def test_a_snapshot_reopens_with_its_datasets_side_by_side(tmp_path) -> None:
+    landscape = _landscape(dataset_names=["A", "B", "C"], grid=(1, 3))
+    path = _snap(landscape, tmp_path, dataset=1, grid=[1, 3])
+
+    recorded = load_snapshot(path)["widgets"][0]["source"]
+    assert recorded["options"]["grid"] == [1, 3]
+
+    reopened = from_png(path, transform=np.eye(3))
+    try:
+        assert isinstance(reopened, Landscape)
+        assert reopened.grid_shape == [1, 3]
+        assert [entry["url"] for entry in reopened.base_urls] == URLS
+        assert [entry["short_label"] for entry in reopened.base_urls] == ["A", "B", "C"]
+        # Its browser brings the dataset that was in focus forward before it
+        # compares the saved view's data with what is loaded.
+        queued = reopened._initial_snapshot
+        assert queued["event"] == "restore_snapshot"
+        assert queued["snapshot"]["state"]["dataset"] == 1
+    finally:
+        landscape.close()
+        reopened.close()
+
+
+def test_the_grid_python_made_is_recorded_without_the_browsers(tmp_path) -> None:
+    """A PNG whose browser source has no grid (saved before it recorded one)."""
+    landscape = _landscape(grid=True)
+    path = _snap(landscape, tmp_path, dataset=0)
+
+    reopened = from_png(path, transform=np.eye(3))
+    try:
+        assert reopened.grid_shape == [2, 2]
+    finally:
+        landscape.close()
+        reopened.close()
+
+
+def test_datasets_shown_one_at_a_time_reopen_that_way(tmp_path) -> None:
+    landscape = _landscape()
+    path = _snap(landscape, tmp_path, dataset=2)
+
+    assert "grid" not in load_snapshot(path)["widgets"][0]["source"]["options"]
+    reopened = from_png(path, transform=np.eye(3))
+    try:
+        assert reopened.grid_shape == []
+        assert len(reopened.base_urls) == 3
+        # A grid can still be asked for when reopening.
+        again = from_png(path, transform=np.eye(3), grid=(3, 1))
+        assert again.grid_shape == [3, 1]
+        again.close()
+    finally:
+        landscape.close()
+        reopened.close()

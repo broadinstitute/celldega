@@ -179,8 +179,10 @@ describe('landscape state', () => {
       { value: 'my labels', label: 'my labels', kind: 'labels' },
     ];
     viz.img = { he: {} };
+    viz.base_urls = [{ url: 'a', short_label: 'A' }, { url: 'b' }];
     expect(get_landscape_state(viz, { available: true }).available).toEqual({
       spaces: ['spatial', 'umap'],
+      datasets: ['A', 'DS-2'],
       clusters: {
         attribute: 'tissue',
         names: ['4', '5'],
@@ -293,6 +295,117 @@ describe('landscape state', () => {
         zoom_to: { clusters: ['4'] },
       })
     ).rejects.toThrow('spatial view');
+  });
+});
+
+describe('apply_landscape_state: dataset', () => {
+  const several = () => {
+    const viz_state = make_viz_state();
+    viz_state.base_urls = [
+      { url: 'a', label: 'Section A', short_label: 'A' },
+      { url: 'b', label: 'Section B', short_label: 'B' },
+      { url: 'c' },
+      { url: 'd', label: 'Section B', short_label: 'B2' },
+    ];
+    viz_state.obs_store.current_dataset_index = observable(0);
+    return viz_state;
+  };
+  // Showing a dataset replaces its cells: c7 is only in the second one.
+  const context = (viz_state, order = []) => ({
+    layers_obj: {},
+    update_view_state: jest.fn(),
+    size: {},
+    show_dataset: jest.fn(async (index) => {
+      order.push(`dataset ${index}`);
+      viz_state.obs_store.current_dataset_index.set(index);
+      viz_state.cats.cell_name_to_index_map = new Map([['c7', 0]]);
+    }),
+  });
+
+  test('a saved view names the dataset shown, of several', () => {
+    const { get_landscape_replay_state } = load_landscape_state(make_shims());
+    const viz_state = make_viz_state();
+    expect('dataset' in get_landscape_replay_state(viz_state)).toBe(false);
+    Object.assign(viz_state, several());
+    viz_state.obs_store.current_dataset_index = observable(2);
+    expect(get_landscape_replay_state(viz_state).dataset).toBe(2);
+  });
+
+  test('shows the dataset first: the other settings are about it', async () => {
+    const shims = make_shims();
+    const { apply_landscape_state } = load_landscape_state(shims);
+    const viz_state = several();
+    const order = [];
+    shims.force_set_selected_cats.mockImplementation(() =>
+      order.push('clusters')
+    );
+    const using = context(viz_state, order);
+    const done = await apply_landscape_state(viz_state, using, {
+      clusters: ['4'],
+      selected_cells: ['c7'],
+      dataset: 'B',
+    });
+    expect(using.show_dataset).toHaveBeenCalledWith(1);
+    expect(order[0]).toBe('dataset 1');
+    expect(order).toContain('clusters');
+    expect(done[0]).toBe('dataset -> B');
+  });
+
+  test('takes a position, and does nothing for the dataset shown', async () => {
+    const { apply_landscape_state } = load_landscape_state(make_shims());
+    const viz_state = several();
+    const using = context(viz_state);
+    expect(
+      await apply_landscape_state(viz_state, using, { dataset: 2 })
+    ).toEqual(['dataset -> DS-3']);
+    expect(using.show_dataset).toHaveBeenLastCalledWith(2);
+    using.show_dataset.mockClear();
+    expect(
+      await apply_landscape_state(viz_state, using, { dataset: 2 })
+    ).toEqual([]);
+    expect(
+      await apply_landscape_state(viz_state, using, { dataset: 'DS-3' })
+    ).toEqual([]);
+    expect(using.show_dataset).not.toHaveBeenCalled();
+    // One dataset: its own position is the only one there is.
+    const single = make_viz_state();
+    single.base_urls = [{ url: 'a' }];
+    expect(
+      await apply_landscape_state(single, context(single), { dataset: 0 })
+    ).toEqual([]);
+  });
+
+  test('a dataset it does not have, or cannot tell apart, is an error', async () => {
+    const { apply_landscape_state } = load_landscape_state(make_shims());
+    const viz_state = several();
+    const using = context(viz_state);
+    const apply = (dataset) =>
+      apply_landscape_state(viz_state, using, { dataset });
+    await expect(apply('Z')).rejects.toThrow(
+      'the Landscape has no dataset "Z"; its datasets are: "A", "B", "DS-3", "B2"'
+    );
+    await expect(apply(4)).rejects.toThrow("not one of the Landscape's 4");
+    await expect(apply(-1)).rejects.toThrow("not one of the Landscape's 4");
+    await expect(apply(1.5)).rejects.toThrow(
+      "a dataset's name or its position"
+    );
+    await expect(apply(null)).rejects.toThrow(
+      "a dataset's name or its position"
+    );
+    // A full label names its dataset where no short name does.
+    expect(await apply('Section A')).toEqual([]);
+    await expect(apply('Section B')).rejects.toThrow(
+      'several datasets are named "Section B"'
+    );
+    expect(using.show_dataset).not.toHaveBeenCalled();
+    // Somewhere that cannot switch (no dataset menu or focus to use).
+    await expect(
+      apply_landscape_state(
+        viz_state,
+        { layers_obj: {}, update_view_state: jest.fn(), size: {} },
+        { dataset: 'B' }
+      )
+    ).rejects.toThrow('cannot switch datasets');
   });
 });
 

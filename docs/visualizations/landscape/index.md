@@ -345,6 +345,23 @@ landscape = dega.viz.Landscape(
 *A group landscape of the three sections (`grid=(1, 3)`), with every section's
 cells colored by CEACAM5 expression.*
 
+Selected genes color every dataset on one scale. Full opacity is set by the
+largest expression in any of the datasets (for several genes, the largest
+per-cell sum), so equal expression looks the same in each dataset, whichever is
+in focus, and the **TRX** slider rescales them all. Newly selected genes load
+in every dataset at once, with a loading mark over each dataset while its own
+expression loads. The datasets take the genes together once the last one has
+loaded, and keep the colors they had until then, so the scale is the same from
+the first frame. With one AnnData covering the datasets, another cell
+attribute's categories keep one color across the datasets, including
+categories the dataset in focus lacks; the bars count the dataset in focus.
+
+A [Snapshot](../index.md#snapshots) of a group landscape records its grid and
+the dataset in focus, and `dega.viz.from_png` reopens the datasets side by side
+on that dataset. From Python, `landscape.apply_state({"dataset": "section_2"})`
+brings a dataset into focus by its name or its position (from 0); with a dataset
+menu it picks that dataset.
+
 To give each dataset a view of its own instead, with the cameras in step, use a
 Yearbook's [portraits of datasets](../yearbook.md#portraits-of-datasets).
 

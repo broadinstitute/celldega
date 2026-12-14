@@ -16,7 +16,17 @@ try:
 
     from celldega.clust import Matrix
     import celldega.viz as viz_mod
-    from celldega.viz import Clerk, Clustergram, Yearbook, link_clerk, spatial_clustergram
+    from celldega.viz import (
+        Clerk,
+        Clustergram,
+        Yearbook,
+        from_png,
+        link_clerk,
+        load_snapshot,
+        spatial_clustergram,
+    )
+    from celldega.viz.screenshots import save_from_browser, widget_source
+    from tests.unit.test_viz.test_screenshot import _png
 except Exception as e:  # pragma: no cover - if deps missing skip
     pytest.skip(f"celldega modules unavailable: {e}", allow_module_level=True)
 
@@ -337,3 +347,198 @@ def test_clerk_chooses_cells_in_portraits_of_cells_only() -> None:
     yearbook = Yearbook(base_url=URL, adata=_adata(), color=RESOLUTIONS)
     with pytest.raises(ValueError, match="Yearbook of cells"):
         link_clerk(Clerk(), yearbook=yearbook)
+
+
+# --- Snapshots: capture and reopen ---------------------------------------------
+
+
+def _saved_view(yearbook: Yearbook, kind: str, *, canvas=(900, 800)) -> dict:
+    """The saved view the browser captures of ``yearbook``.
+
+    Portraits of datasets are drawn as a Landscape is: their view is of kind
+    ``"landscape"``, one portrait in extent, and its source names the Yearbook
+    and its portraits (js/viz/snapshot.js, ``yearbook_datasets_source``).
+    Portraits of cells save a view of kind ``"yearbook"``.
+    """
+    rows, cols = yearbook.num_rows, yearbook.num_cols
+    if kind == "landscape":
+        source = {
+            "widget": "Yearbook",
+            "options": {
+                "base_url": yearbook.base_url,
+                "entity": "dataset",
+                "num_rows": rows,
+                "num_cols": cols,
+                **({"color": list(yearbook.color)} if yearbook.color else {}),
+                **({"color_labels": dict(yearbook.color_labels)} if yearbook.color_labels else {}),
+            },
+            "canvas": {"width": canvas[0], "height": canvas[1]},
+            "requires_data": False,
+        }
+        viewport = {"width": canvas[0] / cols, "height": canvas[1] / rows}
+        state = {"space": "spatial", "view": {"target": [10.0, 20.0, 0], "zoom": -2.0}}
+    else:
+        source = {"widget": "Yearbook", "options": {"base_url": yearbook.base_url}}
+        viewport = {"width": canvas[0], "height": canvas[1]}
+        state = {
+            "cells": ["cell1"],
+            "page": 0,
+            "zoom": 1.5,
+            "query": {},
+            "selected_cells": [],
+            "display": {},
+        }
+    return {
+        "schema": "celldega.view",
+        "version": 2,
+        "kind": kind,
+        "identity": {"revision": "", "cells": {"count": 4, "hash": "0" * 14}},
+        "viewport": viewport,
+        "source": source,
+        "state": state,
+        "observed_state": {"kind": kind},
+        "image": {"png": _png(30, 20), "view_state": {"zoom": -2}},
+    }
+
+
+def _snap(yearbook: Yearbook, folder, kind: str, **kwargs):
+    """Save ``yearbook``'s Snapshot as its SNAP button does; returns the PNG's path."""
+    yearbook.snapshot_dir = folder
+    content = {"snapshot": _saved_view(yearbook, kind, **kwargs), "title": "Portraits"}
+    return save_from_browser(yearbook, content)
+
+
+def test_a_multiverse_yearbook_snapshot_reopens_as_one(tmp_path) -> None:
+    adata = _adata()
+    yearbook = Yearbook(base_url=URL, adata=adata, multiverse={"Coarse": "L1", "Fine": "L3"})
+    path = _snap(yearbook, tmp_path, "landscape", canvas=(900, 800))
+
+    recorded = load_snapshot(path)["widgets"][0]
+    assert recorded["source"]["widget"] == "Yearbook"
+    assert recorded["source"]["options"]["entity"] == "dataset"
+    assert recorded["source"]["options"]["color"] == ["L1", "L3"]
+    assert recorded["source"]["options"]["color_labels"] == {"L1": "Coarse", "L3": "Fine"}
+    # A Yearbook of datasets saves the view the Landscape renderer makes of it.
+    assert recorded["snapshot"]["kind"] == "landscape"
+
+    # Its attributes came from an AnnData in memory, which the PNG doesn't hold.
+    with pytest.raises(ValueError, match="adata=original_adata"):
+        from_png(path)
+    reopened = from_png(path, adata=adata)
+    try:
+        assert isinstance(reopened, Yearbook)
+        assert reopened.entity == "dataset"
+        assert reopened.color == ["L1", "L3"]
+        assert reopened.color_labels == {"L1": "Coarse", "L3": "Fine"}
+        assert [reopened.num_rows, reopened.num_cols] == [1, 2]
+        assert reopened.cluster_attr == "L1"
+        assert set(_meta_cell(reopened).columns) >= {"L1", "L3"}
+        # The whole canvas, not the one portrait the saved view frames.
+        assert [reopened.width, reopened.height] == [900, 800]
+        queued = reopened._initial_snapshot
+        assert queued["event"] == "restore_snapshot"
+        assert queued["snapshot"]["kind"] == "landscape"
+        assert queued["snapshot"]["state"]["view"]["zoom"] == -2.0
+        assert queued["options"] == {"allow_resize": False}
+    finally:
+        yearbook.close()
+        reopened.close()
+
+
+def test_a_snapshot_of_portraits_of_datasets_reopens_as_them(tmp_path) -> None:
+    datasets = [{"url": url, "label": f"Section {i + 1}"} for i, url in enumerate(URLS)]
+    yearbook = Yearbook(base_url=datasets, rows=1, cols=3)
+    path = _snap(yearbook, tmp_path, "landscape", canvas=(1200, 800))
+
+    reopened = from_png(path)
+    try:
+        assert isinstance(reopened, Yearbook)
+        assert reopened.entity == "dataset"
+        assert [entry["url"] for entry in reopened.base_urls] == URLS
+        assert [entry["label"] for entry in reopened.base_urls] == [
+            "Section 1",
+            "Section 2",
+            "Section 3",
+        ]
+        assert [reopened.num_rows, reopened.num_cols] == [1, 3]
+        assert reopened.color == []
+        assert [reopened.width, reopened.height] == [1200, 800]
+        assert reopened._initial_snapshot["snapshot"]["kind"] == "landscape"
+    finally:
+        yearbook.close()
+        reopened.close()
+
+
+def test_a_snapshot_of_cells_reopens_on_the_dataset_it_showed(tmp_path) -> None:
+    yearbook = Yearbook(base_url=URLS, entity="cell", cells=["cell1"], dataset_index=2)
+    path = _snap(yearbook, tmp_path, "yearbook")
+
+    assert widget_source(yearbook)["options"]["entity"] == "cell"
+    reopened = from_png(path)
+    try:
+        assert isinstance(reopened, Yearbook)
+        assert reopened.entity == "cell"
+        assert reopened.dataset_index == 2
+        assert reopened._initial_snapshot["snapshot"]["kind"] == "yearbook"
+    finally:
+        yearbook.close()
+        reopened.close()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "kind"),
+    [
+        # Portraits of datasets with a view of portraits of cells, and the reverse.
+        ({"base_url": URLS}, "yearbook"),
+        ({"base_url": URL, "cells": ["cell1"]}, "landscape"),
+    ],
+)
+def test_a_saved_view_of_the_other_entity_is_rejected(tmp_path, kwargs, kind) -> None:
+    yearbook = Yearbook(**kwargs)
+    path = _snap(yearbook, tmp_path, kind)
+    try:
+        with pytest.raises(ValueError, match="does not match its saved view"):
+            from_png(path)
+    finally:
+        yearbook.close()
+
+
+def test_the_entity_can_be_given_when_reopening(tmp_path) -> None:
+    adata = _adata()
+    yearbook = Yearbook(base_url=URL, adata=adata, multiverse=["L1", "L2"])
+    path = _snap(yearbook, tmp_path, "landscape")
+
+    # Other attributes, with titles, in place of those recorded.
+    reopened = from_png(path, adata=adata, multiverse={"Finest": "L4", "Fine": "L3"})
+    try:
+        assert reopened.entity == "dataset"
+        assert reopened.color == ["L4", "L3"]
+        assert reopened.color_labels == {"L4": "Finest", "L3": "Fine"}
+    finally:
+        reopened.close()
+    # Portraits of cells can't show a saved view of portraits of datasets.
+    with pytest.raises(ValueError, match="does not match its saved view"):
+        from_png(path, adata=adata, entity="cell", color="L1")
+    yearbook.close()
+
+
+def test_a_png_without_its_entity_tells_it_by_the_saved_view(tmp_path) -> None:
+    """PNGs saved before the entity was recorded."""
+    from celldega.viz.screenshots import write_screenshot
+
+    yearbook = Yearbook(base_url=URLS)
+    source = widget_source(yearbook)
+    del source["options"]["entity"]
+    view = _saved_view(yearbook, "landscape")
+    del view["source"]["options"]["entity"]
+    image = view.pop("image")["png"]
+    path = write_screenshot(tmp_path, [{"image": image, "source": source, "snapshot": view}])
+
+    reopened = from_png(path)
+    try:
+        assert isinstance(reopened, Yearbook)
+        assert reopened.entity == "dataset"
+        assert len(reopened.base_urls) == 3
+    finally:
+        yearbook.close()
+        reopened.close()

@@ -157,6 +157,18 @@ def widget_source(widget) -> dict:
         for key in keys
         if (value := getattr(widget, key, None)) is not None and value != ""
     }
+    # What a Yearbook's portraits show: cells or whole datasets, the attributes of
+    # a multiverse and their titles, and the dataset its cells come from. Without
+    # them a reopened Yearbook of datasets would show portraits of cells.
+    for key in ("entity", "color", "color_labels", "dataset_index"):
+        value = getattr(widget, key, None)
+        if value:
+            options[key] = deepcopy(value)
+    # A group landscape: its datasets side by side, in a grid of this shape.
+    # Without it a reopened one would show one dataset at a time.
+    grid = getattr(widget, "grid_shape", None)
+    if grid:
+        options["grid"] = [int(n) for n in grid]
     if base_urls:
         options["base_urls"] = [
             {k: deepcopy(v) for k, v in item.items() if k in {"url", "label", "short_label"}}

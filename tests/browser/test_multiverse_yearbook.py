@@ -1,7 +1,7 @@
 """One dataset across a multiverse of analysis approaches (the results of different
 algorithms or parameters on its cells): the Landscape's attribute menu under CELL,
 and a multiverse Yearbook, a portrait per attribute (``multiverse=...``) that share
-one camera."""
+one camera, and whose Snapshot reopens as the same Yearbook."""
 
 from playwright.sync_api import expect
 
@@ -27,10 +27,21 @@ TITLES = {"Method A": "domain_a", "domain_b": "domain_b", "domain_c": "domain_c"
 portraits = dega.viz.Yearbook(
     base_url=PANCREAS, adata=adata, multiverse={**TITLES, "neighborhood": "neighborhood"}, height=650
 )
+
+# Its Snapshot, once a test saves one, and the Yearbook reopened from it.
+import tempfile
+portraits.snapshot_dir = tempfile.mkdtemp()
+saved = None
 """
 )
 
-CELLS = {"setup": SETUP, "landscape": "landscape", "portraits": "portraits"}
+# The last cell shows nothing until a test has saved a Snapshot and runs it again.
+REOPENED = """
+reopened = dega.viz.from_png(saved.path, adata=adata) if saved is not None else None
+reopened
+"""
+
+CELLS = {"setup": SETUP, "landscape": "landscape", "portraits": "portraits", "reopened": REOPENED}
 
 # The labels of the cell bars under the CELL attribute menu.
 CELL_BARS = """(output) => {
@@ -126,6 +137,62 @@ def test_hovering_a_cell_lists_its_category_in_every_portrait(notebook):
                 if all(f"{attr}:" in text for attr in attrs):
                     return
     raise AssertionError("no tooltip listed every portrait's category")
+
+
+def test_a_snapshot_reopens_as_the_same_multiverse_yearbook(notebook):
+    """Capture, then ``from_png``: a Yearbook of the same portraits, on the view saved
+    (the camera is still zoomed in from the tests above, to intermediate zoom: where
+    TRX loads transcripts on a click, and nothing loaded them here)."""
+    box = notebook.canvas_box(notebook.output("portraits"))
+    notebook.settled_picture(box)
+    notebook.page.mouse.move(5, 5)
+    notebook.python("saved = portraits.snapshot(name='Multiverse')")
+    notebook.wait_value("bool(saved.done)", True, timeout=60)
+    assert not notebook.value("saved.error")
+    # What the browser recorded: a Landscape's kind of view, of a Yearbook.
+    view = notebook.value("dega.viz.load_snapshot(saved.path)['widgets'][0]['snapshot']")
+    assert view["kind"] == "landscape"
+    assert view["source"]["widget"] == "Yearbook"
+    options = view["source"]["options"]
+    assert options["entity"] == "dataset"
+    assert options["color"] == notebook.value("COLUMNS")
+    labels = notebook.value("portraits.color_labels")
+    assert labels["domain_a"] == "Method A"
+    assert options["color_labels"] == labels
+    assert [options["num_rows"], options["num_cols"]] == [2, 2]
+    # Transcripts were not loaded on demand, and the reopened Yearbook loads none
+    # (their empty tiles would be errors in the page, see the last test).
+    layers = view["state"]["layers"]
+    assert [layers["transcripts"], layers["transcripts_on_demand"]] == [True, False], layers
+    canvas = view["source"]["canvas"]
+    assert abs(canvas["width"] - box["width"]) <= 2 and abs(canvas["height"] - box["height"]) <= 2
+    # The view itself is one portrait's.
+    assert abs(view["viewport"]["width"] - box["width"] / 2) <= 2
+
+    notebook.run("reopened")
+    assert notebook.value(
+        "[type(reopened).__name__, reopened.entity, reopened.color, reopened.color_labels]"
+    ) == ["Yearbook", "dataset", notebook.value("COLUMNS"), labels]
+    assert notebook.value("[reopened.num_rows, reopened.num_cols]") == [2, 2]
+    titles = notebook.output("reopened").locator(".celldega-panel-title")
+    expected = notebook.output("portraits").locator(".celldega-panel-title").all_inner_texts()
+    assert len(expected) == 4
+    expect(titles).to_have_text(expected, timeout=90_000)
+
+    reply = notebook.wait_reply("reopened")
+    assert reply["event"] == "applied", reply
+    # The same canvas, on the same view.
+    again = notebook.canvas_box(notebook.output("reopened"))
+    assert abs(again["width"] - box["width"]) <= 2 and abs(again["height"] - box["height"]) <= 2
+    camera = view["state"]["view"]
+    notebook.python("check = reopened.request_snapshot()")
+    for _ in range(120):
+        now = notebook.value("(reopened.latest_snapshot or {}).get('state', {}).get('view')")
+        if now:
+            break
+        notebook.page.wait_for_timeout(500)
+    assert now and abs(now["zoom"] - camera["zoom"]) < 1e-6, (now, camera)
+    assert all(abs(a - b) < 1e-3 for a, b in zip(now["target"], camera["target"], strict=True))
 
 
 def test_no_errors_in_the_page(notebook):

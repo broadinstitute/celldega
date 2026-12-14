@@ -16,11 +16,18 @@ const source = fs
 const {
   dataset_cell_names,
   dataset_cluster_counts,
+  dataset_name_reader,
   has_dataset_rows,
   set_dataset_cells,
 } = new Function(
   `${source}
-   return { dataset_cell_names, dataset_cluster_counts, has_dataset_rows, set_dataset_cells };`
+   return {
+     dataset_cell_names,
+     dataset_cluster_counts,
+     dataset_name_reader,
+     has_dataset_rows,
+     set_dataset_cells,
+   };`
 )();
 
 // Two datasets whose DegaFiles both name their cells cell1..cell3.
@@ -119,9 +126,166 @@ describe('dataset_cell_names', () => {
     ]);
   });
 
+  // A linked Clustergram's selection in a Landscape of datasets "a" and "a_b".
+  it('gives a name to the dataset with the longest prefix starting it', () => {
+    const nested = (index) =>
+      make_viz_state({
+        base_urls: [
+          { url: 'a', label: 'a', cell_name_prefix: 'a' },
+          { url: 'b', label: 'a_b', cell_name_prefix: 'a_b' },
+        ],
+        obs_store: { current_dataset_index: { get: () => index } },
+      });
+    const selection = ['a_cell1', 'a_b_cell2', 'a_b_cell3', 'a_bcell4'];
+    // "a_b_cell2" is cell2 of "a_b": dataset "a" has no cell b_cell2.
+    expect(dataset_cell_names(nested(0), selection)).toEqual([
+      'cell1',
+      'bcell4',
+    ]);
+    expect(dataset_cell_names(nested(1), selection)).toEqual([
+      'cell2',
+      'cell3',
+    ]);
+  });
+
+  it('has none for a dataset without a prefix, among datasets with one', () => {
+    // Its cells are not in the AnnData, whatever the other datasets' names
+    // read as once cut at their first "_".
+    const viz_state = make_viz_state({
+      base_urls: [{ url: 'a', cell_name_prefix: 'w1' }, { url: 'b' }],
+      obs_store: { current_dataset_index: { get: () => 1 } },
+    });
+    expect(dataset_cell_names(viz_state, names)).toEqual([]);
+  });
+
+  it("reads every prefix a dataset's cells use", () => {
+    // Some of the first dataset's obs names carry its short name, some its label.
+    const viz_state = (index) =>
+      make_viz_state({
+        base_urls: [
+          {
+            url: 'a',
+            cell_name_prefix: 'w1',
+            cell_name_prefixes: ['w1', 'week_1'],
+          },
+          { url: 'b', cell_name_prefix: 'w2' },
+        ],
+        obs_store: { current_dataset_index: { get: () => index } },
+      });
+    const mixed = ['w1_cell1', 'week_1_cell2', 'w2_cell1', 'week_2_cell9'];
+    expect(dataset_cell_names(viz_state(0), mixed)).toEqual(['cell1', 'cell2']);
+    expect(dataset_cell_names(viz_state(1), mixed)).toEqual(['cell1']);
+  });
+
+  // A Landscape without an AnnData, linked to a Clustergram of single cells:
+  // Python found no prefixes, and sends the names they may be.
+  describe('with only the names a prefix may be', () => {
+    const viz_state = (index, base_urls) =>
+      make_viz_state({
+        base_urls: base_urls ?? [
+          { url: 'a', cell_name_candidates: ['S1', 'sample_1'] },
+          { url: 'b', cell_name_candidates: ['S2', 'sample_2'] },
+        ],
+        obs_store: { current_dataset_index: { get: () => index } },
+      });
+
+    it("keeps the dataset on screen's cells, by the longest name", () => {
+      const selection = ['sample_1_cell1', 'S1_cell2', 'sample_2_cell1'];
+      // Cut at the first "_", "sample_1_cell1" would read as cell "1_cell1".
+      expect(dataset_cell_names(viz_state(0), selection)).toEqual([
+        'cell1',
+        'cell2',
+      ]);
+      expect(dataset_cell_names(viz_state(1), selection)).toEqual(['cell1']);
+    });
+
+    it('reads a single dataset named with a "_"', () => {
+      const single = viz_state(0, [
+        { url: 'a', cell_name_candidates: ['DS-1', 'Dataset 1', 'sec_1'] },
+      ]);
+      expect(
+        dataset_cell_names(single, ['sec_1_cell1', 'sec_1_cell_2'])
+      ).toEqual(['cell1', 'cell_2']);
+    });
+
+    it('cuts at the first "_" when no name starts with one of them', () => {
+      // The names were never checked against these: as before.
+      expect(dataset_cell_names(viz_state(0), ['x_cell_1', 'cell2'])).toEqual([
+        'cell_1',
+        'cell2',
+      ]);
+    });
+
+    it('goes by the prefixes Python found where it found any', () => {
+      const found = viz_state(0, [
+        {
+          url: 'a',
+          cell_name_prefix: 'w1',
+          cell_name_candidates: ['S1', 'sample_1'],
+        },
+        { url: 'b', cell_name_candidates: ['S2'] },
+      ]);
+      expect(dataset_cell_names(found, ['w1_cell1', 'S1_cell2'])).toEqual([
+        'cell1',
+      ]);
+    });
+  });
+
   it('leaves names unchanged without cell_name_prefix', () => {
     const viz_state = make_viz_state({ cell_name_prefix: false });
     expect(dataset_cell_names(viz_state, names)).toBe(names);
+  });
+});
+
+describe('dataset_name_reader', () => {
+  it('reads the dataset and the cell of an obs name', () => {
+    const read = dataset_name_reader([
+      { cell_name_prefix: 'a' },
+      { cell_name_prefix: 'a_b' },
+      {},
+    ]);
+    expect(read.known).toBe(true);
+    expect(read('a_cell1')).toEqual({ index: 0, cell: 'cell1' });
+    expect(read('a_b_cell2')).toEqual({ index: 1, cell: 'cell2' });
+    // "a_b_" has no cell after the longer prefix, so it is cell "b_" of "a".
+    expect(read('a_b_')).toEqual({ index: 0, cell: 'b_' });
+    expect(read('a_')).toBeNull();
+    expect(read('other_cell1')).toBeNull();
+    expect(read(7)).toBeNull();
+  });
+
+  it('gives neither dataset a prefix they share', () => {
+    const read = dataset_name_reader([
+      { cell_name_prefix: 'a' },
+      { cell_name_prefix: 'a' },
+      { cell_name_prefix: 'b' },
+    ]);
+    expect(read('a_cell1')).toBeNull();
+    expect(read('b_cell1')).toEqual({ index: 2, cell: 'cell1' });
+  });
+
+  it('knows no dataset without prefixes', () => {
+    expect(dataset_name_reader([{ url: 'a' }]).known).toBe(false);
+    expect(dataset_name_reader([{ url: 'a' }]).candidates).toBe(false);
+    expect(dataset_name_reader(undefined).known).toBe(false);
+    expect(dataset_name_reader(undefined)('a_cell1')).toBeNull();
+  });
+
+  it('says whether it goes by prefixes found or by names they may be', () => {
+    const found = dataset_name_reader([
+      { cell_name_prefixes: ['a', 'alpha'], cell_name_prefix: 'a' },
+    ]);
+    expect([found.known, found.candidates]).toEqual([true, false]);
+    expect(found('alpha_cell1')).toEqual({ index: 0, cell: 'cell1' });
+
+    const may_be = dataset_name_reader([
+      { cell_name_candidates: ['a', 'both'] },
+      { cell_name_candidates: ['b', 'both'] },
+    ]);
+    expect([may_be.known, may_be.candidates]).toEqual([false, true]);
+    expect(may_be('b_cell1')).toEqual({ index: 1, cell: 'cell1' });
+    // A name two datasets may both carry tells neither.
+    expect(may_be('both_cell1')).toBeNull();
   });
 });
 

@@ -228,6 +228,10 @@ describe('update_cell_exp_array with several genes', () => {
   const fetched = [];
   let update_cell_exp_array;
   let rescale_cell_exp_array;
+  let cell_exp_display_max;
+  let expression_bytes;
+  let expression_key;
+  let raw_expression_max;
 
   beforeAll(() => {
     const shims = `
@@ -239,10 +243,24 @@ describe('update_cell_exp_array with several genes', () => {
       };
       const getGeneExpressionColumns = (table, gene) => expression[gene];
     `;
-    ({ update_cell_exp_array, rescale_cell_exp_array } = load(
+    ({
+      update_cell_exp_array,
+      rescale_cell_exp_array,
+      cell_exp_display_max,
+      expression_bytes,
+      expression_key,
+      raw_expression_max,
+    } = load(
       '../global_variables/cell_exp_array.js',
       shims,
-      ['update_cell_exp_array', 'rescale_cell_exp_array'],
+      [
+        'update_cell_exp_array',
+        'rescale_cell_exp_array',
+        'cell_exp_display_max',
+        'expression_bytes',
+        'expression_key',
+        'raw_expression_max',
+      ],
       { expression, gate, fetched }
     ));
   });
@@ -306,6 +324,77 @@ describe('update_cell_exp_array with several genes', () => {
     const cats = make_cats();
     await update_cell_exp_array(cats, genes, '/data', 'B', 'default', false);
     expect(Array.from(cats.cell_exp_array)).toEqual([0, byte(1, 2), 255]);
+  });
+
+  it('scales by the max datasets drawn together share, when there is one', async () => {
+    const cats = make_cats();
+    await update_cell_exp_array(cats, genes, '/data', 'B', 'default', false);
+    // Alone: its own max, as stored for the gene.
+    expect(cell_exp_display_max(cats)).toBe(2);
+
+    // Beside a dataset reaching 20 (viz/landscape_datasets.js).
+    let shared = 20;
+    cats.shared_cell_exp_max = () => shared;
+    rescale_cell_exp_array(cats);
+    expect(cell_exp_display_max(cats)).toBe(20);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      0,
+      byte(1, 20),
+      byte(2, 20),
+    ]);
+    // The TRX slider scales the shared max, as it does a dataset's own.
+    cats.cell_exp_scale = 0.5;
+    rescale_cell_exp_array(cats);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      0,
+      byte(1, 10),
+      byte(2, 10),
+    ]);
+
+    // No dataset's expression known yet: its own max again.
+    shared = null;
+    expect(cell_exp_display_max(cats)).toBe(1);
+    // No expression in any dataset: nothing is drawn.
+    shared = 0;
+    rescale_cell_exp_array(cats);
+    expect(Array.from(cats.cell_exp_array)).toEqual([0, 0, 0]);
+  });
+
+  it('records the dataset its expression is of', async () => {
+    const cats = make_cats();
+    await update_cell_exp_array(cats, genes, '/data', ['A'], 'default', false);
+    expect(cats.cell_exp_url).toBe('/data');
+    expect(cats.cell_exp_genes).toEqual(['A']);
+    await update_cell_exp_array(cats, genes, '/other', ['A'], 'default', false);
+    expect(cats.cell_exp_url).toBe('/other');
+  });
+
+  it('makes opacity bytes from raw values, for the cells included', () => {
+    const raw = new Float64Array([0, 10, 100, 1000]);
+    expect(Array.from(expression_bytes(raw, [1, 1, 1, 1], 100))).toEqual([
+      0,
+      byte(10, 100),
+      255,
+      255,
+    ]);
+    expect(Array.from(expression_bytes(raw, [1, 0, 1, 0], 100))).toEqual([
+      0, 0, 255, 0,
+    ]);
+    // No max to scale by: no opacity, and no NaN.
+    expect(Array.from(expression_bytes(raw, [1, 1, 1, 1], 0))).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(raw_expression_max(raw)).toBe(1000);
+    expect(raw_expression_max(new Float64Array(3))).toBe(0);
+    expect(raw_expression_max(null)).toBe(0);
+  });
+
+  it('keys an expression array by the genes it sums, in order', () => {
+    expect(expression_key(['A', 'B'])).not.toBe(expression_key(['AB']));
+    expect(expression_key(['A', 'B'])).not.toBe(expression_key(['B', 'A']));
+    expect(expression_key(['A'])).toBe(expression_key(['A']));
+    expect(expression_key([])).toBe('');
+    expect(expression_key(undefined)).toBe('');
   });
 
   it('keeps one expression cache per widget', async () => {

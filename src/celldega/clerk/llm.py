@@ -588,7 +588,19 @@ def format_landscape_state(state: dict | None, neighborhoods: list[dict] | None 
             )
         layers = state.get("layers")
         if isinstance(layers, dict) and layers:
-            shown = ", ".join(f"{name} {'on' if on else 'off'}" for name, on in layers.items())
+            # Whether transcripts were loaded by TRX at intermediate zoom is said
+            # with the transcripts, not as a layer of its own.
+            on_demand = bool(layers.get("transcripts_on_demand"))
+            shown = ", ".join(
+                f"{name} {'on' if on else 'off'}"
+                + (
+                    " (loaded on demand at this zoom)"
+                    if name == "transcripts" and on_demand
+                    else ""
+                )
+                for name, on in layers.items()
+                if name != "transcripts_on_demand"
+            )
             if state.get("image_source") == "he":
                 shown += "; the image is the H&E"
             lines.append(f"Layers: {shown}")
@@ -774,6 +786,57 @@ def format_regions(
             "ask the scientist to bring that dataset into view."
         )
     return "\n".join(lines)
+
+
+def format_dataset_portraits(options: dict | None, *, max_names: int = 30) -> str:
+    """Say what the portraits of a Yearbook of datasets are, from the options it
+    was made with (``entity="dataset"``, as a Snapshot's source records them).
+
+    Such a Yearbook is drawn as a Landscape is, and its state is a Landscape's
+    (:func:`format_landscape_state`), not that of portraits of cells
+    (:func:`format_yearbook_state`): this is the line that goes before it.
+
+    Args:
+        options: The Yearbook's constructor options: ``base_urls`` (its datasets),
+            ``color`` (the cell attributes of a multiverse Yearbook) and
+            ``color_labels`` (their titles).
+        max_names: Most portraits named.
+
+    Returns:
+        str: One sentence, e.g. that there is a portrait per dataset and which
+        they are; "" when the options name neither datasets nor attributes.
+    """
+    options = options if isinstance(options, dict) else {}
+
+    def listed(names: list[str]) -> str:
+        more = f", +{len(names) - max_names} more" if len(names) > max_names else ""
+        return ", ".join(names[:max_names]) + more
+
+    datasets = [entry for entry in options.get("base_urls") or [] if isinstance(entry, dict)]
+    if len(datasets) > 1:
+        names = [
+            str(entry.get("short_label") or entry.get("label") or f"DS-{position + 1}")
+            for position, entry in enumerate(datasets)
+        ]
+        return (
+            f"A Yearbook of {len(names)} portraits, one per dataset ({listed(names)}), "
+            "under one camera. What follows is of the dataset in focus."
+        )
+    colors = [str(color) for color in options.get("color") or []]
+    if not colors:
+        return ""
+    labels = options.get("color_labels") if isinstance(options.get("color_labels"), dict) else {}
+    titled = [
+        f"{labels[color]} ({color})" if labels.get(color) not in (None, "", color) else color
+        for color in colors
+    ]
+    if len(colors) == 1:
+        return f"A Yearbook with one portrait of a dataset, its cells shown by {titled[0]}."
+    return (
+        f"A multiverse Yearbook: {len(colors)} portraits of one dataset under one camera, "
+        f"each showing its cells by another attribute ({listed(titled)}). What follows is "
+        "the view they share."
+    )
 
 
 def format_yearbook_state(state: dict | None, *, max_cells: int = 30) -> str:

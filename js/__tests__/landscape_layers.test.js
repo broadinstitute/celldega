@@ -80,6 +80,8 @@ const fixture = () => {
         });
     }),
     get_aligned_he: (img) => img.aligned_he,
+    is_trx_force_shown: (viz_state) =>
+      viz_state.trx_zone === 'forceable' && Boolean(viz_state.trx_forced),
     sync_trx_button: jest.fn(),
     trx_forced_size_scale: () => 2,
     toggle_slider: jest.fn(),
@@ -123,6 +125,120 @@ test('layer controls round trip through render helpers and awaited slider callba
   await api.apply_landscape_layers(state, context, saved);
   expect(api.get_landscape_layers(state)).toEqual(saved);
   expect(state.trx_forced).toBe(false);
+});
+
+describe('transcripts loaded on demand', () => {
+  const shown = (f) => {
+    f.layers.trx_layer.props.visible = true;
+    return f;
+  };
+
+  test('a view saved at intermediate zoom without them reopens without them', async () => {
+    // At intermediate zoom the transcript layer is shown, with nothing loaded
+    // until TRX is clicked.
+    const { state, api, context, shims } = shown(fixture());
+    const saved = api.get_landscape_layers(state);
+    expect(saved.layers).toMatchObject({
+      transcripts: true,
+      transcripts_on_demand: false,
+    });
+
+    api.validate_landscape_layers(state, saved);
+    await api.apply_landscape_layers(state, context, saved);
+    expect(state.trx_forced).toBe(false);
+    expect(shims.calc_viewport).not.toHaveBeenCalled();
+  });
+
+  test('a view saved with them loaded reopens with them loaded', async () => {
+    const f = shown(fixture());
+    f.state.trx_forced = true;
+    const saved = f.api.get_landscape_layers(f.state);
+    expect(saved.layers.transcripts_on_demand).toBe(true);
+
+    const { state, api, context, shims } = shown(fixture());
+    await api.apply_landscape_layers(state, context, saved);
+    expect(state.trx_forced).toBe(true);
+    expect(shims.calc_viewport).toHaveBeenCalledTimes(1);
+    expect(api.get_landscape_layers(state).layers).toEqual(saved.layers);
+  });
+
+  test('transcripts alone load them, as a view saved before the flag does', async () => {
+    const { state, api, context } = fixture();
+    await api.apply_landscape_layers(state, context, {
+      layers: { transcripts: true },
+    });
+    expect(state.trx_forced).toBe(true);
+  });
+
+  test('the flag alone shows transcripts, as a click on TRX does', async () => {
+    const { state, layers, api, context } = fixture();
+    expect(layers.trx_layer.props.visible).toBe(false);
+    await api.apply_landscape_layers(state, context, {
+      layers: { transcripts_on_demand: true },
+    });
+    expect(layers.trx_layer.props.visible).toBe(true);
+    expect(state.trx_forced).toBe(true);
+  });
+
+  test('turning it off drops what was loaded for the view', async () => {
+    const { state, layers, api, context, shims } = shown(fixture());
+    state.trx_forced = true;
+    await api.apply_landscape_layers(state, context, {
+      layers: { transcripts_on_demand: false },
+    });
+    expect(state.trx_forced).toBe(false);
+    expect(layers.trx_layer.props.visible).toBe(true);
+    expect(shims.calc_viewport).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['auto', 'far'])(
+    'nothing is loaded on demand in the %s zone',
+    async (zone) => {
+      const { state, api, context } = shown(fixture());
+      state.trx_zone = zone;
+      state.trx_forced = zone === 'auto';
+      expect(api.get_landscape_layers(state).layers.transcripts_on_demand).toBe(
+        false
+      );
+      state.trx_forced = false;
+      await api.apply_landscape_layers(state, context, {
+        layers: { transcripts: true, transcripts_on_demand: true },
+      });
+      expect(state.trx_forced).toBe(false);
+    }
+  );
+
+  test('hidden transcripts are not reported as loaded', () => {
+    const { state, api } = fixture();
+    state.trx_forced = true;
+    expect(api.get_landscape_layers(state).layers).toMatchObject({
+      transcripts: false,
+      transcripts_on_demand: false,
+    });
+  });
+
+  test('it needs the transcripts shown, and a transcript layer', () => {
+    const { state, layers, api } = fixture();
+    expect(() =>
+      api.validate_landscape_layers(state, {
+        layers: { transcripts: false, transcripts_on_demand: true },
+      })
+    ).toThrow('transcripts_on_demand needs transcripts shown');
+    expect(() =>
+      api.validate_landscape_layers(state, {
+        layers: { transcripts_on_demand: 'yes' },
+      })
+    ).toThrow('invalid layer setting: transcripts_on_demand');
+    delete layers.trx_layer;
+    expect(() =>
+      api.validate_landscape_layers(state, {
+        layers: { transcripts_on_demand: false },
+      })
+    ).toThrow('layer unavailable: transcripts_on_demand');
+    expect(api.get_landscape_layers(state).layers).not.toHaveProperty(
+      'transcripts_on_demand'
+    );
+  });
 });
 
 test('master image visibility preserves channel choices and is isolated per instance', async () => {

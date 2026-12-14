@@ -251,6 +251,63 @@ test('different data is rejected before applying, naming what differs', async ()
   expect(next.apply).not.toHaveBeenCalled();
 });
 
+test('data a saved view is of shows before its identity is compared', async () => {
+  // A visualization holding two sets of columns, one shown at a time.
+  const saved = await fixture().api.snapshot();
+  const shown = [];
+  const f = fixture({
+    prepare: jest.fn(async () => {
+      f.data.cols = ['a', 'b'];
+      shown.push('saved');
+      return async () => {
+        f.data.cols = ['x', 'y'];
+        shown.push('back');
+      };
+    }),
+  });
+  f.data.cols = ['x', 'y'];
+
+  await f.api.restore_snapshot(saved);
+  expect(shown).toEqual(['saved']);
+  expect(f.apply).toHaveBeenCalledTimes(1);
+});
+
+test('the data shown before returns when the saved view is of neither', async () => {
+  const saved = await fixture().api.snapshot();
+  const shown = [];
+  const f = fixture({
+    prepare: async () => {
+      f.data.cols = ['a', 'c'];
+      shown.push('other');
+      return async () => {
+        f.data.cols = ['x', 'y'];
+        shown.push('back');
+      };
+    },
+  });
+  f.data.cols = ['x', 'y'];
+
+  await expect(f.api.restore_snapshot(saved)).rejects.toThrow(
+    'does not match the loaded data: columns differ'
+  );
+  expect(shown).toEqual(['other', 'back']);
+  expect(f.data.cols).toEqual(['x', 'y']);
+  expect(f.apply).not.toHaveBeenCalled();
+});
+
+test('nothing is prepared for a view that fails an earlier check', async () => {
+  const saved = await fixture().api.snapshot();
+  const prepare = jest.fn(async () => null);
+  const f = fixture({ prepare });
+  f.dimensions.width += 1;
+  await expect(f.api.restore_snapshot(saved)).rejects.toThrow('canvas size');
+  expect(prepare).not.toHaveBeenCalled();
+  // Nothing to put back when the data shown is the view's already.
+  f.dimensions.width -= 1;
+  await f.api.restore_snapshot(saved);
+  expect(prepare).toHaveBeenCalledTimes(1);
+});
+
 test('a declared revision is compared only when both sides have one', async () => {
   const f = fixture();
   f.data.revision = 'release-1';

@@ -175,7 +175,11 @@ export const update_expression_note = (viz_state) => {
   if (!box) return;
 
   const { cats } = viz_state;
-  const full_at = (cats.cell_exp_max ?? 0) * (cats.cell_exp_scale ?? 1);
+  // As cell_exp_display_max (global_variables/cell_exp_array.js): the max the
+  // datasets drawn together share, else this dataset's own.
+  const shared = cats.shared_cell_exp_max?.();
+  const max = Number.isFinite(shared) ? shared : (cats.cell_exp_max ?? 0);
+  const full_at = max * (cats.cell_exp_scale ?? 1);
   const show =
     viz_state.trx_slider_mode === 'opacity' &&
     has_gene_selection(viz_state) &&

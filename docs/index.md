@@ -1,11 +1,12 @@
 # Welcome to Celldega's Documentation
 
-<div id="landscape-container" style="position: relative; display: flex; width: 100%; height: 500px; overflow: hidden; border: 1px solid #ccc;">
-    <div id="home-landscape" style="height: 500px; width: 100%;"></div>
+<div class="viz-preview">
+  <p class="viz-preview-status" role="status">Loading an interactive Landscape…</p>
+  <div id="home-landscape"></div>
 </div>
 
 <div style="text-align: justify; font-size: 0.9em; color: gray; margin-top: 10px;">
-    Celldega Landscape visualization of a human skin cancer Xenium dataset obtained from <a href='https://www.10xgenomics.com/datasets' target='_blank'>10X Genomics</a>.
+    Celldega Landscape of an Atera whole-transcriptome section of non-diseased human kidney (399,120 cells), a <a href='https://www.10xgenomics.com/datasets' target='_blank'>10x Genomics</a> dataset read from <a href='https://github.com/broadinstitute/Celldega_Atera_v1_WTA_Kidney_non_diseased_FFPE' target='_blank'>DegaFiles on GitHub</a>. Press the play button for a guided demo, or explore it yourself: scroll to zoom into glomeruli, tubules, and individual transcripts, drag to pan, and click a cell cluster or gene. Open a <a href='gallery/gallery_atera_kidney/'>larger view</a> in the Gallery.
 </div>
 
 Celldega is a spatial and single-cell analysis and visualization library developed by the [Spatial Technology Platform](https://www.broadinstitute.org/spatial-technology-platform) at the [Broad Institute of MIT and Harvard](https://www.broadinstitute.org/). Explore large spatial datasets, including datasets with over 1 billion transcripts, and single-cell atlases with over a million cells, alongside analysis workflows using [scverse](https://scverse.org/) tools such as Scanpy and Squidpy.

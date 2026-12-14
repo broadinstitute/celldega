@@ -280,7 +280,8 @@ const same_genes = (a, b) =>
  * Show the current gene selection in the search box and the gene panel: the
  * genes as a comma-separated list, with UniProt name and description for one
  * gene or one name per line for several, plus a note when only the
- * highest-expressed subset of a larger selection is shown.
+ * highest-expressed subset of a larger selection is shown, or when genes just
+ * selected could not be loaded (`genes.load_note`, said once).
  */
 const show_gene_selection = async (viz_state, selected_genes) => {
   const { gene_search_input: input, gene_text_box: box } = viz_state.genes;
@@ -295,8 +296,11 @@ const show_gene_selection = async (viz_state, selected_genes) => {
   const genes = selected_genes.filter((gene) =>
     viz_state.genes.gene_names.includes(gene)
   );
+  const failed = viz_state.genes.load_note;
+  viz_state.genes.load_note = null;
+  const load_note = failed ? `<i>${escape_html(failed)}</i><br>` : '';
   if (genes.length === 0) {
-    box.textContent = '';
+    box.innerHTML = load_note;
     return;
   }
 
@@ -308,9 +312,10 @@ const show_gene_selection = async (viz_state, selected_genes) => {
 
   const subset = viz_state.genes.gene_subset;
   const note =
-    subset?.genes === selected_genes && subset.total > selected_genes.length
+    load_note +
+    (subset?.genes === selected_genes && subset.total > selected_genes.length
       ? `<i>Showing the ${selected_genes.length} highest-expressed of ${subset.total} selected genes.</i><br>`
-      : '';
+      : '');
 
   if (genes.length === 1) {
     const info = get_uniprot_info(genes[0]);

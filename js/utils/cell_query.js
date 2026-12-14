@@ -5,7 +5,10 @@
 
 import { options } from '../global_variables/fetch_options';
 import { getGeneExpressionColumns } from '../read_parquet/gene_expression_columns';
-import { get_arrow_table } from '../read_parquet/get_arrow_table';
+import {
+  fetch_arrow_table,
+  get_arrow_table,
+} from '../read_parquet/get_arrow_table';
 import {
   getRowKeyArray,
   getTableColumnArray,
@@ -129,23 +132,26 @@ export const load_gene_expression = async (
     return exp_map;
   }
 
-  // Use CBG row group reader if available
+  // A read or a request that fails rejects (the query then fails, and says
+  // so): it must not pass for a gene no cell expresses.
   if (cbgReader) {
-    try {
-      exp_table = await cbgReader.readGene(gene_name);
-    } catch {
-      // Failed to read gene from CBG reader
-      exp_table = null;
-    }
+    // Use CBG row group reader if available
+    exp_table = await cbgReader.readGene(gene_name, { strict: true });
   } else {
     // Fall back to individual gene file
     const version_suffix =
       version && version !== 'default' ? `_${version}` : '';
     const gene_url = `${base_url}/cbg${version_suffix}/${gene_name}.parquet`;
-    exp_table = await get_arrow_table(gene_url, options.fetch, aws);
+    try {
+      exp_table = await fetch_arrow_table(gene_url, options.fetch, aws);
+    } catch (error) {
+      // No file for the gene: the dataset has no expression of it.
+      if (error?.status !== 404) throw error;
+      exp_table = null;
+    }
   }
 
-  // Handle null table (file doesn't exist or failed to load)
+  // No table: the dataset does not hold the gene.
   if (!exp_table) {
     // console.warn(`Failed to load gene expression from ${gene_url}`);
     return new Map();

@@ -127,6 +127,68 @@ def lab(tmp_path_factory):
 
 
 @pytest.fixture(scope="session")
+def docs_site(tmp_path_factory):
+    """The docs site, built from this checkout with ``mkdocs build`` and served on a
+    free local port: the pages a visitor gets, with their own scripts and bundle.
+    ``CELLDEGA_DOCS_SITE`` names a build to serve instead (to skip the build while
+    working on a test)."""
+    _check_build()
+    docs_bundle = REPO / "docs" / "assets" / "js" / "celldega.js"
+    if docs_bundle.read_bytes() != BUNDLE.read_bytes():
+        pytest.fail(
+            "docs/assets/js/celldega.js is not the current widget bundle: run `npm run build`",
+            pytrace=False,
+        )
+    site = os.environ.get("CELLDEGA_DOCS_SITE")
+    if not site:
+        site = str(tmp_path_factory.mktemp("docs_site"))
+        built = subprocess.run(
+            [sys.executable, "-m", "mkdocs", "build", "-q", "-d", site],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            timeout=900,
+            check=False,
+        )
+        if built.returncode:
+            pytest.fail(f"mkdocs build failed:\n{built.stderr[-3000:]}", pytrace=False)
+    port = _free_port()
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "http.server",
+            str(port),
+            "--bind",
+            "127.0.0.1",
+            "--directory",
+            site,
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=2):
+                break
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if process.poll() is not None or time.monotonic() > deadline:
+                process.kill()
+                pytest.fail("the docs site could not be served", pytrace=False)
+            time.sleep(0.2)
+
+    yield url
+
+    process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+@pytest.fixture(scope="session")
 def browser():
     """Headless Chrome (or Playwright's Chromium), with software WebGL for deck.gl.
     ``CELLDEGA_BROWSER_HEADED=1`` shows the window."""
@@ -222,3 +284,8 @@ def pytest_runtest_makereport(item, call):
     nb = getattr(item, "funcargs", {}).get("notebook")
     if report.when == "call" and report.failed and nb is not None:
         report.sections.append(("browser", _failure_notes(nb, item.name)))
+    # A docs page (docs_page.DocsPage) writes its own notes.
+    if report.when == "call" and report.failed:
+        for value in getattr(item, "funcargs", {}).values():
+            if hasattr(value, "failure_notes"):
+                report.sections.append(("browser", value.failure_notes(item.name)))

@@ -1,0 +1,875 @@
+/* global require */
+
+// The docs' guided demos (docs/assets/js/viz_demo.js): while one plays, is
+// paused, or puts the view back, the visualization takes no input; Pause
+// holds the script where it is and Resume goes on from there; the × alone
+// stops it. Played over a stand-in for a visualization, on fake timers.
+
+const fs = require('fs');
+const path = require('path');
+
+const source = fs
+  .readFileSync(
+    path.join(__dirname, '..', '..', 'docs', 'assets', 'js', 'viz_demo.js'),
+    'utf8'
+  )
+  .replace(/^export (const|function) /gm, '$1 ');
+const { add_demo } = new Function(`${source}\nreturn { add_demo };`)();
+
+// jsdom draws nothing: what the controller measures has a size here.
+window.SVGElement.prototype.getBBox = () => ({
+  x: 0,
+  y: -20,
+  width: 120,
+  height: 24,
+});
+global.ResizeObserver = class {
+  observe() {}
+  disconnect() {}
+};
+
+// Promises settle between timers.
+const settle = async () => {
+  for (let i = 0; i < 40; i += 1) await Promise.resolve();
+};
+// The clock, a frame at a time, as a browser's runs.
+const advance = async (ms) => {
+  for (let passed = 0; passed < ms; passed += 10) {
+    jest.advanceTimersByTime(10);
+    await settle();
+  }
+};
+
+const copy = (value) => JSON.parse(JSON.stringify(value));
+
+// A visualization: settings that `apply_state` changes, at once or (held) when
+// released, as data that takes a while to load.
+const make_viz = () => {
+  const viz = {
+    settings: { view: { target: [0, 0, 0], zoom: 0 }, clusters: [] },
+    applied: [],
+    held: [],
+    hold: false,
+    fail: null,
+    get_replay_state: () => copy(viz.settings),
+    get_state: () => ({ view_state: copy(viz.settings.view) }),
+    apply_state: jest.fn((changes) => {
+      viz.applied.push(copy(changes));
+      const change = () => {
+        const { view, ...rest } = changes;
+        Object.assign(viz.settings, copy(rest));
+        if (view) Object.assign(viz.settings.view, copy(view));
+        return ['changed'];
+      };
+      if (viz.fail?.(changes)) return Promise.reject(new Error('refused'));
+      if (!viz.hold) return Promise.resolve(change());
+      return new Promise((resolve) => {
+        viz.held.push(() => resolve(change()));
+      });
+    }),
+    release: () => viz.held.splice(0).forEach((answer) => answer()),
+  };
+  return viz;
+};
+
+// A page with a visualization (a control panel with a search box, and a view),
+// and a demo of it.
+const make_demo = (steps, { viz = make_viz(), views = 1 } = {}) => {
+  const el = document.createElement('div');
+  const panel = document.createElement('div');
+  panel.className = 'ui_container';
+  const search = document.createElement('input');
+  search.type = 'text';
+  panel.append(search);
+  const canvases = Array.from({ length: views }, () => {
+    const holder = document.createElement('div');
+    holder.append(document.createElement('canvas'));
+    return holder;
+  });
+  el.append(panel, ...canvases);
+  document.body.append(el);
+  const listened = jest.spyOn(el, 'addEventListener');
+  const unlistened = jest.spyOn(el, 'removeEventListener');
+  const demo = add_demo(el, viz, steps);
+  const part = (name) => el.querySelector(`.viz-demo-${name}`);
+  return {
+    el,
+    viz,
+    demo,
+    panel,
+    search,
+    canvases,
+    listened,
+    unlistened,
+    part,
+    caption: () =>
+      part('caption').style.opacity === '1'
+        ? [...part('caption').querySelectorAll('text')]
+            .map((text) => text.textContent)
+            .join(' ')
+        : '',
+    locked: () => ({
+      inert: [panel, ...canvases].map((child) => child.hasAttribute('inert')),
+      blocker: part('blocker').style.display,
+      busy: el.getAttribute('aria-busy'),
+    }),
+  };
+};
+
+const LOCKED = (views = 1) => ({
+  inert: Array(views + 1).fill(true),
+  blocker: 'block',
+  busy: 'true',
+});
+const UNLOCKED = (views = 1) => ({
+  inert: Array(views + 1).fill(false),
+  blocker: 'none',
+  busy: null,
+});
+
+// What a person's event is to a listener: trusted, and cancelable.
+const persons_event = (type, target) => ({
+  type,
+  target,
+  isTrusted: true,
+  cancelable: true,
+  preventDefault: jest.fn(),
+  stopPropagation: jest.fn(),
+});
+
+let warn;
+let error;
+beforeEach(() => {
+  jest.useFakeTimers();
+  document.body.replaceChildren();
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  error = jest.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+describe('the lock: no input reaches a visualization whose demo plays', () => {
+  test('locked while it plays, and given back when it ends', async () => {
+    const page = make_demo([(demo) => demo.say('One', 1000)]);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+
+    const played = page.demo.play();
+    await settle();
+    expect(page.demo.state()).toBe('playing');
+    expect(page.locked()).toEqual(LOCKED());
+    expect(page.part('bar').style.display).toBe('flex');
+    // The play button is out of reach while its demo plays.
+    expect(page.part('play').getAttribute('tabindex')).toBe('-1');
+    expect(page.part('play').style.pointerEvents).toBe('none');
+
+    await advance(4000);
+    await played;
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.part('bar').style.display).toBe('none');
+    expect(page.part('play').getAttribute('tabindex')).toBe('0');
+    expect(page.part('play').style.pointerEvents).toBe('all');
+    expect(page.caption()).toBe('');
+
+    // Every listener the lock added is removed again.
+    const added = page.listened.mock.calls.filter(
+      ([, , options]) => options?.capture
+    );
+    expect(added.map(([type]) => type)).toEqual(
+      expect.arrayContaining([
+        'wheel',
+        'pointerdown',
+        'mousedown',
+        'click',
+        'dblclick',
+        'contextmenu',
+        'touchstart',
+        'touchmove',
+        'gesturestart',
+        'keydown',
+      ])
+    );
+    added.forEach(([type, listener]) =>
+      expect(page.unlistened).toHaveBeenCalledWith(type, listener, {
+        capture: true,
+      })
+    );
+  });
+
+  test("a person's input is stopped; the script's and the bar's go through", async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    const keys = jest.spyOn(window, 'addEventListener');
+    page.demo.play();
+    await advance(700);
+    const guard = page.listened.mock.calls.find(
+      ([type, , options]) => type === 'wheel' && options?.capture
+    )[1];
+    const canvas = page.canvases[0].firstChild;
+
+    // Wheel, pointer, click, touch and pinch on the view or its controls.
+    for (const type of [
+      'wheel',
+      'pointerdown',
+      'pointermove',
+      'mousedown',
+      'click',
+      'dblclick',
+      'contextmenu',
+      'dragstart',
+      'touchstart',
+      'touchmove',
+      'gesturechange',
+    ]) {
+      for (const target of [canvas, page.search, page.part('blocker')]) {
+        const event = persons_event(type, target);
+        guard(event);
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(event.stopPropagation).toHaveBeenCalled();
+      }
+    }
+
+    // What the script dispatches is not a person's.
+    const scripted = { ...persons_event('click', canvas), isTrusted: false };
+    guard(scripted);
+    expect(scripted.preventDefault).not.toHaveBeenCalled();
+    expect(scripted.stopPropagation).not.toHaveBeenCalled();
+
+    // The bar's buttons take the pointer; scrolling over the bar does nothing.
+    const on_pause = persons_event('click', page.part('pause'));
+    guard(on_pause);
+    expect(on_pause.preventDefault).not.toHaveBeenCalled();
+    expect(on_pause.stopPropagation).not.toHaveBeenCalled();
+    const wheel_on_bar = persons_event('wheel', page.part('stop'));
+    guard(wheel_on_bar);
+    expect(wheel_on_bar.preventDefault).toHaveBeenCalled();
+    expect(wheel_on_bar.stopPropagation).not.toHaveBeenCalled();
+
+    // Keys: none reaches the visualization, nor a shortcut of the page; on the
+    // bar's buttons they keep what a button does with them.
+    const guard_keys = keys.mock.calls.find(
+      ([type, , capture]) => type === 'keydown' && capture === true
+    )[1];
+    const in_view = persons_event('keydown', page.search);
+    guard_keys(in_view);
+    expect(in_view.preventDefault).toHaveBeenCalled();
+    expect(in_view.stopPropagation).toHaveBeenCalled();
+    const on_button = persons_event('keydown', page.part('pause'));
+    guard_keys(on_button);
+    expect(on_button.preventDefault).not.toHaveBeenCalled();
+    expect(on_button.stopPropagation).toHaveBeenCalled();
+    const elsewhere = persons_event('keydown', document.body);
+    guard_keys(elsewhere);
+    expect(elsewhere.preventDefault).not.toHaveBeenCalled();
+    expect(elsewhere.stopPropagation).not.toHaveBeenCalled();
+
+    page.demo.stop();
+    await advance(100);
+  });
+
+  test('neither a click on the view nor Escape stops a demo: the × does', async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    const played = page.demo.play();
+    await advance(700);
+
+    page
+      .part('blocker')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    page.canvases[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    for (const target of [document, page.part('pause'), page.el])
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+    await advance(500);
+    expect(page.demo.state()).toBe('playing');
+    expect(page.caption()).toBe('One');
+
+    page.part('stop').click();
+    await advance(100);
+    await played;
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+  });
+
+  test('every view of a demo across linked views is locked', async () => {
+    const page = make_demo([(demo) => demo.say('One', 1000)], { views: 3 });
+    const played = page.demo.play();
+    await advance(700);
+    expect(page.locked()).toEqual(LOCKED(3));
+    page.demo.pause();
+    await advance(500);
+    expect(page.locked()).toEqual(LOCKED(3));
+    page.demo.stop();
+    await advance(100);
+    await played;
+    expect(page.locked()).toEqual(UNLOCKED(3));
+  });
+
+  test('a part of the page inert before the demo stays so after it', async () => {
+    const page = make_demo([(demo) => demo.say('One', 500)]);
+    page.panel.setAttribute('inert', '');
+    const played = page.demo.play();
+    await advance(3000);
+    await played;
+    expect(page.panel.hasAttribute('inert')).toBe(true);
+    expect(page.canvases[0].hasAttribute('inert')).toBe(false);
+  });
+
+  test('the bar has a labeled Pause beside the ×, both buttons', async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    page.demo.play();
+    await advance(700);
+    const pause = page.part('pause');
+    const stop = page.part('stop');
+    expect(pause.tagName).toBe('BUTTON');
+    expect(stop.tagName).toBe('BUTTON');
+    expect(pause.nextElementSibling).toBe(stop);
+    expect(pause.textContent).toBe('Pause');
+    expect(pause.title).toBe('Pause the demo');
+    expect(pause.getAttribute('aria-label')).toBe('Pause the demo');
+    expect(stop.title).toBe('Stop the demo');
+    expect(stop.getAttribute('aria-label')).toBe('Stop the demo');
+
+    pause.click();
+    expect(page.demo.state()).toBe('paused');
+    expect(pause.textContent).toBe('Resume');
+    expect(pause.title).toBe('Resume the demo where it paused');
+    expect(pause.getAttribute('aria-label')).toBe(
+      'Resume the demo where it paused'
+    );
+    pause.click();
+    expect(page.demo.state()).toBe('playing');
+    expect(pause.textContent).toBe('Pause');
+
+    page.demo.stop();
+    await advance(100);
+  });
+
+  test('the keyboard goes to Pause from the play button, and back after', async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    const play_button = page.part('play');
+    play_button.focus();
+    expect(document.activeElement).toBe(play_button);
+    play_button.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    );
+    await advance(700);
+    expect(page.demo.state()).toBe('playing');
+    expect(document.activeElement).toBe(page.part('pause'));
+
+    page.part('stop').focus();
+    page.part('stop').click();
+    await advance(100);
+    expect(page.demo.state()).toBe('idle');
+    expect(document.activeElement).toBe(play_button);
+  });
+});
+
+describe('Pause and Resume', () => {
+  test('a caption stays up while paused, and its time goes on after', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        said.push('one');
+        await demo.say('One', 1000);
+        said.push('two');
+        await demo.say('Two', 1000);
+        said.push('end');
+      },
+    ]);
+    const played = page.demo.play();
+    // The button fades (500 ms); the caption is up 250 + 1000 ms.
+    await advance(1000);
+    expect(page.caption()).toBe('One');
+    const counter = page.part('counter').textContent;
+
+    page.demo.pause();
+    const applied = page.viz.applied.length;
+    await advance(20000);
+    expect(page.demo.state()).toBe('paused');
+    expect(page.caption()).toBe('One');
+    expect(said).toEqual(['one']);
+    expect(page.part('counter').textContent).toBe(counter);
+    expect(page.viz.applied).toHaveLength(applied);
+    expect(page.locked()).toEqual(LOCKED());
+
+    // 500 ms of the caption had passed: 750 ms are left, not 1250.
+    page.demo.resume();
+    await advance(600);
+    expect(page.caption()).toBe('One');
+    expect(said).toEqual(['one']);
+    await advance(500);
+    expect(said).toEqual(['one', 'two']);
+    expect(page.caption()).toBe('Two');
+
+    await advance(4000);
+    await played;
+    // Nothing started again, and nothing was skipped.
+    expect(said).toEqual(['one', 'two', 'end']);
+  });
+
+  test('a camera move stands still while paused, and goes on from there', async () => {
+    const reached = [];
+    const page = make_demo([
+      async (demo) => {
+        await demo.view({ zoom: 4 }, 1000);
+        reached.push(demo.settings().view.zoom);
+        await demo.wait(60000);
+      },
+    ]);
+    const played = page.demo.play();
+    // Under way: the dot glides to where the zoom is made first.
+    await advance(1300);
+    const zooms = () =>
+      page.viz.applied
+        .filter((changes) => changes.view && 'zoom' in changes.view)
+        .map((changes) => changes.view.zoom);
+    const held = page.viz.settings.view.zoom;
+    expect(held).toBeGreaterThan(0.2);
+    expect(held).toBeLessThan(3.8);
+
+    page.demo.pause();
+    const frames = zooms().length;
+    await advance(10000);
+    expect(page.viz.settings.view.zoom).toBe(held);
+    expect(zooms()).toHaveLength(frames);
+
+    page.demo.resume();
+    await advance(40);
+    // From where it stood: no start over, and no leap to the end.
+    const next = zooms()[frames];
+    expect(next).toBeGreaterThanOrEqual(held);
+    expect(next - held).toBeLessThan(0.5);
+    await advance(3000);
+    // To its end, and never back.
+    expect(reached).toEqual([4]);
+    expect(page.viz.settings.view.zoom).toBe(4);
+    const moved = zooms();
+    expect(moved).toEqual([...moved].sort((a, b) => a - b));
+    page.demo.stop();
+    await advance(50);
+    await played;
+  });
+
+  test('data that arrives while paused is waited on: the script goes no further', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        // The genes take a while to load.
+        hold_answers();
+        await demo.apply({ genes: ['G'] });
+        said.push('loaded');
+        await demo.say('Loaded', 1000);
+      },
+    ]);
+    function hold_answers() {
+      page.viz.hold = true;
+    }
+    const played = page.demo.play();
+    await advance(800);
+    expect(page.viz.held.length).toBe(1);
+
+    page.demo.pause();
+    page.viz.hold = false;
+    page.viz.release();
+    await advance(5000);
+    expect(page.viz.settings.genes).toEqual(['G']);
+    expect(said).toEqual([]);
+    expect(page.caption()).toBe('');
+
+    page.demo.resume();
+    await advance(100);
+    expect(said).toEqual(['loaded']);
+    expect(page.caption()).toBe('Loaded');
+    await advance(4000);
+    await played;
+  });
+
+  test('nothing is asked of the visualization while paused', async () => {
+    const page = make_demo([
+      async (demo) => {
+        await demo.wait(500);
+        await demo.apply({ clusters: ['1'] });
+        await demo.wait(500);
+      },
+    ]);
+    const played = page.demo.play();
+    await advance(800);
+    page.demo.pause();
+    await advance(5000);
+    expect(page.viz.settings.clusters).toEqual([]);
+    page.demo.resume();
+    await advance(400);
+    expect(page.viz.settings.clusters).toEqual(['1']);
+    await advance(3000);
+    await played;
+  });
+
+  test('waiting for the view to show something is held too', async () => {
+    let shown = false;
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        said.push(await demo.until(() => shown, 2000));
+      },
+    ]);
+    const played = page.demo.play();
+    await advance(800);
+    page.demo.pause();
+    // Longer than it waits: the demo's time stands still.
+    await advance(10000);
+    expect(said).toEqual([]);
+    shown = true;
+    await advance(1000);
+    expect(said).toEqual([]);
+    page.demo.resume();
+    await advance(200);
+    expect(said).toEqual([true]);
+    await advance(2000);
+    await played;
+  });
+
+  test('the progress bar stops growing while paused', async () => {
+    const page = make_demo([
+      { topic: 'First', ms: 4000, run: (demo) => demo.say('One', 3000) },
+      { topic: 'Second', run: (demo) => demo.say('Two', 1000) },
+    ]);
+    const played = page.demo.play();
+    await advance(1500);
+    const fill = page.part('progress').querySelector('button > div > div');
+    // A step grows toward full over the time it says it takes.
+    expect(fill.style.transition).toContain('4000ms');
+    page.demo.pause();
+    expect(fill.style.transition).toBe('none');
+    const width = fill.style.width;
+    await advance(8000);
+    expect(fill.style.width).toBe(width);
+    expect(page.part('counter').textContent).toBe('1 / 2');
+    page.demo.resume();
+    expect(fill.style.width).toBe('90%');
+    await advance(8000);
+    await played;
+    expect(page.demo.state()).toBe('idle');
+  });
+});
+
+describe('the ×: stopping a demo', () => {
+  const zoomed_in = (page) => {
+    // The visitor moved the view after the page loaded.
+    page.viz.settings.view = { target: [50, 60, 0], zoom: 3 };
+    page.viz.settings.clusters = ['7'];
+    return copy(page.viz.settings);
+  };
+
+  test('played to its end, the view is as it first loaded', async () => {
+    const page = make_demo([
+      async (demo) => {
+        await demo.apply({ clusters: ['1'] });
+        await demo.view({ zoom: 2 }, 300);
+      },
+    ]);
+    const initial = copy(page.viz.settings);
+    zoomed_in(page);
+    const played = page.demo.play();
+    await advance(6000);
+    await played;
+    expect(page.viz.settings).toEqual(initial);
+  });
+
+  test('stopped while it plays, the view is as it was before the demo', async () => {
+    const page = make_demo([
+      async (demo) => {
+        await demo.apply({ clusters: ['1'] });
+        await demo.say('One', 60000);
+      },
+    ]);
+    const before = zoomed_in(page);
+    const played = page.demo.play();
+    await advance(2500);
+    expect(page.viz.settings.clusters).toEqual(['1']);
+    expect(page.caption()).toBe('One');
+
+    // Until the view is back, it stays locked and cannot be played again.
+    page.viz.hold = true;
+    page.part('stop').click();
+    await advance(50);
+    expect(page.demo.state()).toBe('restoring');
+    expect(page.locked()).toEqual(LOCKED());
+    expect(page.caption()).toBe('');
+    page.demo.play();
+    await advance(2000);
+    expect(page.demo.state()).toBe('restoring');
+    expect(page.locked()).toEqual(LOCKED());
+
+    page.viz.hold = false;
+    page.viz.release();
+    await advance(50);
+    await played;
+    expect(page.viz.settings).toEqual(before);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+  });
+
+  test('stopped while paused', async () => {
+    const page = make_demo([
+      async (demo) => {
+        await demo.apply({ clusters: ['1'] });
+        await demo.say('One', 60000);
+      },
+    ]);
+    const before = zoomed_in(page);
+    const played = page.demo.play();
+    await advance(2500);
+    page.part('pause').click();
+    await advance(3000);
+    expect(page.demo.state()).toBe('paused');
+
+    page.part('stop').click();
+    await advance(50);
+    await played;
+    expect(page.viz.settings).toEqual(before);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.part('pause').textContent).toBe('Pause');
+    expect(page.caption()).toBe('');
+  });
+
+  test('stopped while the visualization loads: the load is not waited for', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        hold_answers();
+        await demo.apply({ genes: ['G'] });
+        said.push('loaded');
+      },
+    ]);
+    function hold_answers() {
+      page.viz.hold = true;
+    }
+    const before = copy(page.viz.settings);
+    const played = page.demo.play();
+    await advance(800);
+    expect(page.viz.held.length).toBe(1);
+    page.viz.hold = false;
+
+    page.part('stop').click();
+    await advance(50);
+    await played;
+    expect(said).toEqual([]);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+    // The view is put back after whatever was still loading.
+    expect(page.viz.applied[page.viz.applied.length - 1]).toEqual(before);
+  });
+
+  test('a demo plays again after it was stopped, from the first view', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        said.push(demo.settings().view.zoom);
+        await demo.say('One', 60000);
+      },
+    ]);
+    const before = zoomed_in(page);
+    for (const plays of [1, 2]) {
+      const played = page.demo.play();
+      // (The camera goes to the first view before the script starts.)
+      await advance(3000);
+      expect(page.caption()).toBe('One');
+      page.demo.stop();
+      await advance(50);
+      await played;
+      // Each play starts from the view as it first loaded (zoom 0), and gives
+      // back the visitor's.
+      expect(said).toEqual(Array(plays).fill(0));
+      expect(page.viz.settings).toEqual(before);
+      expect(page.locked()).toEqual(UNLOCKED());
+    }
+  });
+});
+
+describe('what a demo leaves behind', () => {
+  test('outlines go when removed, with their step, and with a stopped demo', async () => {
+    const outlines = (page) =>
+      page.el.querySelectorAll('.viz-demo-outline').length;
+    const page = make_demo([
+      async (demo) => {
+        const remove = demo.outline(page_panel());
+        await demo.wait(300);
+        remove();
+        await demo.wait(600);
+      },
+      async (demo) => {
+        // Left up: the step's end takes it.
+        demo.outline(page_panel(), page_panel());
+        await demo.wait(300);
+      },
+      async (demo) => {
+        demo.outline(page_panel());
+        await demo.say('Three', 60000);
+      },
+    ]);
+    function page_panel() {
+      return page.panel;
+    }
+    const played = page.demo.play();
+    await advance(700);
+    expect(outlines(page)).toBe(1);
+    await advance(700);
+    expect(outlines(page)).toBe(0);
+    await advance(300);
+    expect(outlines(page)).toBe(2);
+    await advance(500);
+    expect(page.caption()).toBe('Three');
+    expect(outlines(page)).toBe(1);
+
+    page.demo.stop();
+    await advance(50);
+    await played;
+    expect(outlines(page)).toBe(0);
+    expect(page.el.querySelector('.viz-demo-cursor').style.opacity).toBe('0');
+  });
+
+  test('a step that fails is skipped, and the demo still ends cleanly', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        demo.outline(page_panel());
+        await demo.type(page_search(), 'ab');
+        throw new Error('a control was not found');
+      },
+      async (demo) => {
+        said.push('second');
+        await demo.say('Two', 500);
+      },
+    ]);
+    function page_panel() {
+      return page.panel;
+    }
+    function page_search() {
+      return page.search;
+    }
+    const initial = copy(page.viz.settings);
+    const played = page.demo.play();
+    await advance(8000);
+    await played;
+    expect(error).toHaveBeenCalledWith('[demo]', expect.any(Error));
+    expect(said).toEqual(['second']);
+    expect(page.search.value).toBe('');
+    expect(page.el.querySelectorAll('.viz-demo-outline')).toHaveLength(0);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.viz.settings).toEqual(initial);
+  });
+
+  test('a view that cannot be put back is still unlocked', async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    const played = page.demo.play();
+    await advance(1000);
+    page.viz.fail = () => true;
+    page.demo.stop();
+    await advance(50);
+    await played;
+    expect(warn).toHaveBeenCalledWith(
+      '[demo] could not restore the view',
+      expect.any(Error)
+    );
+    expect(page.demo.state()).toBe('idle');
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.part('bar').style.display).toBe('none');
+  });
+
+  test('a change the visualization refuses does not end the demo', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        await demo.apply({ genes: ['NOT_A_GENE'] });
+        said.push('went on');
+      },
+    ]);
+    page.viz.fail = (changes) => Boolean(changes.genes);
+    const played = page.demo.play();
+    await advance(3000);
+    await played;
+    expect(said).toEqual(['went on']);
+    expect(warn).toHaveBeenCalled();
+    expect(page.locked()).toEqual(UNLOCKED());
+  });
+
+  test('what was typed is cleared when its step is stopped, not when searched', async () => {
+    const page = make_demo([
+      async (demo) => {
+        await demo.type(page_search(), 'TRAC, CD8A', { ms: 10 });
+        await demo.apply({ genes: ['TRAC', 'CD8A'] });
+      },
+      async (demo) => {
+        await demo.type(page_search(), 'AQP2', { ms: 1000 });
+      },
+    ]);
+    function page_search() {
+      return page.search;
+    }
+    const played = page.demo.play();
+    await advance(2000);
+    // Searched for: the visualization's to show (here it stays as typed).
+    expect(page.search.value).toBe('TRAC, CD8A');
+    await advance(2500);
+    expect(page.search.value).toMatch(/^AQ?P?2?$/);
+    expect(page.search.value).not.toBe('');
+    page.demo.stop();
+    await advance(50);
+    await played;
+    expect(page.search.value).toBe('');
+  });
+
+  test('a control out of sight in a narrow panel is scrolled to, and the panel put back', async () => {
+    const page = make_demo([
+      async (demo) => {
+        await demo.click(page_search());
+        await demo.say('One', 60000);
+      },
+    ]);
+    function page_search() {
+      return page.search;
+    }
+    // A panel 300 px wide whose search box is 200 px past its right edge.
+    page.panel.style.overflowX = 'auto';
+    Object.defineProperty(page.panel, 'scrollWidth', { value: 600 });
+    Object.defineProperty(page.panel, 'clientWidth', { value: 300 });
+    const box = (left, right) => () => ({
+      left,
+      right,
+      top: 0,
+      bottom: 20,
+      width: right - left,
+      height: 20,
+    });
+    page.panel.getBoundingClientRect = box(0, 300);
+    page.search.getBoundingClientRect = box(420, 500);
+    page.panel.scrollLeft = 12;
+
+    const played = page.demo.play();
+    await advance(1500);
+    // Far enough that its right edge is in the panel, with a little room.
+    expect(page.panel.scrollLeft).toBe(12 + 500 - 300 + 8);
+    page.demo.stop();
+    await advance(50);
+    await played;
+    expect(page.panel.scrollLeft).toBe(12);
+  });
+
+  test('remove() takes the demo off the page', async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    page.demo.play();
+    await advance(1000);
+    page.demo.remove();
+    await advance(100);
+    expect(page.el.querySelector('.viz-demo')).toBeNull();
+    expect(page.el.querySelector('.viz-demo-bar')).toBeNull();
+    expect(page.el.querySelector('.viz-demo-blocker')).toBeNull();
+    expect(page.panel.hasAttribute('inert')).toBe(false);
+    expect(page.el.getAttribute('aria-busy')).toBeNull();
+  });
+});

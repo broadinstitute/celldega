@@ -17,6 +17,7 @@ import { select_genes } from '../global_variables/select_genes';
 import { force_set_selected_genes } from '../global_variables/selected_genes';
 import { refresh_layer } from '../utils/refresh_layer';
 
+import { expression_lag } from './landscape_datasets';
 import {
   get_landscape_layers,
   validate_landscape_layers,
@@ -67,6 +68,24 @@ const bar_values = (observable, max) =>
 const current_space = (viz_state) =>
   viz_state.obs_store?.landscape_view?.get?.() ||
   (viz_state.umap_state ? 'umap' : 'spatial');
+
+// Zoomed in far enough, a tissue view draws single transcripts and cell
+// boundaries: how many it holds for the tiles in view (none while they load).
+// Null zoomed out, where it draws cells alone and the bar charts count the
+// whole dataset.
+const close_up_detail = (viz_state) => {
+  if (!viz_state.close_up || current_space(viz_state) !== 'spatial')
+    return null;
+  const loaded = viz_state.viewport_cache?.visibleTileKey != null;
+  return {
+    transcripts: loaded
+      ? viz_state.combo_data?.trx_compact?.geneIds?.length || 0
+      : 0,
+    cell_boundaries: loaded
+      ? viz_state.cats?.polygon_cell_names?.length || 0
+      : 0,
+  };
+};
 
 // A dataset's names: the short one its menu and the Landscape's state show, and
 // its full label.
@@ -199,6 +218,7 @@ export const get_landscape_state = (
   const view =
     viz_state.current_view_state || viz_state.initial_view_state || {};
   const dataset = dataset_shown(viz_state);
+  const close_up = close_up_detail(viz_state);
   return {
     kind: 'landscape',
     // Cells named in a request (zoom_to, selected_cells) are this dataset's.
@@ -254,6 +274,9 @@ export const get_landscape_state = (
       ...(viz_state.viewport_gene_summary
         ? { gene_summary: { ...viz_state.viewport_gene_summary } }
         : {}),
+      // Zoomed in to single transcripts and cell boundaries: how many are
+      // loaded for the view (then the counts above are of this view alone).
+      ...(close_up ? { close_up } : {}),
     },
     ...(available ? { available: get_landscape_available(viz_state) } : {}),
   };
@@ -676,6 +699,15 @@ export const apply_landscape_state = async (
     const genes = changes.genes.map(String);
     // Like the comma-separated gene search.
     await select_genes(viz_state, genes);
+    // Expression that could not be loaded is not shown (the selection went back
+    // to what the cells show), and the reason is this request's answer.
+    const failed = viz_state.cats.exp_error;
+    if (
+      failed &&
+      JSON.stringify(failed.genes) === JSON.stringify(genes) &&
+      viz_state.cats.cat !== (genes.join(' + ') || 'cluster')
+    )
+      throw new Error(failed.message);
     if (
       JSON.stringify(viz_state.genes.selected_genes) !==
         JSON.stringify(genes) ||
@@ -684,9 +716,18 @@ export const apply_landscape_state = async (
       throw new Error('Gene selection was superseded');
     refresh_layer(viz_state, layers_obj, 'cell_layer');
     refresh_layer(viz_state, layers_obj, 'trx_layer');
+    // With several datasets, those the wait for their expression gave up on
+    // show the genes when it arrives: said, so the answer is of what is shown.
+    const lag = expression_lag(viz_state.dataset_grid, viz_state, genes);
+    const lagging = [
+      lag.loading.length ? `still loading in ${lag.loading.join(', ')}` : '',
+      lag.failed.length
+        ? `could not be loaded in ${lag.failed.join(', ')}`
+        : '',
+    ].filter(Boolean);
     done.push(
       genes.length
-        ? `colored cells by ${genes.join(', ')}`
+        ? `colored cells by ${genes.join(', ')}${lagging.length ? ` (${lagging.join('; ')})` : ''}`
         : 'returned to cluster colors'
     );
   }

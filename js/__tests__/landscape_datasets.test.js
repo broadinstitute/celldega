@@ -45,6 +45,8 @@ const api = new Function(
     shims.set_landscape_parameters(...args);
   const get_image_dimensions = (...args) => shims.get_image_dimensions(...args);
   const get_arrow_table = (...args) => shims.get_arrow_table(...args);
+  // A gene's expression is fetched with the variant that reports failures.
+  const fetch_arrow_table = (...args) => shims.get_arrow_table(...args);
   // A gene's table (cbg/<gene>.parquet), read as its cells and their values.
   const getGeneExpressionColumns = (table) => table;
   const show_loading = (...args) => shims.show_loading(...args);
@@ -80,16 +82,49 @@ const api = new Function(
   ${read('deck-gl/layers/cell_color.js')}
   ${read('deck-gl/core/views.js')}
   ${read('viz/yearbook_panels.js')}
+  // The selection's setters, as plain assignments (global_variables/cat.js,
+  // selected_genes.js, gene_comparison.js).
+  const update_cat = (cats, cat) => {
+    cats.cat = cat;
+  };
+  const force_set_selected_cats = (cats, selected, obs_store) => {
+    cats.selected_cats = selected;
+    obs_store?.selected_cats?.set?.(selected);
+  };
+  const force_set_selected_genes = (genes, selected, obs_store) => {
+    genes.selected_genes = selected;
+    obs_store?.selected_genes?.set?.(selected);
+  };
+  const set_gene_comparison = () => {};
+  const refresh_layer = () => {};
   ${read('global_variables/select_genes.js')}
   ${read('viz/landscape_datasets.js')}
+  // The Landscape's setters and the Snapshot API, each in a scope of its own
+  // (their private names are theirs).
+  const { apply_landscape_state } = (() => {
+    const get_landscape_layers = () => ({});
+    const validate_landscape_layers = () => {};
+    const apply_landscape_layers = async () => [];
+    ${read('viz/landscape_state.js')}
+    return { apply_landscape_state };
+  })();
+  const { wait_for_operation_by, create_snapshot_api } = (() => {
+    const CELLDEGA_VERSION = 'test';
+    const model_source = () => ({ options: {} });
+    ${read('viz/snapshot.js')}
+    return { wait_for_operation_by, create_snapshot_api };
+  })();
   return {
+    apply_landscape_state, wait_for_operation_by, create_snapshot_api,
+    select_genes, revert_gene_selection,
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
     dataset_center, dataset_matrix, ini_dataset_grid, dataset_grid_view,
     grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
     dataset_cell_colors, dataset_grid_layers, dataset_at, zoomed_in_dataset,
     on_dataset_grid_view, dataset_tooltip_html, dataset_loading,
     dataset_screen_rect, make_dataset_loading_marks, shared_expression_max,
-    load_expression_beside, awaiting_expression,
+    load_expression_beside, awaiting_expression, expression_lag,
+    expression_wait_ms, wait_for_gene_colors, EXPRESSION_WAIT_MS,
     update_cell_exp_array, rescale_cell_exp_array, cell_exp_display_max,
     set_cell_attribute, reset_cell_attribute,
   };
@@ -122,6 +157,15 @@ const {
   shared_expression_max,
   load_expression_beside,
   awaiting_expression,
+  expression_lag,
+  expression_wait_ms,
+  wait_for_gene_colors,
+  EXPRESSION_WAIT_MS,
+  apply_landscape_state,
+  wait_for_operation_by,
+  create_snapshot_api,
+  select_genes,
+  revert_gene_selection,
   update_cell_exp_array,
   rescale_cell_exp_array,
   cell_exp_display_max,
@@ -199,9 +243,10 @@ beforeEach(() => {
     tileSize: 512,
   }));
   Object.keys(EXPRESSION).forEach((url) => delete EXPRESSION[url]);
+  // A table that is not there answers 404, as a file a dataset lacks does.
   shims.get_arrow_table = jest.fn(async (url) => {
     const table = TABLES[url] ?? EXPRESSION[url];
-    if (!table) throw new Error(`404: ${url}`);
+    if (!table) throw Object.assign(new Error(`404: ${url}`), { status: 404 });
     return table;
   });
   // The Celldega mark (ui/loading.js), as a plain element.
@@ -215,6 +260,32 @@ beforeEach(() => {
 
 // Let pending promise callbacks run.
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// The same with timers faked: lets what was promised run, without the clock.
+const settle = async () => {
+  for (let turn = 0; turn < 50; turn += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.resolve();
+  }
+};
+
+// Requests for the tables at `urls` fail as a server error does (not as a
+// file that is not there), until `recover()`.
+const fail_requests = (urls, status = 503) => {
+  const fetch = shims.get_arrow_table.getMockImplementation();
+  let failing = true;
+  shims.get_arrow_table.mockImplementation((url) =>
+    failing && urls.includes(url)
+      ? Promise.reject(
+          Object.assign(new Error(`Request failed with status ${status}`), {
+            status,
+          })
+        )
+      : fetch(url)
+  );
+  return () => {
+    failing = false;
+  };
+};
 
 afterEach(() => {
   jest.useRealTimers();
@@ -659,6 +730,8 @@ describe('cells', () => {
   const entry_with_cells = (index, names) => ({
     index,
     url: `u${index}`,
+    label: `P${index}`,
+    dimensions: { width: 10, height: 10 },
     cells: {
       cats: {
         cell_names_array: names,
@@ -684,7 +757,7 @@ describe('cells', () => {
     const viz_state = make_viz_state();
     viz_state.cells_by_dataset = { meta_cell: [{}, { a: ['1'], b: ['2'] }] };
     const entry = entry_with_cells(1, ['a', 'b', 'c']);
-    const state = { token: 0, redraw: jest.fn() };
+    const state = { token: 0, retry_timers: new Set(), redraw: jest.fn() };
 
     let colors = dataset_cell_colors(state, entry, viz_state);
     expect(color_at(colors, 0)).toEqual([...RED, 255]);
@@ -721,7 +794,12 @@ describe('cells', () => {
     const entries = names.map((cell_names, index) =>
       entry_with_cells(index, cell_names)
     );
-    const state = { token: 0, redraw: jest.fn(), entries };
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      redraw: jest.fn(),
+      entries,
+    };
     // What switch_dataset leaves: the focused dataset's rows, shown by cluster.
     const show = (index) => {
       viz_state.show_dataset(index);
@@ -783,7 +861,12 @@ describe('cells', () => {
     Object.assign(viz_state.cats, { cat: 'OLFM4', cell_exp_genes: ['OLFM4'] });
     viz_state.genes = { meta_gene: {} };
     const entry = entry_with_cells(1, ['a', 'b', 'c']);
-    const state = { token: 0, redraw: jest.fn(), entries: [{}, entry] };
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      redraw: jest.fn(),
+      entries: [{}, entry],
+    };
 
     // Nothing drawn while it loads, and one request however often it is asked.
     expect(
@@ -806,31 +889,129 @@ describe('cells', () => {
     expect(expression_fetches()).toBe(1);
   });
 
-  test('expression that fails to load is asked for again at the next recoloring', async () => {
+  // A failed request is not a gene without expression: nothing is kept of it
+  // (no zeros that would pass for loaded), and it is asked for again.
+  test('expression that fails to load is not kept, and is asked for again after a while', async () => {
     const viz_state = make_viz_state();
     Object.assign(viz_state.cats, { cat: 'OLFM4', cell_exp_genes: ['OLFM4'] });
     viz_state.genes = { meta_gene: {} };
     const entry = entry_with_cells(1, ['a', 'b', 'c']);
-    const state = { token: 0, redraw: jest.fn(), entries: [{}, entry] };
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      redraw: jest.fn(),
+      entries: [{}, entry],
+    };
+    set_expression({ u1: { OLFM4: { c: 15 } } });
+    const recover = fail_requests(['u1/cbg/OLFM4.parquet']);
+    jest.useFakeTimers();
 
-    // The gene's table is not there yet.
     dataset_cell_colors(state, entry, viz_state);
     expect(entry.expression.loading).toBe(true);
-    await flush();
-    // No longer loading, and nothing new to draw (the token is unchanged).
+    await settle();
+    // No longer loading, nothing to draw of it, and no max of zero.
     expect(state.redraw).toHaveBeenCalledTimes(1);
     expect(state.token).toBe(0);
     expect(entry.expression).toBeNull();
+    expect(entry.expression_max).toBeUndefined();
+    expect(entry.expression_failed).toMatchObject({
+      key: 'OLFM4',
+      attempts: 1,
+      message: expect.stringContaining('503'),
+    });
     expect(shared_expression_max(state, viz_state)).toBeNull();
+    expect(dataset_loading(state, entry, viz_state)).toBe(false);
+    // Its cells are blank meanwhile, and coloring them again does not ask at
+    // once (another dataset arriving recolors every dataset).
+    const blank = dataset_cell_colors(state, entry, viz_state);
+    expect(color_at(blank, 2)).toEqual([0, 0, 0, 0]);
+    expect(expression_fetches()).toBe(1);
+    expect(expression_lag(state, viz_state, ['OLFM4'])).toEqual({
+      loading: [],
+      failed: ['P1'],
+    });
 
-    set_expression({ u1: { OLFM4: { c: 15 } } });
+    // After a while it is asked for again, by coloring its cells again.
+    recover();
+    jest.advanceTimersByTime(3000);
+    expect(state.token).toBe(1);
+    expect(state.redraw).toHaveBeenCalledTimes(2);
     dataset_cell_colors(state, entry, viz_state);
     expect(expression_fetches()).toBe(2);
-    await flush();
-    expect(state.token).toBe(1);
+    await settle();
+    expect(entry.expression_failed).toBeNull();
+    expect(state.token).toBe(2);
     const colors = dataset_cell_colors(state, entry, viz_state);
     expect(color_at(colors, 2)).toEqual([255, 0, 0, 255]);
     expect(expression_fetches()).toBe(2);
+    expect(expression_lag(state, viz_state, ['OLFM4'])).toEqual({
+      loading: [],
+      failed: [],
+    });
+  });
+
+  test('a failing dataset is asked again twice on its own, then when the genes are selected again', async () => {
+    const viz_state = make_viz_state();
+    Object.assign(viz_state.cats, { cat: 'OLFM4', cell_exp_genes: ['OLFM4'] });
+    viz_state.genes = { meta_gene: {} };
+    const entry = entry_with_cells(1, ['a', 'b', 'c']);
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      entries: [{}, entry],
+    };
+    // Redrawing colors the dataset's cells, as the Landscape's does.
+    state.redraw = jest.fn(() => dataset_cell_colors(state, entry, viz_state));
+    set_expression({ u1: { OLFM4: { c: 15 } } });
+    const recover = fail_requests(['u1/cbg/OLFM4.parquet']);
+    jest.useFakeTimers();
+
+    dataset_cell_colors(state, entry, viz_state);
+    await settle();
+    jest.advanceTimersByTime(3000);
+    await settle();
+    expect(expression_fetches()).toBe(2);
+    jest.advanceTimersByTime(10000);
+    await settle();
+    expect(expression_fetches()).toBe(3);
+    expect(entry.expression_failed).toMatchObject({ attempts: 3 });
+    // No more on its own, however long or often its cells are colored.
+    jest.advanceTimersByTime(600000);
+    state.token += 1;
+    dataset_cell_colors(state, entry, viz_state);
+    await settle();
+    expect(expression_fetches()).toBe(3);
+    expect(state.retry_timers.size).toBe(0);
+
+    // Selecting the genes again asks afresh.
+    recover();
+    await load_expression_beside(state, viz_state, ['OLFM4']);
+    expect(expression_fetches()).toBe(4);
+    // (Redrawn since: its cells show the genes.)
+    expect(entry.expression).toMatchObject({ key: 'OLFM4', max: 15 });
+    expect(entry.expression_failed).toBeNull();
+  });
+
+  test('a retry is dropped once other genes are shown', async () => {
+    const viz_state = make_viz_state();
+    Object.assign(viz_state.cats, { cat: 'OLFM4', cell_exp_genes: ['OLFM4'] });
+    viz_state.genes = { meta_gene: {} };
+    const entry = entry_with_cells(1, ['a', 'b', 'c']);
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      redraw: jest.fn(),
+      entries: [{}, entry],
+    };
+    fail_requests(['u1/cbg/OLFM4.parquet']);
+    jest.useFakeTimers();
+
+    dataset_cell_colors(state, entry, viz_state);
+    await settle();
+    Object.assign(viz_state.cats, { cat: 'cluster', cell_exp_genes: ['MUC2'] });
+    jest.advanceTimersByTime(3000);
+    expect(state.token).toBe(0);
+    expect(state.redraw).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -870,7 +1051,13 @@ describe('expression on one scale', () => {
       cells: { cats: named_cells(cells[url]), count: cells[url].length },
     }));
     const { cats } = viz_state;
-    const state = { token: 0, entries, stacked, redraw: jest.fn() };
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      entries,
+      stacked,
+      redraw: jest.fn(),
+    };
     state.recolor_focused = jest.fn(() => rescale_cell_exp_array(cats));
     viz_state.dataset_grid = state;
     cats.shared_cell_exp_max = () => shared_expression_max(state, viz_state);
@@ -1409,11 +1596,17 @@ describe('genes are shown once every dataset has loaded them', () => {
     const entries = urls.map((url, index) => ({
       index,
       url,
+      label: `P${index + 1}`,
       dimensions: { width: 10, height: 10 },
       cells: { cats: named_cells(CELLS[url]), count: 2 },
       own: { cell_cats: ['1', '2'], colors: { 1: RED, 2: GREEN } },
     }));
-    const state = { token: 0, entries, redraw: jest.fn() };
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      entries,
+      redraw: jest.fn(),
+    };
     state.recolor_focused = jest.fn(() => rescale_cell_exp_array(cats));
     viz_state.dataset_grid = state;
     cats.shared_cell_exp_max = () => shared_expression_max(state, viz_state);
@@ -1586,7 +1779,7 @@ describe('genes are shown once every dataset has loaded them', () => {
   });
 
   test('a dataset without the genes does not hold the others back', async () => {
-    // u1 has no table for G.
+    // u1 has no table for G (a 404): it has no expression of it.
     set_expression({
       u0: { G: { a: 10, b: 20 } },
       u2: { G: { e: 10, f: 40 } },
@@ -1601,14 +1794,69 @@ describe('genes are shown once every dataset has loaded them', () => {
       byte(20, 40),
     ]);
     expect(drawn(2).map((color) => color[3])).toEqual([byte(10, 40), 255]);
-    expect(entries[1].next_expression).toBeNull();
-    // The dataset without them shows none of its cells, and asks again when
-    // its cells are next colored.
+    // The dataset without them shows none of its cells: that is its answer,
+    // loaded like any other, and not asked for again.
     const fetched = expression_fetches();
     expect(drawn(1).map((color) => color[3])).toEqual([0, 0]);
-    expect(expression_fetches()).toBe(fetched + 1);
+    expect(entries[1].expression).toMatchObject({ key: 'G', max: 0 });
+    expect(entries[1].expression_failed ?? null).toBeNull();
+    expect(expression_fetches()).toBe(fetched);
+    expect(expression_lag(state, viz_state, ['G'])).toEqual({
+      loading: [],
+      failed: [],
+    });
     await flush();
     expect(loading()).toEqual([false, false, false]);
+  });
+
+  test('a dataset whose request fails does not hold the others back, and recovers', async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 } },
+      u1: { G: { c: 10, d: 100 } },
+      u2: { G: { e: 10, f: 40 } },
+    });
+    const { viz_state, state, entries, cats, select, drawn, loading } =
+      grid_of();
+    const recover = fail_requests(['u1/cbg/G.parquet']);
+    jest.useFakeTimers();
+
+    expect(await select(['G'])).toBe(true);
+    // Shown on the scale of the datasets that loaded: no zeros stand in for
+    // the one that did not, and its max is not known as 0.
+    expect(shared_expression_max(state, viz_state)).toBe(40);
+    expect(drawn(2).map((color) => color[3])).toEqual([byte(10, 40), 255]);
+    expect(drawn(1).map((color) => color[3])).toEqual([0, 0]);
+    expect(entries[1].expression_max).toBeUndefined();
+    expect(entries[1].expression_failed).toMatchObject({ key: 'G' });
+    expect(expression_lag(state, viz_state, ['G'])).toEqual({
+      loading: [],
+      failed: ['P2'],
+    });
+    expect(loading()).toEqual([false, false, false]);
+    const fetched = expression_fetches();
+
+    // The request succeeds when asked again: its cells show the genes, and
+    // its larger max scales every dataset again.
+    recover();
+    jest.advanceTimersByTime(3000);
+    drawn(1);
+    expect(expression_fetches()).toBe(fetched + 1);
+    await settle();
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(state.recolor_focused).toHaveBeenCalledTimes(1);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 100),
+      byte(20, 100),
+    ]);
+    expect(drawn(1).map((color) => color[3])).toEqual([byte(10, 100), 255]);
+    expect(drawn(2).map((color) => color[3])).toEqual([
+      byte(10, 100),
+      byte(40, 100),
+    ]);
+    expect(expression_lag(state, viz_state, ['G'])).toEqual({
+      loading: [],
+      failed: [],
+    });
   });
 
   test('the wait has a limit: a dataset that arrives after it is drawn then', async () => {
@@ -1645,7 +1893,7 @@ describe('genes are shown once every dataset has loaded them', () => {
     expect(expression_fetches()).toBe(3);
   });
 
-  test('nothing to wait for once every dataset has the genes, or outside the spatial view', async () => {
+  test('nothing to wait for once every dataset has the genes, or none is drawn beside', async () => {
     set_expression({
       u0: { G: { a: 10, b: 20 } },
       u1: { G: { c: 10, d: 100 } },
@@ -1659,10 +1907,6 @@ describe('genes are shown once every dataset has loaded them', () => {
     expect(load_expression_beside(state, viz_state, ['G'])).toBeNull();
     expect(expression_fetches()).toBe(fetched);
 
-    // UMAP and XY show the focused dataset only.
-    viz_state.view.umap = true;
-    expect(load_expression_beside(state, viz_state, ['H'])).toBeNull();
-    viz_state.view.umap = false;
     // A dataset left out of the layout (its images failed) is not waited for.
     entries[1].dimensions = null;
     entries[2].error = new Error('404');
@@ -1764,10 +2008,31 @@ describe('loading marks', () => {
     expect(box_of().width).toBe(`${width}px`);
     expect(shims.show_loading).toHaveBeenCalledTimes(1);
 
-    // None outside the spatial view, nor once loaded.
+    // None outside the spatial view (UMAP shows the focused dataset alone, and
+    // another dataset's cells are not waited for there), nor once loaded.
+    Object.assign(viewport, { width: 300, height: 200 });
     viz_state.view.umap = true;
     marks.update();
     expect(shown()).toHaveLength(0);
+    // But genes just selected load in every dataset before they show, also in
+    // UMAP: one mark over the view meanwhile.
+    Object.assign(viz_state.cats, { cat: 'G', cell_exp_genes: [] });
+    state.entries[1].cells = { cats: { cell_names_array: [] }, count: 0 };
+    state.entries[1].next_expression = { key: 'G', loading: true };
+    marks.update();
+    expect(shown()).toHaveLength(1);
+    expect(box_of()).toMatchObject({
+      left: '0px',
+      top: '0px',
+      width: '300px',
+      height: '200px',
+    });
+    state.entries[1].next_expression.loading = false;
+    marks.update();
+    expect(shown()).toHaveLength(0);
+    Object.assign(viz_state.cats, { cat: 'cluster' });
+    delete viewport.width;
+    delete viewport.height;
     viz_state.view.umap = false;
     marks.update();
     expect(shown()).toHaveLength(1);
@@ -1877,5 +2142,420 @@ describe('loading marks', () => {
     last.cells_request = new Promise(() => {});
     marks.update();
     expect(root.querySelectorAll('.loading-mark')).toHaveLength(1);
+  });
+});
+
+// What the fixes for failed requests and for deadlines add up to, through the
+// Landscape's own setters (apply_state, as viz/landscape_ist.js wires it) and
+// its Snapshot API.
+describe('genes through apply_state and Snapshots, with several datasets', () => {
+  const byte = (exp, max) =>
+    Math.round((Math.log1p(exp) / Math.log1p(max)) * 255);
+  const CELLS = { u0: ['a', 'b'], u1: ['c', 'd'], u2: ['e', 'f'] };
+  const named_cells = (names) => ({
+    cell_names_array: names,
+    cell_name_to_index_map: new Map(names.map((name, i) => [name, i])),
+  });
+  const observable = (value) => {
+    const heard = new Set();
+    return {
+      get: () => value,
+      set: (next) => {
+        value = next;
+        heard.forEach((hear) => hear(value));
+      },
+      subscribe: (hear) => {
+        heard.add(hear);
+        return () => heard.delete(hear);
+      },
+    };
+  };
+
+  // Three datasets side by side, u0 in focus, their cells loaded; the tables
+  // named in `late` arrive when their `arrive()` is called.
+  const landscape_of = (late = []) => {
+    const urls = Object.keys(CELLS);
+    const viz_state = make_viz_state({ urls });
+    viz_state.global_base_url = 'u0';
+    viz_state.seg = { version: 'default' };
+    viz_state.vector_name_integer = false;
+    viz_state.genes = {
+      meta_gene: {},
+      gene_names: ['G', 'H'],
+      selected_genes: [],
+    };
+    Object.assign(viz_state.obs_store, {
+      deck_check: observable({}),
+      selected_genes: observable([]),
+      selected_cats: observable([]),
+    });
+    const { cats } = viz_state;
+    Object.assign(cats, named_cells(CELLS.u0), { cell_cats: ['1', '2'] });
+    viz_state.cells_by_dataset = null;
+    const entries = urls.map((url, index) => ({
+      index,
+      url,
+      label: `P${index + 1}`,
+      dimensions: { width: 10, height: 10 },
+      cells: { cats: named_cells(CELLS[url]), count: 2 },
+      own: { cell_cats: ['1', '2'], colors: { 1: RED, 2: GREEN } },
+    }));
+    const state = {
+      token: 0,
+      retry_timers: new Set(),
+      entries,
+      redraw: jest.fn(),
+    };
+    state.recolor_focused = jest.fn(() => rescale_cell_exp_array(cats));
+    viz_state.dataset_grid = state;
+    // As viz/landscape_ist.js wires a Landscape of several datasets.
+    cats.shared_cell_exp_max = () => shared_expression_max(state, viz_state);
+    cats.load_expression_beside = (genes) =>
+      load_expression_beside(state, viz_state, genes);
+    cats.on_expression_error = () => revert_gene_selection(viz_state);
+    const apply_state = (changes, { timeout_ms = 30000 } = {}) =>
+      wait_for_operation_by(
+        viz_state,
+        () =>
+          apply_landscape_state(
+            viz_state,
+            { deck: {}, layers_obj: {}, size: { width: 100, height: 100 } },
+            changes
+          ),
+        timeout_ms
+      );
+
+    const arrive = {};
+    const fetch = shims.get_arrow_table.getMockImplementation();
+    const held = Object.fromEntries(
+      late.map((url) => [
+        url,
+        new Promise((resolve, reject) => {
+          arrive[url] = () => fetch(url).then(resolve, reject);
+        }),
+      ])
+    );
+    shims.get_arrow_table.mockImplementation((url) => held[url] ?? fetch(url));
+    const alpha = (index) => {
+      const colors = dataset_cell_colors(state, entries[index], viz_state);
+      return [0, 1].map((cell) => color_at(colors, cell)[3]);
+    };
+    return { viz_state, state, entries, cats, apply_state, arrive, alpha };
+  };
+
+  // What became of a promise, without waiting for it.
+  const outcome_of = (promise) => {
+    const outcome = { state: 'pending' };
+    promise.then(
+      (value) => Object.assign(outcome, { state: 'done', value }),
+      (error) => Object.assign(outcome, { state: 'failed', error })
+    );
+    return outcome;
+  };
+  const G = {
+    u0: { G: { a: 10, b: 20 } },
+    u1: { G: { c: 10, d: 100 } },
+    u2: { G: { e: 10, f: 40 } },
+  };
+
+  test("the wait for the datasets' expression is shorter than apply_state's time, whatever that is", () => {
+    const viz_state = { operation_deadlines: new Map() };
+    const now = 1000000;
+    // No operation waits for an answer: the wait's own limit.
+    expect(expression_wait_ms(viz_state, EXPRESSION_WAIT_MS, now)).toBe(
+      EXPRESSION_WAIT_MS
+    );
+    // apply_state's default (30 s) leaves the wait whole, and time after it.
+    expect(EXPRESSION_WAIT_MS).toBeLessThan(30000);
+    viz_state.operation_deadlines.set({}, now + 30000);
+    expect(expression_wait_ms(viz_state, EXPRESSION_WAIT_MS, now)).toBe(
+      EXPRESSION_WAIT_MS
+    );
+    // Less time: the wait ends a fifth of it, and at least a second, early.
+    viz_state.operation_deadlines.set({}, now + 10000);
+    expect(expression_wait_ms(viz_state, EXPRESSION_WAIT_MS, now)).toBe(8000);
+    viz_state.operation_deadlines.set({}, now + 3000);
+    expect(expression_wait_ms(viz_state, EXPRESSION_WAIT_MS, now)).toBe(2000);
+    viz_state.operation_deadlines.set({}, now + 400);
+    expect(expression_wait_ms(viz_state, EXPRESSION_WAIT_MS, now)).toBe(0);
+    // A deadline that has passed is its operation's failure already.
+    expect(
+      expression_wait_ms(
+        { operation_deadlines: new Map([[{}, now - 1]]) },
+        EXPRESSION_WAIT_MS,
+        now
+      )
+    ).toBe(EXPRESSION_WAIT_MS);
+  });
+
+  test('a dataset that stalls: apply_state shows the others before its deadline, and says which still loads', async () => {
+    set_expression(G);
+    const { viz_state, state, cats, apply_state, arrive, alpha } = landscape_of(
+      ['u1/cbg/G.parquet']
+    );
+    jest.useFakeTimers();
+
+    const applied = outcome_of(apply_state({ genes: ['G'] }));
+    await settle();
+    // Waiting for P2: nothing shows the genes yet.
+    expect(applied.state).toBe('pending');
+    expect(awaiting_expression(cats)).toBe(true);
+    jest.advanceTimersByTime(EXPRESSION_WAIT_MS - 1);
+    await settle();
+    expect(applied.state).toBe('pending');
+    // The wait ends, 10 s before apply_state would be reported as timed out:
+    // the datasets that loaded show the genes, on the scale they share.
+    jest.advanceTimersByTime(1);
+    await settle();
+    expect(applied).toEqual({
+      state: 'done',
+      value: ['colored cells by G (still loading in P2)'],
+    });
+    expect(awaiting_expression(cats)).toBe(false);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 40),
+      byte(20, 40),
+    ]);
+    expect(alpha(2)).toEqual([byte(10, 40), 255]);
+    expect(alpha(1)).toEqual([0, 0]);
+    // No timeout follows the answer.
+    jest.advanceTimersByTime(30000);
+    await settle();
+    expect(applied.state).toBe('done');
+    expect(viz_state.operation_deadlines.size).toBe(0);
+
+    // The late dataset shows the genes when its expression arrives.
+    arrive['u1/cbg/G.parquet']();
+    await settle();
+    expect(shared_expression_max(state, viz_state)).toBe(100);
+    expect(alpha(1)).toEqual([byte(10, 100), 255]);
+    expect(expression_lag(state, viz_state, ['G'])).toEqual({
+      loading: [],
+      failed: [],
+    });
+  });
+
+  test('with less time (as Python gives), the wait ends sooner, in time for the answer', async () => {
+    set_expression(G);
+    const { cats, apply_state } = landscape_of(['u1/cbg/G.parquet']);
+    jest.useFakeTimers();
+
+    // apply_state_async(timeout=10) sends 9000 ms.
+    const applied = outcome_of(
+      apply_state({ genes: ['G'] }, { timeout_ms: 9000 })
+    );
+    await settle();
+    jest.advanceTimersByTime(7199);
+    await settle();
+    expect(applied.state).toBe('pending');
+    jest.advanceTimersByTime(1);
+    await settle();
+    expect(applied).toEqual({
+      state: 'done',
+      value: ['colored cells by G (still loading in P2)'],
+    });
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 40),
+      byte(20, 40),
+    ]);
+  });
+
+  test('every dataset loaded: the answer names none', async () => {
+    set_expression(G);
+    const { apply_state } = landscape_of();
+    expect(await apply_state({ genes: ['G'] })).toEqual(['colored cells by G']);
+  });
+
+  test('a request that fails in the focused dataset: the reason is the answer, nothing shows zeros, and it works when asked again', async () => {
+    set_expression(G);
+    const { viz_state, cats, apply_state, alpha } = landscape_of();
+    const recover = fail_requests(['u0/cbg/G.parquet']);
+    cats.selected_cats = ['1'];
+
+    await expect(apply_state({ genes: ['G'] })).rejects.toThrow(
+      /could not load the expression of G: Request failed with status 503/
+    );
+    // Back to what the cells show: cluster colors, the cluster selected before.
+    expect(cats.cat).toBe('cluster');
+    expect(cats.selected_cats).toEqual(['1']);
+    expect(viz_state.genes.selected_genes).toEqual([]);
+    expect(cats.cell_exp_raw).toBeUndefined();
+    expect(cats.expression_cache.size).toBe(0);
+    expect(awaiting_expression(cats)).toBe(false);
+    expect(alpha(1)).toEqual([255, 0]);
+
+    recover();
+    expect(await apply_state({ genes: ['G'] })).toEqual(['colored cells by G']);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      byte(10, 100),
+      byte(20, 100),
+    ]);
+  });
+
+  test('genes added to a selection fail to load: the genes shown before stay selected', async () => {
+    set_expression({
+      u0: { G: { a: 10, b: 20 }, H: { a: 1 } },
+      u1: { G: { c: 10, d: 100 } },
+      u2: { G: { e: 10, f: 40 } },
+    });
+    const { viz_state, cats, apply_state } = landscape_of();
+    await apply_state({ genes: ['G'] });
+    const shown = Array.from(cats.cell_exp_array);
+    fail_requests(['u0/cbg/H.parquet'], 500);
+
+    await expect(apply_state({ genes: ['G', 'H'] })).rejects.toThrow(
+      /could not load the expression of H/
+    );
+    expect(cats.cat).toBe('G');
+    expect(viz_state.genes.selected_genes).toEqual(['G']);
+    expect(cats.selected_cats).toEqual(['G']);
+    expect(Array.from(cats.cell_exp_array)).toEqual(shown);
+  });
+
+  // UMAP and XY show the focused dataset alone, on the scale the datasets
+  // share: genes selected there load in the others too, so the tissue view
+  // shows every dataset on that scale from its first frame.
+  test.each(['umap', 'xy'])(
+    'genes selected in the %s view: equal expression has equal opacity in every dataset back in the tissue view',
+    async (space) => {
+      set_expression({
+        u0: { G: { a: 10, b: 20 }, H: { a: 5 } },
+        u1: { G: { c: 10, d: 100 }, H: { c: 5, d: 7 } },
+        u2: { G: { e: 10, f: 40 } },
+      });
+      const { viz_state, state, cats, apply_state, alpha } = landscape_of();
+      const away = () => {
+        if (space === 'umap') viz_state.view.umap = true;
+        else viz_state.view.landscape_view = 'xy';
+      };
+      const back = () => {
+        viz_state.view.umap = false;
+        viz_state.view.landscape_view = 'spatial';
+      };
+
+      away();
+      await apply_state({ genes: ['G'] });
+      // Shown there on the max of all three (100), not the focused one's (20).
+      expect(shared_expression_max(state, viz_state)).toBe(100);
+      expect(Array.from(cats.cell_exp_array)).toEqual([
+        byte(10, 100),
+        byte(20, 100),
+      ]);
+      const fetched = expression_fetches();
+      back();
+      // Cells of expression 10 in each dataset: one opacity. Nothing loads
+      // late, and no dataset is scaled again.
+      expect([cats.cell_exp_array[0], alpha(1)[0], alpha(2)[0]]).toEqual([
+        byte(10, 100),
+        byte(10, 100),
+        byte(10, 100),
+      ]);
+      expect(alpha(1)[1]).toBe(255);
+      expect(expression_fetches()).toBe(fetched);
+      expect(state.recolor_focused).not.toHaveBeenCalled();
+
+      // Several genes (summed), then the TRX slider's scale, set away from the
+      // tissue view.
+      away();
+      await apply_state({ genes: ['G', 'H'] });
+      expect(shared_expression_max(state, viz_state)).toBe(107);
+      back();
+      expect([cats.cell_exp_array[0], alpha(1)[0]]).toEqual([
+        byte(15, 107),
+        byte(15, 107),
+      ]);
+      expect(alpha(2)[0]).toBe(byte(10, 107));
+      away();
+      cats.cell_exp_scale = 0.5;
+      rescale_cell_exp_array(cats);
+      back();
+      expect([cats.cell_exp_array[0], alpha(1)[0]]).toEqual([
+        byte(15, 53.5),
+        byte(15, 53.5),
+      ]);
+      expect(alpha(1)[1]).toBe(255);
+      expect(state.recolor_focused).not.toHaveBeenCalled();
+    }
+  );
+
+  describe('a Snapshot taken while genes load', () => {
+    // A Snapshot of the picture (what the cells show) and the settings.
+    const snapshots_of = ({ viz_state, cats }, wait_ms) =>
+      create_snapshot_api({
+        kind: 'landscape',
+        ready: () => wait_for_gene_colors(viz_state, wait_ms),
+        get_state: () => ({ cat: cats.cat }),
+        get_replay_state: () => ({
+          genes: [...viz_state.genes.selected_genes],
+        }),
+        capture_raster: () => ({
+          png: `cells by ${(cats.cell_exp_genes ?? []).join('+') || 'cluster'}`,
+        }),
+        identity: () => ({}),
+        viewport: () => ({ width: 100, height: 100 }),
+      });
+
+    test('waits for them, so the picture and the settings saved with it agree', async () => {
+      set_expression(G);
+      const made = landscape_of(['u1/cbg/G.parquet']);
+      const { viz_state, cats, arrive } = made;
+      const { snapshot } = snapshots_of(made);
+      jest.useFakeTimers();
+
+      const selected = select_genes(viz_state, ['G']);
+      await settle();
+      // The selection names G at once; the cells show it once it has loaded.
+      expect(viz_state.genes.selected_genes).toEqual(['G']);
+      expect(awaiting_expression(cats)).toBe(true);
+      const taken = outcome_of(snapshot());
+      jest.advanceTimersByTime(5000);
+      await settle();
+      expect(taken.state).toBe('pending');
+
+      arrive['u1/cbg/G.parquet']();
+      await settle();
+      await selected;
+      jest.advanceTimersByTime(50);
+      await settle();
+      expect(taken.state).toBe('done');
+      expect(taken.value.state).toEqual({ genes: ['G'] });
+      expect(taken.value.image.png).toBe('cells by G');
+      expect(taken.value.observed_state).toEqual({ cat: 'G' });
+    });
+
+    test('with nothing loading, at once; with genes that never finish, refused', async () => {
+      set_expression(G);
+      const made = landscape_of(['u0/cbg/G.parquet']);
+      const { viz_state } = made;
+      const { snapshot } = snapshots_of(made, 400);
+      const before = await snapshot();
+      expect(before.state).toEqual({ genes: [] });
+      expect(before.image.png).toBe('cells by cluster');
+
+      jest.useFakeTimers();
+      select_genes(viz_state, ['G']);
+      await settle();
+      const taken = outcome_of(snapshot());
+      jest.advanceTimersByTime(300);
+      await settle();
+      expect(taken.state).toBe('pending');
+      // (Checked every 30 ms.)
+      jest.advanceTimersByTime(150);
+      await settle();
+      expect(taken.state).toBe('failed');
+      expect(taken.error.message).toMatch(/still loading/);
+    });
+
+    test('genes that fail to load are not waited for: the picture is of what the cells show', async () => {
+      set_expression(G);
+      const made = landscape_of();
+      const { viz_state } = made;
+      const { snapshot } = snapshots_of(made);
+      fail_requests(['u0/cbg/G.parquet']);
+      await select_genes(viz_state, ['G']);
+      const taken = await snapshot();
+      expect(taken.state).toEqual({ genes: [] });
+      expect(taken.image.png).toBe('cells by cluster');
+    });
   });
 });

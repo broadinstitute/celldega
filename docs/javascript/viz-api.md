@@ -99,6 +99,10 @@ there are any, `datasets` (the names of several datasets), `cell_attributes`
   whole-dataset values with all cells visible (`"whole"`), or a whole-dataset fallback
   (`"dataset"`); it also records scope, known units and status. Without this metadata,
   do not assume the gene values are measured within the current field of view.
+  Zoomed in far enough that a tissue view draws single transcripts and cell
+  boundaries, `close_up` holds how many of each it has loaded for the view
+  (`{transcripts, cell_boundaries}`, both 0 while they load), and the bar-chart
+  values count this view alone; zoomed out there is no `close_up`.
 
 ### `apply_state(changes)`
 

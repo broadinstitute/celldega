@@ -1167,7 +1167,12 @@ export const yearbook = async (
     // below see them as already shown.
     viz_state.yearbook.cells = queried_cells;
     viz_state.yearbook.current_page = 0;
-    query_ui?.update_status(`Found ${queried_cells.length} cells`);
+    // A gene whose expression could not be loaded does not color the cells.
+    const uncolored =
+      inst_gene && !applied && viz_state.cats.exp_error
+        ? `; could not load ${inst_gene} to color them by`
+        : '';
+    query_ui?.update_status(`Found ${queried_cells.length} cells${uncolored}`);
     if (viz_state.model && typeof viz_state.model.set === 'function') {
       viz_state.model.set('cells', queried_cells);
       viz_state.model.set('front_end_query', new_query);

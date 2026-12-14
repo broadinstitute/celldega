@@ -429,9 +429,12 @@ export class CBGRowGroupReader extends ParquetReaderLifecycle {
   /**
    * Read expression data for a specific gene
    * @param {string} geneName - Gene name to read
+   * @param {{strict?: boolean}} [options] - With `strict`, a read that fails
+   *   rejects, so that null means only a gene the file does not hold (or a
+   *   reader disposed of meanwhile); by default it reads as null too.
    * @returns {Promise<arrow.Table|null>} - Arrow Table with expression data
    */
-  async readGene(geneName) {
+  async readGene(geneName, { strict = false } = {}) {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -467,8 +470,8 @@ export class CBGRowGroupReader extends ParquetReaderLifecycle {
         if (!arrowIPC || this.disposed) return null;
         return arrow.tableFromIPC(arrowIPC);
       }
-    } catch {
-      // console.error(`[CBGRowGroupReader] Error reading gene ${geneName}:`, error);
+    } catch (error) {
+      if (strict && !this.disposed) throw error;
       return null;
     }
   }

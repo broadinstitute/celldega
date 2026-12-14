@@ -1,6 +1,6 @@
 import { options } from '../global_variables/fetch_options';
 import { getGeneExpressionColumns } from '../read_parquet/gene_expression_columns';
-import { get_arrow_table } from '../read_parquet/get_arrow_table';
+import { fetch_arrow_table } from '../read_parquet/get_arrow_table';
 
 function processExpression(exp_value, max_exp) {
   const log_exp_value = Math.log1p(exp_value);
@@ -45,6 +45,9 @@ export function toExpressionByte(exp_value, max_exp) {
   return Math.max(0, Math.min(255, Math.round(normalized)));
 }
 
+/** What a gene the dataset holds no expression of reads as. */
+const NO_EXPRESSION = () => ({ cell_names: [], cell_exp: [] });
+
 /**
  * Read gene expression from row group reader
  * @param {Object} cbgReader - CBGRowGroupReader instance
@@ -52,20 +55,37 @@ export function toExpressionByte(exp_value, max_exp) {
  * @returns {Promise<{cell_names: Array, cell_exp: Array}>}
  */
 async function readGeneFromRowGroups(cbgReader, geneName) {
-  const table = await cbgReader.readGene(geneName);
+  // A read that fails rejects: only a gene the file does not hold reads as none.
+  const table = await cbgReader.readGene(geneName, { strict: true });
 
-  if (!table) {
-    return { cell_names: [], cell_exp: [] };
-  }
+  if (!table) return NO_EXPRESSION();
 
   return getGeneExpressionColumns(table, geneName);
+}
+
+/**
+ * A gene's expression could not be loaded: the request failed (a 503, a
+ * dropped connection) or what came back could not be read. Not a gene the
+ * dataset has no expression of, which loads as no cells.
+ */
+class ExpressionLoadError extends Error {
+  constructor(gene, cause) {
+    super(
+      `could not load the expression of ${gene}${cause?.message ? `: ${cause.message}` : ''}`
+    );
+    this.name = 'ExpressionLoadError';
+    this.gene = gene;
+    this.status = cause?.status;
+    this.cause = cause;
+  }
 }
 
 // Recently loaded gene expression, so adding a gene to a multi-gene selection
 // doesn't refetch the genes already shown. One cache per widget (kept on its
 // `cats`): it goes away with the widget, and a new widget reads files rewritten
 // at the same URL afresh. Holds promises, so concurrent requests for one gene
-// share a fetch.
+// share a fetch. A request that fails is not kept: the next one for the gene
+// asks again, and it never passes for a gene without expression.
 const EXPRESSION_CACHE_LIMIT = 20;
 
 export const load_gene_expression = (
@@ -79,23 +99,36 @@ export const load_gene_expression = (
   const key = `${base_url}|${version}|${gene}`;
   if (cache.has(key)) return cache.get(key);
 
-  const request = (async () => {
+  const read = async () => {
     // An AnnData Zarr source returns integer cell indices and values directly.
     if (cbgReader?.readGeneExpression)
       return cbgReader.readGeneExpression(gene);
     if (cbgReader) return readGeneFromRowGroups(cbgReader, gene);
     // Traditional mode: fetch individual gene file
     const folder = version === 'default' ? 'cbg' : `cbg_${version}`;
-    const exp_table = await get_arrow_table(
-      `${base_url}/${folder}/${gene}.parquet`,
-      options.fetch,
-      aws
-    );
+    let exp_table;
+    try {
+      exp_table = await fetch_arrow_table(
+        `${base_url}/${folder}/${gene}.parquet`,
+        options.fetch,
+        aws
+      );
+    } catch (error) {
+      // No file for the gene: the dataset has no expression of it (one of
+      // several datasets may lack a gene the others have).
+      if (error?.status === 404) return NO_EXPRESSION();
+      throw error;
+    }
     return getGeneExpressionColumns(exp_table, gene);
-  })();
+  };
+  const request = read().catch((error) => {
+    throw new ExpressionLoadError(gene, error);
+  });
 
   cache.set(key, request);
-  request.catch(() => cache.delete(key));
+  request.catch(() => {
+    if (cache.get(key) === request) cache.delete(key);
+  });
   if (cache.size > EXPRESSION_CACHE_LIMIT) {
     cache.delete(cache.keys().next().value);
   }
@@ -196,8 +229,15 @@ const count_gene_loads = async (cats, promise) => {
  * With `cats.load_expression_beside` set (several datasets under one camera),
  * the array is filled once the datasets beside this one have the genes too.
  *
- * @returns {Promise<boolean>} false when a newer call replaced this one while
- *   it was loading (the array is then left to that call).
+ * A gene whose expression cannot be loaded (ExpressionLoadError) changes
+ * nothing: `cats.exp_error` then says which genes and why, and
+ * `cats.on_expression_error`, when set, hears of it (a Landscape puts its
+ * selection back to what the cells show). The failed request is not cached, so
+ * selecting the genes again asks again.
+ *
+ * @returns {Promise<boolean>} false when the array was not filled: a newer
+ *   call replaced this one while it was loading (the array is left to that
+ *   call), or the expression could not be loaded (`cats.exp_error`).
  */
 export const update_cell_exp_array = async (
   cats,
@@ -218,14 +258,25 @@ export const update_cell_exp_array = async (
   // shows them until every one has: then all do at once, on the scale they
   // share, which no later load changes.
   const beside = cats.load_expression_beside?.(gene_list) ?? null;
-  const expression = await count_gene_loads(
-    cats,
-    Promise.all(
-      gene_list.map((gene) =>
-        load_gene_expression(cache, base_url, version, gene, aws, cbgReader)
+  cats.exp_error = null;
+  let expression;
+  try {
+    expression = await count_gene_loads(
+      cats,
+      Promise.all(
+        gene_list.map((gene) =>
+          load_gene_expression(cache, base_url, version, gene, aws, cbgReader)
+        )
       )
-    )
-  );
+    );
+  } catch (error) {
+    // A newer call's outcome stands. Else nothing shows these genes, and
+    // nothing of them is kept: not zeros in place of what failed to load.
+    if (cats.exp_request_id !== request_id) return false;
+    cats.exp_error = { genes: gene_list, message: error.message, error };
+    cats.on_expression_error?.(error, gene_list);
+    return false;
+  }
   if (cats.exp_request_id !== request_id) return false;
   if (beside) {
     await beside;

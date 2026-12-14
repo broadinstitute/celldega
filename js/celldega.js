@@ -288,7 +288,14 @@ const listen_for_viz_api = (model, landscape, element) => {
       }
     } else if (msg?.event === 'apply_state' && landscape.apply_state) {
       try {
-        const done = await landscape.apply_state(msg.changes || {});
+        // Python says how long it waits for the answer (apply_state_async), so
+        // that what waits here ends in time to give it.
+        const done = await landscape.apply_state(
+          msg.changes || {},
+          Number.isFinite(msg.timeout_ms) && msg.timeout_ms > 0
+            ? { timeout_ms: msg.timeout_ms }
+            : undefined
+        );
         model.send({ event: 'applied', id: msg.id, done });
       } catch (e) {
         model.send({ event: 'apply_error', id: msg.id, error: e.message });

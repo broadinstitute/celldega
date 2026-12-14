@@ -139,6 +139,36 @@ def test_setter_acknowledgements_are_exact_and_timeouts_are_errors():
     asyncio.run(check())
 
 
+def test_an_awaited_setter_tells_the_browser_how_long_its_answer_is_waited_for():
+    """The browser ends its own waits in time to answer (genes in several datasets)."""
+    import asyncio
+
+    async def check():
+        w = widget()
+        sent = []
+
+        def answer(msg):
+            sent.append(msg)
+            w._on_apply_msg(w, {"event": "applied", "id": msg["id"], "done": ["ok"]}, [])
+
+        w.send = answer
+        assert await w.apply_state_async({"selected_cells": ["c1"]}, timeout=10) == ["ok"]
+        # A little less than the wait, for the answer's way back.
+        assert sent[-1]["timeout_ms"] == 9000
+        assert await w.apply_state_async({"selected_cells": ["c1"]}, timeout=0.5) == ["ok"]
+        assert sent[-1]["timeout_ms"] == 450
+        # A setter nobody waits on says nothing of it: the browser's default holds.
+        w.apply_state({"selected_cells": ["c1"]})
+        assert "timeout_ms" not in sent[-1]
+        # Nor does the next one, after a setter that was refused.
+        with pytest.raises(ValueError):
+            await w.apply_state_async({"no_such_setting": 1}, timeout=3)
+        w.apply_state({"selected_cells": ["c1"]})
+        assert "timeout_ms" not in sent[-1]
+
+    asyncio.run(check())
+
+
 def test_enrich_has_the_getter_but_no_setters():
     from celldega.viz import Enrich
 

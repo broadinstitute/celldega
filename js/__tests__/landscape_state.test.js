@@ -14,6 +14,7 @@ const load_landscape_state = (shims) => {
     `const { force_set_selected_cats, update_cat, select_genes,
             force_set_selected_genes, refresh_layer } = shims;
      const get_landscape_layers = () => ({});
+     const expression_lag = shims.expression_lag ?? (() => ({ loading: [], failed: [] }));
      const validate_landscape_layers = () => {};
      const apply_landscape_layers = async () => [];
      const get_aligned_he = (img) => img?.he || null;
@@ -128,6 +129,34 @@ describe('landscape state', () => {
         genes: [{ name: 'MUC2', value: 512 }],
       },
     });
+  });
+
+  test('zoomed in, says how many transcripts and cell boundaries the view holds', () => {
+    const { get_landscape_state } = load_landscape_state(make_shims());
+    const viz = make_viz_state();
+    // Zoomed out: cells alone.
+    expect(get_landscape_state(viz).viewport.close_up).toBeUndefined();
+
+    // Zoomed in, the tiles in view still loading.
+    viz.close_up = true;
+    viz.viewport_cache = { visibleTileKey: null };
+    viz.combo_data = { trx_compact: { geneIds: new Int32Array(40) } };
+    viz.cats.polygon_cell_names = ['c1', 'c2', 'c3'];
+    expect(get_landscape_state(viz).viewport.close_up).toEqual({
+      transcripts: 0,
+      cell_boundaries: 0,
+    });
+
+    // Loaded.
+    viz.viewport_cache.visibleTileKey = '3_4|3_5';
+    expect(get_landscape_state(viz).viewport.close_up).toEqual({
+      transcripts: 40,
+      cell_boundaries: 3,
+    });
+
+    // A UMAP has neither, whatever the tissue view last held.
+    viz.obs_store.landscape_view = { get: () => 'umap' };
+    expect(get_landscape_state(viz).viewport.close_up).toBeUndefined();
   });
 
   test('names the dataset shown, of several', () => {

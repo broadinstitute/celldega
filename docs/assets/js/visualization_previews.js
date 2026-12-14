@@ -1,14 +1,15 @@
+import {
+  ATERA_KIDNEY,
+  atera_kidney_demo,
+  atera_kidney_landscape,
+} from './atera_kidney_landscape.js';
 import celldega from './celldega.js';
+import { DEMO_PACE, bar, by_text, step, type_into } from './demo_helpers.js';
 import { add_demo } from './viz_demo.js';
 
 // Small interactive previews at the top of the visualization guides. Each runs
 // only on the page that contains its element. A preview with a demo (DEMOS)
 // gets a play button that walks through what the guide describes.
-
-const ATERA_KIDNEY =
-  'https://raw.githubusercontent.com/broadinstitute/' +
-  'Celldega_Atera_v1_WTA_Kidney_non_diseased_FFPE/' +
-  '3a46ab4db67821eef3b8ff8d1c3704fb7b3bb48f';
 
 const TABULA_SAPIENS =
   'https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/' +
@@ -19,15 +20,9 @@ const THICK_MERFISH =
   'scverse-owkin_thick_merfish/main/landscape_files';
 
 const PREVIEWS = {
-  // The whole kidney section; zoom in for glomeruli, tubules, and transcripts.
-  'preview-landscape': (el) =>
-    celldega.landscape(el, {
-      base_url: ATERA_KIDNEY,
-      ini_x: 28322,
-      ini_y: 16570,
-      ini_zoom: -6.5,
-      height: 450,
-    }),
+  // The whole kidney section; zoom in for glomeruli, tubules, and transcripts
+  // (the landing page shows the same Landscape, with the same demo).
+  'preview-landscape': (el) => atera_kidney_landscape(el, { height: 450 }),
 
   // Kidney cells with the highest expression of the podocyte marker NPHS2.
   'preview-yearbook': (el) =>
@@ -80,52 +75,6 @@ const PREVIEWS = {
       viz_mode: 'dotplot',
       rank_dim: 3,
     }),
-};
-
-// A step of a demo, and its topic (the progress bar's tooltip names it).
-const step = (topic, run) => ({ topic, run });
-
-// A control of the visualization in `el`, by the text it shows.
-const by_text = (el, text) =>
-  [...el.querySelectorAll('.ui_container div, .ui_container button')].find(
-    (each) =>
-      each.children.length === 0 &&
-      each.textContent.trim() === text &&
-      each.getBoundingClientRect().width > 0
-  );
-
-// A bar of a control panel's bar chart, by its name, scrolled into its box
-// (only a chart that shows: the panel holds hidden ones too).
-const bar = (el, name) => {
-  const panel = el.querySelector('.ui_container')?.getBoundingClientRect();
-  const found = [...el.querySelectorAll('.ui_container svg g')].find((each) => {
-    if (each.querySelector('text')?.textContent !== String(name)) return false;
-    const box = each.closest('svg')?.parentElement?.getBoundingClientRect();
-    return (
-      box?.width > 0 &&
-      panel &&
-      box.top >= panel.top &&
-      box.bottom <= panel.bottom + 1
-    );
-  });
-  const box = found?.closest('svg')?.parentElement;
-  if (box) {
-    const offset =
-      found.getBoundingClientRect().top - box.getBoundingClientRect().top;
-    if (offset < 0 || offset > box.clientHeight - 16) box.scrollTop += offset;
-  }
-  return found;
-};
-
-// Types `text` into an input a letter at a time, as a person would.
-const type_into = async (demo, input, text) => {
-  if (!input) return;
-  await demo.click(input);
-  input.value = '';
-  for (const letter of text) {
-    input.value += letter;
-    await demo.wait(140);
-  }
 };
 
 // The Clustergram guide's interactions, in its order: zooming, reordering,
@@ -291,112 +240,6 @@ const clustergram_demo = (el) => {
   ];
 };
 
-// The Landscape guide's interactions on the kidney section: zooming in from
-// the whole section to a glomerulus, its podocytes (cluster 16) and their
-// marker NPHS2, the layers and the sliders.
-const KIDNEY_CENTER = [28322, 16570];
-const GLOMERULUS = [27813, 15919];
-// Where the steps after the zoom take place: each starts by going there (if
-// not already there), so it plays the same when the progress bar jumps to it.
-const at_glomerulus = (demo) =>
-  demo.view({ target: GLOMERULUS, zoom: -1.2 }, 1800);
-const landscape_demo = (el) => [
-  step('Introduction', async (demo) => {
-    await demo.say(
-      'A Landscape shows a whole tissue section,\ncell by cell, over its image',
-      4000
-    );
-  }),
-  step('Zoom and pan', async (demo) => {
-    const caption = demo.say('Scroll to zoom in,\ndrag to pan', 7000);
-    await demo.wait(1000);
-    await demo.view({ target: KIDNEY_CENTER, zoom: -4.2 }, 1800);
-    await demo.view(
-      { target: [KIDNEY_CENTER[0] + 900, KIDNEY_CENTER[1]] },
-      1400
-    );
-    await demo.view({ target: KIDNEY_CENTER, zoom: -2.5 }, 1600);
-    await caption;
-  }),
-  step('Cells and transcripts', async (demo) => {
-    const caption = demo.say(
-      'Zoomed in, cells show their boundaries\nand transcripts their genes',
-      6000
-    );
-    await demo.wait(800);
-    await at_glomerulus(demo);
-    await caption;
-  }),
-  step('Show a cluster', async (demo) => {
-    await at_glomerulus(demo);
-    const caption = demo.say(
-      "Click a cluster's bar to show\njust its cells, here podocytes",
-      6500
-    );
-    await demo.wait(1200);
-    await demo.click(bar(el, '16'));
-    await demo.apply({ clusters: ['16'] });
-    await caption;
-    await demo.apply({ clusters: [] });
-  }),
-  step('Color by a gene', async (demo) => {
-    await at_glomerulus(demo);
-    const caption = demo.say(
-      'Search for a gene to color cells\nby its expression, here NPHS2',
-      6500
-    );
-    await demo.wait(1000);
-    const input = el.querySelector('.ui_container input[type="text"]');
-    await type_into(demo, input, 'NPHS2');
-    await demo.apply({ genes: ['NPHS2'] });
-    await caption;
-    if (input) input.value = '';
-    await demo.apply({ genes: [] });
-  }),
-  step('Layers', async (demo) => {
-    await at_glomerulus(demo);
-    const caption = demo.say(
-      'IMG, CELL and TRX turn\nthe layers off and on',
-      7000
-    );
-    await demo.wait(1200);
-    // IMG is a menu here (the image, or none).
-    await demo.click('select.image_source_select');
-    await demo.apply({ layers: { image: false } });
-    await demo.wait(1600);
-    await demo.click(by_text(el, 'TRX'));
-    await demo.apply({ layers: { transcripts: false } });
-    await demo.wait(1600);
-    await demo.click('select.image_source_select');
-    await demo.apply({ layers: { image: true } });
-    await demo.click(by_text(el, 'TRX'));
-    await demo.apply({ layers: { transcripts: true } });
-    await caption;
-  }),
-  step('Sliders', async (demo) => {
-    await at_glomerulus(demo);
-    const start = demo.initial().sliders?.cell ?? 25;
-    const caption = demo.say(
-      'Sliders size the cells\nand the transcripts',
-      3000
-    );
-    await demo.wait(600);
-    // CELL's slider, in its row.
-    await demo.drag(
-      by_text(el, 'CELL')?.parentElement?.querySelector('input[type="range"]'),
-      [80, start],
-      {
-        ms: 1400,
-        hold: 1200,
-      }
-    );
-    await caption;
-  }),
-  step('Try it yourself', async (demo) => {
-    await demo.say('Now try it yourself', 2500);
-  }),
-];
-
 // The CellCloud guide's interactions on thick-tissue MERFISH: orbiting,
 // tilting and zooming the 3D view, then a cluster and a gene.
 const cell_cloud_demo = (el) => [
@@ -506,14 +349,21 @@ const yearbook_demo = (el, viz) => {
         6000
       );
       await demo.wait(1200);
-      // The panel's own buttons: each turns its layer off, then on again.
+      // The panel's own buttons: each turns its layer off, then on again (also
+      // when the demo is stopped while the layer is off).
       for (const name of ['TRX', 'CELL']) {
-        for (const pause_ms of [1600, 900]) {
-          const button = by_text(el, name);
-          await demo.click(button);
+        const button = by_text(el, name);
+        const press = () =>
           button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-          await demo.wait(pause_ms);
+        await demo.click(button);
+        press();
+        try {
+          await demo.wait(1600);
+          await demo.click(button);
+        } finally {
+          press();
         }
+        await demo.wait(900);
       }
       await caption;
     }),
@@ -537,17 +387,16 @@ const yearbook_demo = (el, viz) => {
 
 // Demos, by preview: the steps (given the element and the visualization), the
 // margins of the canvas around the view (a Clustergram's labels and
-// dendrograms), and the pace (1.1 plays the scripts' timings 10% slower).
+// dendrograms).
 const DEMOS = {
   'preview-clustergram': {
     steps: clustergram_demo,
     inset: { left: 80, top: 80, right: 24, bottom: 24 },
   },
-  'preview-landscape': { steps: landscape_demo },
+  'preview-landscape': { steps: atera_kidney_demo },
   'preview-cell-cloud': { steps: cell_cloud_demo },
   'preview-yearbook': { steps: yearbook_demo },
 };
-const PACE = 1.1;
 
 document.addEventListener('DOMContentLoaded', async () => {
   for (const [id, render] of Object.entries(PREVIEWS)) {
@@ -557,11 +406,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const viz = await render(el);
       if (status) status.hidden = true;
+      // For the browser console, and for checks of the page.
+      el.viz = viz;
       const demo = DEMOS[id];
       if (demo) {
-        add_demo(el, viz, demo.steps(el, viz), {
+        el.demo = add_demo(el, viz, demo.steps(el, viz), {
           inset: demo.inset,
-          pace: PACE,
+          pace: DEMO_PACE,
         });
       }
     } catch (error) {

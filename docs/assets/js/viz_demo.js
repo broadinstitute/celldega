@@ -14,14 +14,19 @@
 //   ]);
 //
 // A script is a list of steps; a bar along the bottom of the view grows a
-// segment a step, with an × that stops it. A dot, like a cursor, shows each
-// click, drag, pan and zoom where a person would make it. `viz` is what a
-// standalone entry
-// point returns (celldega.clustergram, ...): the demo drives it with
-// `apply_state`, the same settings a saved view holds, so a script names what to
-// show, not where to click. A demo starts from the view as it first loaded (the
-// visitor may have zoomed in), takes no input while it plays (scrolling over it
-// does nothing) and stops on a click, Escape or the ×.
+// segment a step, with a Pause button (Resume, once paused) and an × that
+// stops the demo. A dot, like a cursor, shows each click, drag, pan and zoom
+// where a person would make it. `viz` is what a standalone entry point returns
+// (celldega.clustergram, ...): the demo drives it with `apply_state`, the same
+// settings a saved view holds, so a script names what to show, not where to
+// click.
+//
+// A demo starts from the view as it first loaded (the visitor may have zoomed
+// in). While it plays, while it is paused and until the view is back, the
+// visualization takes no input: no click, drag, scroll, pinch, touch or key
+// reaches it, only the script does. The × alone stops a demo (a click on the
+// view or Escape does not): the view then returns to what it was before the
+// demo. A demo that plays to its end leaves the view as it first loaded.
 
 const SVG = 'http://www.w3.org/2000/svg';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -45,12 +50,48 @@ const ZOOM_RING_EVERY_MS = 380;
 const GLIDE_MS = 500;
 const CLICK_HOLD_MS = 400;
 const DOT_REST_MS = 1200;
-// The progress bar: its height, and how long a step is expected to take (its
-// segment grows toward full over that, then fills when the step ends).
+// The progress bar: its height, and how long a step is expected to take unless
+// it says (`ms`): its segment grows toward full over that, then fills when the
+// step ends.
 const BAR_HEIGHT = 34;
 const STEP_GUESS_MS = 9000;
 // A dragged slider moves in steps this far apart.
 const DRAG_FRAME_MS = 40;
+// An outline around what a caption is about (demo.outline).
+const OUTLINE_COLOR = '#d97706';
+const OUTLINE_FADE_MS = 300;
+// A caption is set smaller in a narrow view, down to this size, and wrapped.
+const CAPTION_MIN_SIZE = 15;
+const CAPTION_FULL_WIDTH = 640;
+// How often demo.until looks.
+const UNTIL_EVERY_MS = 100;
+// What a person can do to a visualization: none of it reaches one while its
+// demo plays, is paused, or puts the view back.
+const USER_INPUT = [
+  'wheel',
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'mousedown',
+  'mousemove',
+  'mouseup',
+  'click',
+  'dblclick',
+  'auxclick',
+  'contextmenu',
+  'dragstart',
+  'touchstart',
+  'touchmove',
+  'touchend',
+  'touchcancel',
+  'gesturestart',
+  'gesturechange',
+  'gestureend',
+  'keydown',
+  'keypress',
+  'keyup',
+];
 
 /** Thrown inside a script when its demo is stopped. */
 class Stopped extends Error {}
@@ -96,8 +137,11 @@ const pointer = (type) =>
  *   now, and gives the view back as it was when the demo started).
  * @param {Array<(demo: object, viz: object) => Promise<void>>|Function} script -
  *   The demo's steps, each awaiting the methods of `demo` (`say`, `wait`,
- *   `click`, `drag`, `apply`, `view`), in order; or one function. The progress
- *   bar has a segment for each.
+ *   `until`, `click`, `type`, `drag`, `outline`, `apply`, `view`), in order; or
+ *   one function. The progress bar has a segment for each: a step may be
+ *   `{topic, run, ms}`, its name there and how long it is expected to take. A
+ *   step waits through those methods only: they are what a pause holds and the
+ *   × ends.
  * @param {object} [options]
  * @param {{left?: number, top?: number, right?: number, bottom?: number}}
  *   [options.inset] - The part of the canvas the button is centered on and
@@ -108,7 +152,9 @@ const pointer = (type) =>
  * @param {HTMLElement} [options.frame] - What the button, captions and bar are
  *   placed over (the inset taken from it): by default the largest canvas in
  *   `el`; `el` itself for a demo across several linked views.
- * @returns {{play: () => Promise<void>, stop: () => void, remove: () => void}}
+ * @returns {{play: () => Promise<void>, pause: () => void, resume: () => void,
+ *   stop: () => void, remove: () => void, state: () => string}} `state()` is
+ *   'idle', 'playing', 'paused' or 'restoring' (the view being put back).
  */
 export const add_demo = (
   el,
@@ -122,6 +168,8 @@ export const add_demo = (
     typeof step === 'function' ? { topic: '', run: step } : step
   );
   const slow = (ms) => ms * pace;
+  // How long a step is expected to take (`ms` of a step, where it says).
+  const guess = (index) => slow(steps[index]?.ms ?? STEP_GUESS_MS);
   // The view as it first loaded: each demo starts from it.
   const initial = viz.get_replay_state();
 
@@ -139,22 +187,27 @@ export const add_demo = (
       overflow: 'visible',
     }
   );
-  // Takes the view's input while a demo plays; a click on it stops the demo.
+  // Over the whole element (every view of a demo across linked views) while a
+  // demo plays, is paused, or puts the view back: a pointer finds it, not the
+  // visualization under it. See lock.
   const blocker = document.createElement('div');
   blocker.className = 'viz-demo-blocker';
-  blocker.title = 'Click to stop the demo';
+  blocker.setAttribute('aria-hidden', 'true');
   Object.assign(blocker.style, {
     position: 'absolute',
     inset: '0',
     zIndex: '19',
     display: 'none',
     cursor: 'default',
+    touchAction: 'none',
   });
 
-  // How far the demo has got, a segment a step, and an × to stop it: drawn as
-  // the captions are, heavy black on a white band.
+  // How far the demo has got, a segment a step, a button to pause it and an ×
+  // to stop it: drawn as the captions are, heavy black on a white band.
   const bar = document.createElement('div');
   bar.className = 'viz-demo-bar';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Demo controls');
   Object.assign(bar.style, {
     position: 'absolute',
     zIndex: '21',
@@ -202,13 +255,43 @@ export const add_demo = (
     textAlign: 'right',
     fontVariantNumeric: 'tabular-nums',
   });
+  // Pause, and once paused Resume: labeled with the word.
+  const pause_button = document.createElement('button');
+  pause_button.className = 'viz-demo-pause';
+  pause_button.type = 'button';
+  Object.assign(pause_button.style, {
+    flex: '0 0 auto',
+    minWidth: '78px',
+    height: '24px',
+    padding: '0 8px',
+    border: '2px solid black',
+    borderRadius: '3px',
+    background: 'white',
+    color: 'black',
+    fontFamily: FONT,
+    fontWeight: '900',
+    fontSize: '13px',
+    lineHeight: '1',
+    cursor: 'pointer',
+  });
+  const label_pause = (paused) => {
+    pause_button.textContent = paused ? 'Resume' : 'Pause';
+    pause_button.title = paused
+      ? 'Resume the demo where it paused'
+      : 'Pause the demo';
+    pause_button.setAttribute('aria-label', pause_button.title);
+    pause_button.style.background = paused ? 'black' : 'white';
+    pause_button.style.color = paused ? 'white' : 'black';
+  };
+  label_pause(false);
   const close = document.createElement('button');
   close.className = 'viz-demo-stop';
   close.type = 'button';
   close.textContent = '×';
-  close.title = 'Stop the demo (Esc)';
+  close.title = 'Stop the demo';
   close.setAttribute('aria-label', 'Stop the demo');
   Object.assign(close.style, {
+    flex: '0 0 auto',
     border: 'none',
     background: 'transparent',
     color: 'black',
@@ -219,8 +302,10 @@ export const add_demo = (
     padding: '0 6px 3px',
     cursor: 'pointer',
   });
-  bar.append(segments, counter, close, tip);
+  bar.append(segments, counter, pause_button, close, tip);
   el.append(blocker, svg, bar);
+  // The demo's own parts of the element: the rest is the visualization.
+  const own = [blocker, svg, bar];
 
   // The largest canvas, in the element's pixels (the whole element without one).
   const canvas_box = () => {
@@ -304,17 +389,55 @@ export const add_demo = (
     segment.addEventListener('click', () => jump(index));
     return fill;
   });
+  // One demo at a time. Its clock stands still while it is paused, so that a
+  // caption, a camera move, a drag and the progress bar go on from where they
+  // stopped: what the script waits on is counted on it (see sleep).
+  let run = null;
+  let paused_at = null;
+  let paused_for = 0;
+  const now = () => (paused_at ?? performance.now()) - paused_for;
+
+  // The segment growing now, and when (on the demo's clock) it started.
+  let growing_fill = null;
+  let growing_since = 0;
+  let growing_for = slow(STEP_GUESS_MS);
   const progress = (done, playing = false) => {
     counter.textContent = `${Math.min(done + 1, steps.length)} / ${steps.length}`;
+    growing_fill = null;
     fills.forEach((fill, index) => {
       const growing = playing && index === done;
       // Toward full while its step plays; full at once when it ends.
       fill.style.transition = growing
-        ? `width ${slow(STEP_GUESS_MS)}ms cubic-bezier(0.2, 0.6, 0.35, 1)`
+        ? `width ${guess(index)}ms cubic-bezier(0.2, 0.6, 0.35, 1)`
         : 'width 250ms';
       fill.style.background = index < done ? 'black' : 'rgba(0, 0, 0, 0.7)';
       fill.style.width = index < done ? '100%' : growing ? '90%' : '0%';
+      if (growing) {
+        growing_fill = fill;
+        growing_since = now();
+        growing_for = guess(index);
+      }
     });
+  };
+  // A paused demo's segment stands still where it got to, and grows on from
+  // there when the demo resumes.
+  const hold_progress = () => {
+    const fill = growing_fill;
+    if (!fill) return;
+    const track = fill.parentElement.getBoundingClientRect().width;
+    const share = track
+      ? fill.getBoundingClientRect().width / track
+      : 0.9 * Math.min(1, (now() - growing_since) / growing_for);
+    fill.style.transition = 'none';
+    fill.style.width = `${(100 * Math.min(share, 0.9)).toFixed(2)}%`;
+  };
+  const grow_progress = () => {
+    const fill = growing_fill;
+    if (!fill) return;
+    const left = Math.max(300, growing_for - (now() - growing_since));
+    fill.getBoundingClientRect(); // so the change below transitions
+    fill.style.transition = `width ${left}ms cubic-bezier(0.2, 0.6, 0.35, 1)`;
+    fill.style.width = '90%';
   };
 
   // The play button.
@@ -388,28 +511,68 @@ export const add_demo = (
     { opacity: '0', transition: `opacity ${CAPTION_FADE_MS}ms` }
   );
   svg.append(caption);
+  // A line of a caption, in the caption's type.
+  const caption_line = (text, size, y = 0) => {
+    const words = svg_el(
+      'text',
+      { y },
+      {
+        fontFamily: FONT,
+        fontWeight: '900',
+        fontSize: `${size}px`,
+        fill: 'black',
+      }
+    );
+    words.textContent = text;
+    return words;
+  };
+  // The caption's lines, broken further where one is wider than `width`.
+  const wrapped = (text, size, width) => {
+    const probe = caption_line('', size);
+    caption.append(probe);
+    const fits = (line) => {
+      probe.textContent = line;
+      // (Nothing to measure with: a view not laid out.)
+      return (
+        typeof probe.getComputedTextLength !== 'function' ||
+        probe.getComputedTextLength() <= width
+      );
+    };
+    const lines = String(text)
+      .split('\n')
+      .flatMap((line) => {
+        const broken = [];
+        let current = '';
+        line.split(' ').forEach((word) => {
+          const longer = current ? `${current} ${word}` : word;
+          if (current && !fits(longer)) {
+            broken.push(current);
+            current = word;
+          } else current = longer;
+        });
+        return [...broken, current];
+      });
+    probe.remove();
+    return lines;
+  };
   const write = (text) => {
-    const { left, top } = area();
+    const { left, top, width } = area();
     caption.replaceChildren();
-    const pad = Math.round(caption_size / 2);
+    // Smaller in a narrow view, and wrapped to it.
+    const size = Math.round(
+      Math.max(
+        Math.min(CAPTION_MIN_SIZE, caption_size),
+        Math.min(caption_size, (caption_size * width) / CAPTION_FULL_WIDTH)
+      )
+    );
+    const pad = Math.round(size / 2);
     caption.setAttribute(
       'transform',
-      `translate(${left + 2 * pad}, ${top + 2 * pad + caption_size})`
+      `translate(${left + 2 * pad}, ${top + 2 * pad + size})`
     );
-    String(text)
-      .split('\n')
-      .forEach((line, index) => {
-        const words = svg_el(
-          'text',
-          { y: index * caption_size * CAPTION_LINE },
-          {
-            fontFamily: FONT,
-            fontWeight: '900',
-            fontSize: `${caption_size}px`,
-            fill: 'black',
-          }
-        );
-        words.textContent = line;
+    wrapped(text, size, Math.max(width - 4 * pad, 4 * size)).forEach(
+      (line, index) => {
+        const words = caption_line(line, size, index * size * CAPTION_LINE);
         caption.append(words);
         const box = words.getBBox();
         const band = svg_el(
@@ -423,36 +586,139 @@ export const add_demo = (
           { fill: 'white', opacity: '0.9' }
         );
         caption.insertBefore(band, words);
-      });
+      }
+    );
   };
 
-  // One demo at a time; `stop`, or a jump to another step, rejects whatever
-  // the script is waiting on (and anything it waits on next).
-  let run = null;
+  // `stop`, or a jump to another step, rejects whatever the script is waiting
+  // on (and anything it waits on next); a pause holds it.
   const halted = () => !run || run.stopped || run.jump != null;
-  const pause = (ms) =>
+  // After `ms` of the demo's time (not counted while it is paused), unless
+  // cancelled first: {cancel, hold, go}, kept in `run.waits`.
+  const timer = (ms, done) => {
+    let left = ms;
+    let started = 0;
+    let id = null;
+    const wait = {
+      cancel: () => {
+        clearTimeout(id);
+        run?.waits.delete(wait);
+      },
+      hold: () => {
+        if (id === null) return;
+        clearTimeout(id);
+        id = null;
+        left -= performance.now() - started;
+      },
+      go: () => {
+        if (id !== null) return;
+        started = performance.now();
+        id = setTimeout(
+          () => {
+            run?.waits.delete(wait);
+            done();
+          },
+          Math.max(0, left)
+        );
+      },
+    };
+    run.waits.add(wait);
+    if (!run.paused) wait.go();
+    return wait;
+  };
+  // Resolves after `ms` of the demo's time: never while it is paused, so a
+  // script that waits (and every method of `demo` does) stops there.
+  const sleep = (ms) =>
     new Promise((resolve, reject) => {
       if (halted()) return reject(new Stopped());
-      const timer = setTimeout(() => {
-        run?.waits.delete(cancel);
-        resolve();
-      }, ms);
-      const cancel = () => {
-        clearTimeout(timer);
+      const wait = timer(ms, resolve);
+      wait.stop = () => {
+        wait.cancel();
         reject(new Stopped());
       };
-      run.waits.add(cancel);
+      return undefined;
+    });
+  // What the visualization is asked for (its settings, its data loading): not
+  // to be paused, but given up on at once when the demo is stopped. An answer
+  // that arrives while the demo is paused is kept until it resumes, so the
+  // script goes no further meanwhile.
+  const stoppable = (promise) =>
+    new Promise((resolve, reject) => {
+      if (halted()) return reject(new Stopped());
+      const asked_by = run;
+      let finish = null;
+      const wait = {
+        cancel: () => asked_by.waits.delete(wait),
+        hold: () => {},
+        go: () => finish?.(),
+        stop: () => {
+          wait.cancel();
+          reject(new Stopped());
+        },
+      };
+      asked_by.waits.add(wait);
+      const settle = (settled) => (value) => {
+        const done = () => {
+          wait.cancel();
+          settled(value);
+        };
+        if (asked_by.paused && asked_by.waits.has(wait)) finish = done;
+        else done();
+      };
+      Promise.resolve(promise).then(settle(resolve), settle(reject));
+      return undefined;
     });
 
   const element = (target) =>
     typeof target === 'string' ? el.querySelector(target) : target;
+  // A control out of sight in a panel that scrolls (a control panel wider than
+  // a narrow page) is scrolled to before the demo uses it; the panel goes back
+  // to where it was when the demo ends.
+  const reveal = (control) => {
+    if (!(control instanceof Element) || !el.contains(control)) return;
+    for (
+      let box = control.parentElement;
+      box && box !== el.parentElement;
+      box = box.parentElement
+    ) {
+      const style = getComputedStyle(box);
+      const scrolls = (overflow, size, shown) =>
+        /auto|scroll/.test(overflow) && size > shown + 1;
+      const across = scrolls(style.overflowX, box.scrollWidth, box.clientWidth);
+      const down = scrolls(style.overflowY, box.scrollHeight, box.clientHeight);
+      if (!across && !down) continue;
+      const shown = box.getBoundingClientRect();
+      const rect = control.getBoundingClientRect();
+      const was = [box.scrollLeft, box.scrollTop];
+      if (across) {
+        if (rect.right > shown.right)
+          box.scrollLeft += Math.min(
+            rect.right - shown.right + 8,
+            rect.left - shown.left
+          );
+        else if (rect.left < shown.left)
+          box.scrollLeft -= shown.left - rect.left + 8;
+      }
+      if (down) {
+        if (rect.bottom > shown.bottom)
+          box.scrollTop += Math.min(
+            rect.bottom - shown.bottom + 4,
+            rect.top - shown.top
+          );
+        else if (rect.top < shown.top)
+          box.scrollTop -= shown.top - rect.top + 4;
+      }
+      if (run && !run.scrolled.has(box)) run.scrolled.set(box, was);
+    }
+  };
   const point = (target) => {
-    const box = el.getBoundingClientRect();
     if (!target) return null;
     // A place in an element: {in: element, at: [x, y]}, fractions of its box.
     if (target.in) {
       const inside = element(target.in);
       if (!inside) return null;
+      reveal(inside);
+      const box = el.getBoundingClientRect();
       const rect = inside.getBoundingClientRect();
       return [
         rect.left - box.left + target.at[0] * rect.width,
@@ -462,6 +728,8 @@ export const add_demo = (
     if (typeof target === 'string' || target instanceof Element) {
       const found = element(target);
       if (!found) return null;
+      reveal(found);
+      const box = el.getBoundingClientRect();
       const rect = found.getBoundingClientRect();
       return [
         rect.left - box.left + rect.width / 2,
@@ -498,19 +766,20 @@ export const add_demo = (
     dot.setAttribute('transform', `translate(${at[0]}, ${at[1]})`);
   };
   const show_dot = () => {
-    clearTimeout(rest_timer);
+    rest_timer?.cancel();
     dot_shown = true;
     dot.style.opacity = '1';
   };
   const hide_dot = () => {
-    clearTimeout(rest_timer);
+    rest_timer?.cancel();
     dot_shown = false;
     dot.style.opacity = '0';
   };
-  // Gone after a moment's rest; back where it was when next used.
+  // Gone after a moment's rest (not while the demo is paused); back where it
+  // was when next used.
   const rest_dot = () => {
-    clearTimeout(rest_timer);
-    rest_timer = setTimeout(hide_dot, slow(DOT_REST_MS));
+    rest_timer?.cancel();
+    rest_timer = run ? timer(slow(DOT_REST_MS), hide_dot) : null;
   };
   const hold_dot = (held) => {
     dot_circle.setAttribute('r', held ? DOT_HELD_RADIUS : DOT_RADIUS);
@@ -521,16 +790,16 @@ export const add_demo = (
     show_dot();
     if (!from) {
       place_dot(to);
-      await pause(250);
+      await sleep(250);
       return;
     }
-    const start = performance.now();
+    const start = now();
     const duration = slow(GLIDE_MS);
     for (;;) {
-      const t = Math.min(1, (performance.now() - start) / duration);
+      const t = Math.min(1, (now() - start) / duration);
       place_dot(mix(from, to, ease(t)));
       if (t >= 1) return;
-      await pause(16);
+      await sleep(16);
     }
   };
   // A ring from the dot: a click, or a zoom (growing in, shrinking out).
@@ -631,7 +900,7 @@ export const add_demo = (
 
   const demo = {
     /** Wait `ms` (stretched by `pace`). */
-    wait: (ms) => pause(slow(ms)),
+    wait: (ms) => sleep(slow(ms)),
     /**
      * Show a caption (lines split at "\n") for `read_ms`, fading in and out.
      * Not awaited, it stays up while the script goes on: await what it returns
@@ -641,9 +910,9 @@ export const add_demo = (
       write(text);
       caption.style.opacity = '1';
       try {
-        await pause(CAPTION_FADE_MS + slow(read_ms));
+        await sleep(CAPTION_FADE_MS + slow(read_ms));
         caption.style.opacity = '0';
-        await pause(CAPTION_FADE_MS);
+        await sleep(CAPTION_FADE_MS);
       } catch (error) {
         // A caption left up while the script goes on is not awaited: a stopped
         // demo ends at the script's next step instead.
@@ -659,14 +928,31 @@ export const add_demo = (
       const at = point(target);
       if (!at) return;
       await glide(at);
-      await pause(120);
+      await sleep(120);
       ring(at);
       if (double) {
-        await pause(160);
+        await sleep(160);
         ring(at);
       }
-      await pause(CLICK_HOLD_MS);
+      await sleep(CLICK_HOLD_MS);
       rest_dot();
+    },
+    /**
+     * Type `text` into a search box (an `<input>`, or a CSS selector for one)
+     * a letter at a time, as a person would: the dot clicks it first. The
+     * search itself is the script's (`apply`); what is typed is cleared when
+     * the step is left half done.
+     */
+    type: async (target, text, { ms = 140 } = {}) => {
+      const input = element(target);
+      if (!input) return;
+      await demo.click(input);
+      run.typed.add(input);
+      input.value = '';
+      for (const letter of String(text)) {
+        input.value += letter;
+        await sleep(slow(ms));
+      }
     },
     /**
      * Drag a slider (an `<input type="range">`, or a CSS selector for one)
@@ -678,6 +964,7 @@ export const add_demo = (
     drag: async (target, stops, { ms = 1800, hold = 1200 } = {}) => {
       const slider = element(target);
       if (!slider) return;
+      reveal(slider);
       const min = Number(slider.min || 0);
       const max = Number(slider.max || 100);
       const thumb = (value) => {
@@ -698,20 +985,20 @@ export const add_demo = (
       hold_dot(true);
       slider.dispatchEvent(pointer('pointerdown'));
       try {
-        await pause(CLICK_HOLD_MS);
+        await sleep(CLICK_HOLD_MS);
         for (const stop of [stops].flat()) {
           const from = Number(slider.value);
-          const start = performance.now();
+          const start = now();
           let last = from;
           for (;;) {
-            const t = Math.min(1, (performance.now() - start) / slow(ms));
+            const t = Math.min(1, (now() - start) / slow(ms));
             const value = Math.round(mix(from, Number(stop), ease(t)));
             if (value !== last) move(value);
             last = value;
             if (t >= 1) break;
-            await pause(DRAG_FRAME_MS);
+            await sleep(DRAG_FRAME_MS);
           }
-          await pause(slow(hold));
+          await sleep(slow(hold));
         }
       } finally {
         slider.dispatchEvent(new Event('change', { bubbles: true }));
@@ -803,20 +1090,20 @@ export const add_demo = (
       svg.insertBefore(packet, dot);
       run?.marks.add(line);
       run?.marks.add(packet);
-      const start = performance.now();
+      const start = now();
       const duration = slow(ms);
       try {
         for (;;) {
-          const t = Math.min(1, (performance.now() - start) / duration);
+          const t = Math.min(1, (now() - start) / duration);
           const along = length * ease(t);
           line.style.strokeDashoffset = `${length - along}`;
           const at = line.getPointAtLength(along);
           packet.setAttribute('transform', `translate(${at.x}, ${at.y})`);
           if (t >= 1) break;
-          await pause(16);
+          await sleep(16);
         }
         ring(b);
-        await pause(250);
+        await sleep(250);
       } finally {
         line.style.opacity = '0';
         packet.style.opacity = '0';
@@ -828,14 +1115,84 @@ export const add_demo = (
         }, 450);
       }
     },
-    /** Change the visualization's settings (`viz.apply_state`). */
+    /**
+     * Change the visualization's settings (`viz.apply_state`), and wait for
+     * the change (its data loading). Not started while the demo is paused; one
+     * under way when it is paused ends, and the script goes on from there once
+     * the demo resumes. A stopped demo does not wait for it.
+     */
     apply: async (changes) => {
-      if (halted()) throw new Stopped();
+      await sleep(0);
       try {
-        await viz.apply_state(changes);
+        await stoppable(viz.apply_state(changes));
       } catch (error) {
+        if (error instanceof Stopped) throw error;
         console.warn('[demo] could not apply', changes, error);
       }
+    },
+    /**
+     * Wait until `test()` is true (what the visualization shows, once its
+     * data has arrived: `demo.state()`), looking every 100 ms, for `ms` of the
+     * demo's time at most. Resolves to whether it became true.
+     */
+    until: async (test, ms = 8000) => {
+      const start = now();
+      for (;;) {
+        let met = false;
+        try {
+          met = Boolean(test());
+        } catch {
+          met = false;
+        }
+        if (met) return true;
+        if (now() - start >= ms) return false;
+        await sleep(UNTIL_EVERY_MS);
+      }
+    },
+    /**
+     * Outline what a caption is about (elements, or CSS selectors in the
+     * visualization: a bar chart whose values change) until the returned
+     * function is called, the step ends, or the demo does.
+     */
+    outline: (...targets) => {
+      const outlined = targets.flat().map(element).filter(Boolean);
+      outlined.forEach(reveal);
+      const box = el.getBoundingClientRect();
+      const marks = outlined.map((target) => {
+        const rect = target.getBoundingClientRect();
+        const mark = svg_el(
+          'rect',
+          {
+            class: 'viz-demo-outline',
+            x: rect.left - box.left - 3,
+            y: rect.top - box.top - 3,
+            width: rect.width + 6,
+            height: rect.height + 6,
+            rx: 4,
+          },
+          {
+            fill: 'none',
+            stroke: OUTLINE_COLOR,
+            strokeWidth: '2px',
+            opacity: '0',
+            transition: `opacity ${OUTLINE_FADE_MS}ms`,
+            filter: 'drop-shadow(0 0 2px rgba(255, 255, 255, 0.9))',
+          }
+        );
+        svg.insertBefore(mark, dot);
+        run?.marks.add(mark);
+        mark.getBoundingClientRect(); // so the change below transitions
+        mark.style.opacity = '0.9';
+        return mark;
+      });
+      return () =>
+        marks.forEach((mark) => {
+          mark.style.opacity = '0';
+          setTimeout(() => {
+            mark.remove();
+            run?.marks.delete(mark);
+          }, OUTLINE_FADE_MS + 50);
+        });
     },
     /**
      * Move the camera to `to` over `ms`: any of its camera settings (`target`,
@@ -860,25 +1217,25 @@ export const add_demo = (
       const path = gesture(from, end);
       await glide(path.start);
       hold_dot(path.drag);
-      const start = performance.now();
+      const start = now();
       const duration = slow(ms);
       let ringed = -Infinity;
       try {
         for (;;) {
-          const now = performance.now();
-          const t = Math.min(1, (now - start) / duration);
+          const at = now();
+          const t = Math.min(1, (at - start) / duration);
           const view = Object.fromEntries(
             keys.map((key) => [key, mix(from[key], end[key], ease(t))])
           );
           if (set) set(view);
           else await demo.apply({ view });
           place_dot(mix(path.start, path.end, ease(t)));
-          if (path.zooming && now - ringed > ZOOM_RING_EVERY_MS && t < 0.9) {
+          if (path.zooming && at - ringed > ZOOM_RING_EVERY_MS && t < 0.9) {
             ring(dot_at, path.zooming > 0);
-            ringed = now;
+            ringed = at;
           }
           if (t >= 1) break;
-          await pause(16);
+          await sleep(16);
         }
       } finally {
         hold_dot(false);
@@ -893,48 +1250,122 @@ export const add_demo = (
     initial: () => initial,
   };
 
-  const on_key = (event) => {
-    if (event.key === 'Escape') stop();
-  };
-  // Scrolling over a playing demo does nothing: it neither zooms the view nor
-  // scrolls the page out from under it.
-  const no_scroll = (event) => {
-    event.preventDefault();
+  // --- the lock: no input reaches the visualization -------------------------
+  // What a person does in the element, but for the demo's own controls, stops
+  // here. What the script does (events it dispatches are not a person's) goes
+  // through, and so does the visualization's own code.
+  const from_person = (event) => event.isTrusted !== false;
+  const guard = (event) => {
+    if (!from_person(event)) return;
+    if (event.target instanceof Node && bar.contains(event.target)) {
+      // The bar's buttons work, by pointer and by key. Scrolling over the bar
+      // does nothing either: the page stays under a playing demo.
+      if (event.type === 'wheel' || event.type === 'touchmove')
+        event.preventDefault();
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
     event.stopPropagation();
   };
-  const block_scrolling = (blocked) => {
-    ['wheel', 'touchmove'].forEach((type) =>
-      el[blocked ? 'addEventListener' : 'removeEventListener'](
-        type,
-        no_scroll,
-        {
-          capture: true,
-          passive: false,
-        }
-      )
-    );
+  // Keys go to what has the focus: nothing of the visualization can have it
+  // (see lock), and a key pressed on the demo's own controls is theirs alone,
+  // so it never reaches a shortcut the page or the visualization listens for.
+  const guard_keys = (event) => {
+    if (!from_person(event) || !(event.target instanceof Node)) return;
+    if (!el.contains(event.target)) return;
+    event.stopPropagation();
+    if (!bar.contains(event.target) && event.cancelable) event.preventDefault();
   };
+  const KEYS = ['keydown', 'keypress', 'keyup'];
+  let locked = null;
+  const lock = () => {
+    if (locked) return;
+    // The visualization's own elements take no pointer, no focus and no key
+    // (`inert`), whatever is drawn over them.
+    const made_inert = [...el.children].filter(
+      (child) => !own.includes(child) && !child.hasAttribute('inert')
+    );
+    made_inert.forEach((child) => child.setAttribute('inert', ''));
+    blocker.style.display = 'block';
+    el.setAttribute('aria-busy', 'true');
+    USER_INPUT.forEach((type) =>
+      el.addEventListener(type, guard, { capture: true, passive: false })
+    );
+    KEYS.forEach((type) => window.addEventListener(type, guard_keys, true));
+    locked = { made_inert };
+  };
+  const unlock = () => {
+    if (!locked) return;
+    locked.made_inert.forEach((child) => child.removeAttribute('inert'));
+    blocker.style.display = 'none';
+    el.removeAttribute('aria-busy');
+    USER_INPUT.forEach((type) =>
+      el.removeEventListener(type, guard, { capture: true })
+    );
+    KEYS.forEach((type) => window.removeEventListener(type, guard_keys, true));
+    locked = null;
+  };
+
+  // --- pause, resume, stop ---------------------------------------------------
+  // Pausing holds the script wherever it waits: the caption stays up, the dot
+  // and the camera stand still, the bar stops growing, and the next action
+  // does not start. Something the visualization was asked for just before (a
+  // gene loading) arrives, and the script waits after it. The visualization
+  // stays locked.
+  const pause = () => {
+    if (!run || run.stopped || run.paused) return;
+    run.paused = true;
+    paused_at = performance.now();
+    [...run.waits].forEach((wait) => wait.hold());
+    hold_progress();
+    label_pause(true);
+  };
+  // From the same point: nothing starts again, and nothing is skipped.
+  const resume = () => {
+    if (!run || run.stopped || !run.paused) return;
+    paused_for += performance.now() - paused_at;
+    paused_at = null;
+    run.paused = false;
+    label_pause(false);
+    grow_progress();
+    [...run.waits].forEach((wait) => wait.go());
+  };
+  // The × alone stops a demo: while it plays, while it is paused, and while it
+  // waits for the visualization (which is not waited for any longer).
   const stop = () => {
     if (!run || run.stopped) return;
     run.stopped = true;
-    [...run.waits].forEach((cancel) => cancel());
+    run.cancelled = true;
+    [...run.waits].forEach((wait) => (wait.stop ?? wait.cancel)());
   };
-  // To another step: the one playing stops where it is, then that one plays.
+  // To another step: the one playing stops where it is, then that one plays
+  // (a paused demo resumes with it).
   const jump = (index) => {
     if (!run || run.stopped) return;
     run.jump = index;
-    [...run.waits].forEach((cancel) => cancel());
+    resume();
+    [...run.waits].forEach((wait) => (wait.stop ?? wait.cancel)());
   };
-  // Clears what a step left half done: its caption, marks and typing.
+  // The outlines a step left up go with it.
+  const clear_outlines = () => {
+    [...run.marks]
+      .filter((mark) => mark.classList?.contains('viz-demo-outline'))
+      .forEach((mark) => {
+        mark.remove();
+        run.marks.delete(mark);
+      });
+  };
+  // Clears what a step left half done: its caption, marks, outlines and typing.
   const tidy = () => {
     run.marks.forEach((mark) => mark.remove());
     run.marks.clear();
     hide_dot();
     hold_dot(false);
     caption.style.opacity = '0';
-    el.querySelectorAll('.ui_container input[type="text"]').forEach((input) => {
+    run.typed.forEach((input) => {
       input.value = '';
     });
+    run.typed.clear();
   };
 
   // Back to the view as it first loaded: the camera moves there, then the
@@ -947,23 +1378,40 @@ export const add_demo = (
 
   const play = async () => {
     if (run) return;
-    run = { stopped: false, jump: null, waits: new Set(), marks: new Set() };
+    run = {
+      stopped: false,
+      paused: false,
+      cancelled: false,
+      jump: null,
+      waits: new Set(),
+      marks: new Set(),
+      typed: new Set(),
+      // Panels the demo scrolled, and where each was.
+      scrolled: new Map(),
+    };
+    paused_at = null;
+    paused_for = 0;
     // The settings each step started from, to play it again from them.
     const starts = [];
     const before = viz.get_replay_state();
+    // The focus was on the play button (pressed, or clicked): it goes to Pause,
+    // within reach of the ×, and the hidden play button leaves the tab order.
+    const from_button = button.contains(document.activeElement);
+    let completed = false;
     show_button(false);
     lit(false);
-    blocker.style.display = 'block';
+    button.setAttribute('tabindex', '-1');
+    lock();
     place_bar();
     progress(0);
+    label_pause(false);
     bar.style.display = 'flex';
     requestAnimationFrame(() => {
       bar.style.opacity = '1';
     });
-    document.addEventListener('keydown', on_key);
-    block_scrolling(true);
+    if (from_button) pause_button.focus({ preventScroll: true });
     try {
-      await pause(BUTTON_FADE_MS);
+      await sleep(BUTTON_FADE_MS);
       await start_over();
       let index = 0;
       while (index < steps.length) {
@@ -971,12 +1419,18 @@ export const add_demo = (
         starts[index] = starts[index] || viz.get_replay_state();
         try {
           await steps[index].run(demo, viz);
+          // A step that left without waiting waits here while paused.
+          await sleep(0);
+          clear_outlines();
+          // What it typed was searched for: the visualization's to show now.
+          run.typed.clear();
           index += 1;
         } catch (error) {
           if (run.stopped) throw error;
           if (run.jump == null) {
             // A step that fails is skipped; the demo goes on.
             console.error('[demo]', error);
+            tidy();
             index += 1;
             continue;
           }
@@ -990,29 +1444,44 @@ export const add_demo = (
         if (index < steps.length) progress(index);
       }
       progress(steps.length);
-      await pause(400);
+      await sleep(400);
+      completed = true;
     } catch (error) {
       if (!(error instanceof Stopped)) console.error('[demo]', error);
     } finally {
-      document.removeEventListener('keydown', on_key);
-      block_scrolling(false);
+      // Over, but the visualization stays locked, and the demo is not to be
+      // played again, until the view is back.
+      run.stopped = true;
+      run.paused = false;
+      paused_at = null;
+      // (A caption left up while the script went on is still waiting.)
+      [...run.waits].forEach((wait) => (wait.stop ?? wait.cancel)());
       tidy();
       tip.style.display = 'none';
       bar.style.opacity = '0';
-      // Over, but not to be played again until the view is back (the play
-      // button keeps the keyboard's focus, so Enter could start it meanwhile).
-      run.stopped = true;
-      // The view as it was before the demo.
+      run.restoring = true;
+      // Played to its end: the view as it first loaded (the whole of it, a
+      // script's last step having moved the camera there). Stopped, or failed:
+      // the view as it was before the demo.
       try {
-        await viz.apply_state(before);
+        await viz.apply_state(completed ? defined(initial) : before);
       } catch (error) {
         console.warn('[demo] could not restore the view', error);
       }
+      const had_focus = bar.contains(document.activeElement);
+      run.scrolled.forEach(([left, top], box) => {
+        box.scrollLeft = left;
+        box.scrollTop = top;
+      });
       run = null;
-      blocker.style.display = 'none';
+      unlock();
       bar.style.display = 'none';
+      label_pause(false);
+      button.setAttribute('tabindex', '0');
       place_button();
       show_button(true);
+      // The keyboard goes back to where the demo was started from.
+      if (had_focus) button.focus?.({ preventScroll: true });
     }
   };
 
@@ -1023,7 +1492,9 @@ export const add_demo = (
       play();
     }
   });
-  blocker.addEventListener('click', stop);
+  pause_button.addEventListener('click', () =>
+    run?.paused ? resume() : pause()
+  );
   close.addEventListener('click', stop);
   const resized = new ResizeObserver(() => {
     place_button();
@@ -1034,12 +1505,18 @@ export const add_demo = (
 
   return {
     play,
+    pause,
+    resume,
     stop,
+    state: () => {
+      if (!run) return 'idle';
+      if (run.restoring) return 'restoring';
+      return run.paused ? 'paused' : 'playing';
+    },
     remove: () => {
       stop();
       resized.disconnect();
-      document.removeEventListener('keydown', on_key);
-      block_scrolling(false);
+      unlock();
       svg.remove();
       blocker.remove();
       bar.remove();

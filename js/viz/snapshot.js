@@ -43,6 +43,22 @@ export const wait_for_operation = (operation, timeout_ms = 30000) => {
   ]).finally(() => clearTimeout(timer));
 };
 
+/**
+ * wait_for_operation, its deadline noted on `state.operation_deadlines` while
+ * it runs. What waits within the operation for something that may not come
+ * (genes loading in several datasets: expression_wait_ms in
+ * viz/landscape_datasets.js) reads it, to end early enough to show what there
+ * is and be acknowledged for it, not reported as timed out a moment before.
+ */
+export const wait_for_operation_by = (state, operation, timeout_ms = 30000) => {
+  const deadlines = (state.operation_deadlines ??= new Map());
+  const noted = {};
+  deadlines.set(noted, Date.now() + timeout_ms);
+  return wait_for_operation(operation, timeout_ms).finally(() =>
+    deadlines.delete(noted)
+  );
+};
+
 const canonical = (value) => {
   if (ArrayBuffer.isView(value)) return Array.from(value, canonical);
   if (Array.isArray(value)) return value.map(canonical);

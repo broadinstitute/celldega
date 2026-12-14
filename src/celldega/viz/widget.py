@@ -1263,10 +1263,20 @@ class _StateSnapshots(_StateGetter):
         """Submit settings and return after the browser confirms completion.
 
         Like :meth:`wait_for_apply`, not from the notebook cell that sends them.
+
+        The browser is told how long the answer is waited for. A Landscape of
+        several datasets shows newly selected genes once every dataset has loaded
+        them; with little time left it colors the datasets that have, and its
+        answer names the ones still loading (they show the genes when theirs
+        arrive).
         """
         if not isinstance(timeout, int | float) or not np.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be positive and finite")
-        self.apply_state(changes)
+        self._apply_timeout = timeout
+        try:
+            self.apply_state(changes)
+        finally:
+            self._apply_timeout = None
         return await self.wait_for_apply(self.apply_request_id, timeout=timeout)
 
     def restore_snapshot(
@@ -1338,9 +1348,19 @@ class _StateSnapshots(_StateGetter):
         self._latest_apply_id = 0
         self.on_msg(self._on_apply_msg)
 
+    # How long the caller waits for the browser's answer, in seconds, while
+    # apply_state_async submits a request (None otherwise).
+    _apply_timeout: float | None = None
+
     def _send_apply_request(self, changes: dict) -> int:
         self._apply_request_id += 1
-        self.send({"event": "apply_state", "id": self._apply_request_id, "changes": changes})
+        message = {"event": "apply_state", "id": self._apply_request_id, "changes": changes}
+        if self._apply_timeout is not None:
+            # A little less than the wait, for the answer's way back: the browser
+            # ends what it waits on (genes loading in several datasets) in time
+            # to show what has loaded and say so.
+            message["timeout_ms"] = max(1, int(self._apply_timeout * 900))
+        self.send(message)
         return self._apply_request_id
 
     def _on_apply_msg(self, _widget, content, _buffers) -> None:

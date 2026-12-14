@@ -236,7 +236,7 @@ describe('update_cell_exp_array with several genes', () => {
   beforeAll(() => {
     const shims = `
       const options = { fetch: {} };
-      const get_arrow_table = async (url) => {
+      const fetch_arrow_table = async (url) => {
         fetched.push(url);
         if (gate.pending) await gate.pending;
         return url;

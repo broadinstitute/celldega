@@ -1,4 +1,5 @@
 import celldega from './celldega.js';
+import { DEMO_PACE } from './demo_helpers.js';
 import { add_demo } from './viz_demo.js';
 
 // Live linked visualizations in the "Linked visualizations" guides: a page holds
@@ -314,11 +315,13 @@ async function initialize_linked_example() {
       },
       get_state: () => ({}),
     };
-    add_demo(root, views, linked_demo(root, clustergram), {
+    // (Kept on the element for the browser console, and for checks of the
+    // page.) While it plays, every one of the linked views is locked.
+    root.demo = add_demo(root, views, linked_demo(root, clustergram), {
       frame: root,
       // Captions and the button over the views, below their control panels.
       inset: { top: 110 },
-      pace: 1.1,
+      pace: DEMO_PACE,
     });
   }
 }

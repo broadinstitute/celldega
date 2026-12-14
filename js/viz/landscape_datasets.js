@@ -83,9 +83,23 @@ const STACKED_FOCUS_SPAN = 1;
 const FOCUS_DELAY_MS = 500;
 /**
  * How long newly selected genes wait for every dataset's expression before
- * the datasets that have it are colored (load_expression_beside).
+ * the datasets that have it are colored (load_expression_beside). Shorter than
+ * apply_state's default timeout (30 s), and cut shorter for an operation with
+ * less time left (expression_wait_ms).
  */
-const EXPRESSION_WAIT_MS = 30000;
+export const EXPRESSION_WAIT_MS = 20000;
+/**
+ * What that wait leaves of an operation's time (the larger of the two), to
+ * color the datasets that have loaded and acknowledge it before the operation
+ * would be reported as timed out.
+ */
+const FALLBACK_MARGIN_MS = 1000;
+const FALLBACK_SHARE = 0.2;
+/**
+ * A dataset whose expression could not be loaded is asked again on its own
+ * after these delays, then only when the genes are selected again.
+ */
+const EXPRESSION_RETRY_MS = [3000, 10000];
 /** The image layers' default intensity (as make_image_layer's). */
 const IMAGE_OPACITY = 5;
 // A name no cell has: cells highlighted by name are the focused dataset's.
@@ -259,6 +273,8 @@ export const ini_dataset_grid = async (
     token: 0,
     tag: 0,
     focus_timer: null,
+    // Pending retries of expression that failed to load (expression_failed).
+    retry_timers: new Set(),
     // Set by the Landscape (landscape_ist.js).
     redraw: () => {},
     focus: () => {},
@@ -590,13 +606,51 @@ export const shared_expression_max = (state, viz_state) => {
   return max;
 };
 
+// A dataset's expression of the genes `key` names could not be loaded (the
+// request failed: a gene the dataset lacks loads as no expression instead).
+// Nothing is kept of it, and its cells stay blank. It is asked again after a
+// while, twice at most on its own (EXPRESSION_RETRY_MS), while those genes are
+// still the ones shown; and whenever the genes are selected again.
+const expression_failed = (state, entry, viz_state, key, error) => {
+  const attempts =
+    (entry.expression_failed?.key === key
+      ? entry.expression_failed.attempts
+      : 0) + 1;
+  const delay = EXPRESSION_RETRY_MS[attempts - 1];
+  entry.expression_failed = {
+    key,
+    attempts,
+    message: error?.message || 'the expression could not be loaded',
+    retry_at: delay === undefined ? Infinity : Date.now() + delay,
+  };
+  if (delay === undefined) return;
+  const timer = setTimeout(() => {
+    state.retry_timers.delete(timer);
+    if (
+      viz_state.disposed ||
+      entry.expression_failed?.key !== key ||
+      expression_key(viz_state.cats.cell_exp_genes) !== key
+    )
+      return;
+    // Its cells are colored again, which asks for the expression.
+    state.token += 1;
+    state.redraw();
+  }, delay);
+  state.retry_timers.add(timer);
+};
+
+// Whether a dataset's failed load of these genes is not to be asked for yet.
+const retry_later = (entry, key) =>
+  entry.expression_failed?.key === key &&
+  Date.now() < entry.expression_failed.retry_at;
+
 // Ask for genes' expression in a dataset's cells: its raw (summed) values are
 // kept, so the opacity can follow the TRX slider and the max the datasets
 // share without another fetch. The record is the dataset's `slot`: what its
 // cells show (`expression`), or what they are about to (`next_expression`, see
-// load_expression_beside). A load that fails is forgotten, so the next
-// recoloring of the dataset's cells asks again; one that other genes replaced
-// meanwhile is dropped. `record.settled` resolves either way.
+// load_expression_beside). A load that fails is not kept (expression_failed
+// asks again later); one that other genes replaced meanwhile is dropped.
+// `record.settled` resolves either way.
 const load_dataset_expression = (
   state,
   entry,
@@ -624,7 +678,9 @@ const load_dataset_expression = (
     .then((applied) => {
       const shown = entry.expression === record;
       if (!shown && entry.next_expression !== record) return;
-      if (!applied) throw new Error('expression not applied');
+      if (!applied)
+        throw cats.exp_error?.error ?? new Error('expression not applied');
+      if (entry.expression_failed?.key === key) entry.expression_failed = null;
       const current =
         shown && expression_key(viz_state.cats.cell_exp_genes) === key;
       const before = current ? shared_expression_max(state, viz_state) : null;
@@ -643,9 +699,12 @@ const load_dataset_expression = (
       // dataset's cells are scaled again too (the others at their next drawing).
       if (current && !(record.max <= before)) state.recolor_focused?.();
     })
-    .catch(() => {
+    .catch((error) => {
+      const kept =
+        entry.expression === record || entry.next_expression === record;
       if (entry.expression === record) entry.expression = null;
       if (entry.next_expression === record) entry.next_expression = null;
+      if (kept) expression_failed(state, entry, viz_state, key, error);
     })
     .finally(() => state.redraw());
   return record;
@@ -658,6 +717,8 @@ const next_dataset_expression = (state, entry, viz_state, genes, key) => {
   if (entry.expression_max?.key === key) return null;
   if (entry.expression?.key === key) return entry.expression.settled;
   if (entry.next_expression?.key === key) return entry.next_expression.settled;
+  // Selected (again): a load that failed before is asked for afresh.
+  if (entry.expression_failed?.key === key) entry.expression_failed = null;
   if (entry.cells) {
     return load_dataset_expression(
       state,
@@ -687,6 +748,27 @@ const next_dataset_expression = (state, entry, viz_state, genes, key) => {
 };
 
 /**
+ * How long a selection of genes may wait for the datasets beside the focused
+ * one: `wait_ms`, cut short while an operation with a deadline is under way
+ * (apply_state, a saved view being opened: `viz_state.operation_deadlines`),
+ * so that the datasets that have loaded are colored, and that acknowledged,
+ * before the operation would be reported as timed out.
+ */
+export const expression_wait_ms = (
+  viz_state,
+  wait_ms = EXPRESSION_WAIT_MS,
+  now = Date.now()
+) => {
+  const deadlines = [...(viz_state.operation_deadlines?.values() ?? [])].filter(
+    (deadline) => deadline > now
+  );
+  if (!deadlines.length) return wait_ms;
+  const left = Math.min(...deadlines) - now;
+  const margin = Math.max(FALLBACK_MARGIN_MS, left * FALLBACK_SHARE);
+  return Math.max(0, Math.min(wait_ms, left - margin));
+};
+
+/**
  * Load `genes`' expression in the datasets drawn beside the focused one, before
  * any dataset's cells show them. The focused dataset's own load waits for the
  * promise returned (`cats.load_expression_beside`, see update_cell_exp_array),
@@ -694,9 +776,15 @@ const next_dataset_expression = (state, entry, viz_state, genes, key) => {
  * until then each keeps the colors it had (shown_cat), under a loading mark
  * while its own expression loads (dataset_loading).
  *
- * A dataset whose load fails (it may lack the genes) does not hold the others
- * back, and none waits longer than `wait_ms`: a dataset that arrives later is
+ * A dataset whose load fails, or that lacks the genes, does not hold the others
+ * back, and none waits longer than `wait_ms` (less when an operation with a
+ * deadline is under way: expression_wait_ms): a dataset that arrives later is
  * drawn then, and scales the others again if its max is larger.
+ *
+ * In every view: UMAP and XY show the focused dataset only, on the scale the
+ * datasets share, so the genes selected there are loaded in the others as
+ * well, and the tissue view shows every dataset on that scale from its first
+ * frame.
  *
  * @returns {Promise<void>|null} null with nothing to wait for (every dataset's
  *   max for the genes is known, or only the focused dataset is drawn).
@@ -708,7 +796,7 @@ export const load_expression_beside = (
   wait_ms = EXPRESSION_WAIT_MS
 ) => {
   const key = expression_key(genes);
-  if (!key || !spatial_view(viz_state)) return null;
+  if (!key) return null;
   const active = active_index(viz_state);
   const loads = state.entries
     .filter(
@@ -720,12 +808,40 @@ export const load_expression_beside = (
     .filter(Boolean);
   if (!loads.length) return null;
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, wait_ms);
+    const timer = setTimeout(resolve, expression_wait_ms(viz_state, wait_ms));
     Promise.all(loads).then(() => {
       clearTimeout(timer);
       resolve();
     });
   });
+};
+
+/**
+ * The datasets beside the focused one that do not show `genes`, by name:
+ * `loading` (their expression has not arrived: they keep the colors they had,
+ * under a loading mark, and show the genes when it does) and `failed` (it could
+ * not be loaded: their cells are blank, and it is asked for again later). Both
+ * empty when every dataset drawn shows the genes, or has none of them.
+ *
+ * @returns {{loading: string[], failed: string[]}}
+ */
+export const expression_lag = (state, viz_state, genes) => {
+  const lag = { loading: [], failed: [] };
+  const key = expression_key(genes);
+  if (!state || !key) return lag;
+  const active = active_index(viz_state);
+  state.entries.forEach((entry) => {
+    if (entry.index === active || !entry.dimensions || entry.error) return;
+    if (entry.expression_max?.key === key) return;
+    const records = [entry.expression, entry.next_expression].filter(
+      (record) => record?.key === key
+    );
+    if (records.some((record) => record.raw)) return;
+    if (!records.length && entry.expression_failed?.key === key)
+      lag.failed.push(entry.label);
+    else lag.loading.push(entry.label);
+  });
+  return lag;
 };
 
 /**
@@ -736,6 +852,33 @@ export const load_expression_beside = (
 export const awaiting_expression = (cats) =>
   !is_cluster_color_mode(cats) &&
   gene_selection_cat(cats.cell_exp_genes ?? []) !== cats.cat;
+
+/**
+ * Resolves once the cells show the selected genes (awaiting_expression is over:
+ * their expression loaded, in every dataset or for as long as that is waited
+ * for), so that what is captured then agrees with the settings saved with it.
+ * Rejects when they still load after `wait_ms`: a picture of the colors before
+ * the selection, saved as the selection's, would be wrong.
+ */
+export const wait_for_gene_colors = (
+  viz_state,
+  wait_ms = EXPRESSION_WAIT_MS + 5000
+) =>
+  new Promise((resolve, reject) => {
+    const deadline = Date.now() + wait_ms;
+    const check = () => {
+      if (viz_state.disposed || !awaiting_expression(viz_state.cats))
+        return resolve();
+      if (Date.now() >= deadline)
+        return reject(
+          new Error(
+            'The selected genes are still loading: take the Snapshot once the cells show them'
+          )
+        );
+      return setTimeout(check, 30);
+    };
+    check();
+  });
 
 // What the other datasets' cells are colored by: the focused dataset's
 // selection (`cats.cat`), except while newly selected genes' expression loads:
@@ -756,7 +899,7 @@ const dataset_expression = (state, entry, viz_state) => {
   const key = expression_key(genes);
   if (!key) return null;
   adopt_next_expression(state, key);
-  if (entry.expression?.key !== key) {
+  if (entry.expression?.key !== key && !retry_later(entry, key)) {
     load_dataset_expression(state, entry, viz_state, genes, key);
   }
   const loaded = entry.expression;
@@ -1132,12 +1275,27 @@ export const make_dataset_loading_marks = (root, viz_state, deck_ist) => {
     const state = viz_state.dataset_grid;
     const viewports = all_viewports();
     const shown = Boolean(state) && spatial_view(viz_state);
+    // UMAP and XY show the focused dataset alone: one mark over the view while
+    // it loads, or while the genes just selected load in any dataset (they
+    // show once every dataset has them).
+    const alone = Boolean(state) && !shown ? active_index(viz_state) : null;
+    const any_loading =
+      alone !== null &&
+      state.entries.some(
+        (entry) =>
+          dataset_loading(state, entry, viz_state) &&
+          (entry.index === alone ||
+            (awaiting_expression(viz_state.cats) &&
+              Boolean(entry.next_expression?.loading)))
+      );
     (state?.entries ?? []).forEach((entry) => {
       const viewport = shown ? dataset_viewport(state, entry, viewports) : null;
-      const rect =
+      let rect =
         viewport && dataset_loading(state, entry, viz_state)
           ? dataset_screen_rect(state, entry, viewport)
           : null;
+      if (entry.index === alone && any_loading && viewports[0])
+        rect = [0, 0, viewports[0].width, viewports[0].height];
       if (!rect || !rect[2] || !rect[3]) {
         drop(entry.index);
         return;

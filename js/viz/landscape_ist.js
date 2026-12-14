@@ -95,6 +95,7 @@ import {
 import { set_landscape_parameters } from '../global_variables/landscape_parameters';
 import { set_cluster_metadata } from '../global_variables/meta_cluster';
 import { apply_meta_gene, set_meta_gene } from '../global_variables/meta_gene';
+import { revert_gene_selection } from '../global_variables/select_genes';
 import { update_selected_genes } from '../global_variables/selected_genes';
 import { colorToRgba } from '../matrix/cat_data';
 import { create_obs_store } from '../obs_store/obs_store';
@@ -146,6 +147,7 @@ import {
   grid_frame_size,
   ini_dataset_grid,
   load_expression_beside,
+  wait_for_gene_colors,
   make_dataset_loading_marks,
   on_dataset_grid_view,
   refocus_dataset_grid,
@@ -161,6 +163,7 @@ import {
 import {
   wait_for_canvas,
   wait_for_operation,
+  wait_for_operation_by,
   wait_until_ready,
   create_snapshot_api,
   landscape_identity,
@@ -581,6 +584,16 @@ export const landscape_ist = async (
   viz_state.obs_store.landscape_view.set(base_landscape_view);
 
   viz_state.genes = {};
+  // Genes whose expression cannot be loaded are not shown as if they had none:
+  // the selection goes back to what the cells show, and the gene panel says so
+  // (selecting them again asks again).
+  viz_state.cats.on_expression_error = (error, failed_genes) => {
+    if (viz_state.disposed) return;
+    viz_state.genes.load_note = `Could not load ${failed_genes.join(', ')}. Select again to retry.`;
+    revert_gene_selection(viz_state);
+    // eslint-disable-next-line no-console
+    console.warn(`[celldega] ${error.message}`);
+  };
   viz_state.genes.color_dict_gene = {};
   viz_state.genes.gene_names = [];
   viz_state.genes.meta_gene = {};
@@ -1117,8 +1130,13 @@ export const landscape_ist = async (
         viz_state.cats.on_loading_genes = null;
       marks.remove();
     });
-    // The focus a resting camera is about to bring (on_dataset_grid_view).
-    cleanup_callbacks.push(() => clearTimeout(datasets.focus_timer));
+    // The focus a resting camera is about to bring (on_dataset_grid_view), and
+    // expression that failed to load about to be asked for again.
+    cleanup_callbacks.push(() => {
+      clearTimeout(datasets.focus_timer);
+      datasets.retry_timers.forEach((timer) => clearTimeout(timer));
+      datasets.retry_timers.clear();
+    });
     // Bring a dataset into focus, as the dataset menu does; it shows a loading
     // mark until it has.
     datasets.focus = async (index) => {
@@ -1934,7 +1952,10 @@ export const landscape_ist = async (
       // Snapshot or pin being opened marks its own once it is shown).
       announce_view(viz_state.model, '');
       viz_state.programmatic_view_at = Date.now();
-      return wait_for_operation(
+      // Its deadline is noted: genes loading in several datasets are waited for
+      // no longer than leaves time to show what has loaded and say so.
+      return wait_for_operation_by(
+        viz_state,
         () =>
           apply_landscape_state(
             viz_state,
@@ -1999,6 +2020,9 @@ export const landscape_ist = async (
       ready: async () => {
         await wait_for_canvas(deck_ist, () => finalized);
         await wait_for_operation(() => wait_for_expression(viz_state));
+        // Genes just selected: the picture and the settings saved with it
+        // agree once the cells show them.
+        await wait_for_gene_colors(viz_state);
       },
       // A saved view of another dataset than the one shown (of several): its
       // identity is that dataset's, so it shows first; the one shown before

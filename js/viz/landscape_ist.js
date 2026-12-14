@@ -158,6 +158,7 @@ import {
   dataset_index_of,
   get_landscape_state,
   get_landscape_replay_state,
+  moved_view,
   wait_for_expression,
 } from './landscape_state';
 import {
@@ -1895,6 +1896,28 @@ export const landscape_ist = async (
       }
 
       viz_state.layers_obj = layers_obj;
+    },
+    /**
+     * Move the camera at once: one frame of a move under way, such as an
+     * animation's. Nothing loads for the views passed through, as nothing does
+     * while a person's own pan or zoom is still going. End the move with
+     * `apply_state({ view })`, which loads the transcripts, cell boundaries and
+     * bar charts of the view it rests on.
+     * @param {{target?: number[], zoom?: number, rotationOrbit?: number,
+     *   rotationX?: number}} view - As `apply_state`'s `view`.
+     */
+    set_view: (view) => {
+      if (viz_state.disposed || !view || typeof view !== 'object') return;
+      const next = moved_view(viz_state, view);
+      deck_ist.setProps({
+        controller: { doubleClickZoom: false },
+        initialViewState: next,
+        views: viz_state.views,
+      });
+      viz_state.current_view_state = next;
+      if (viz_state.scale_bar) {
+        viz_state.obs_store.scale_bar_view_state.set(next);
+      }
     },
     update_layers: () => {},
     /**

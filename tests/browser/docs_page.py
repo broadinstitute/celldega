@@ -82,9 +82,15 @@ APPLY = """([selector, changes]) =>
     (error) => ({ error: String(error?.message ?? error) })
   )"""
 
-# Console errors that say nothing about the page: a dataset has no file for a
-# tile without cells, and the server says so.
-IGNORED_CONSOLE = ("Failed to load resource", "Unexpected error occurred")
+# Console errors that say nothing about Celldega: a dataset has no file for a
+# tile without cells, and the browser logs the server's 404; and the videos
+# embedded in the landing page (another site's player, in its own frames) ask
+# for what the page does not allow them.
+IGNORED_CONSOLE = ("Failed to load resource", "Permissions policy violation")
+
+# How often a wait looks at the page. On a timer, not with each frame the page
+# draws: a view busy drawing (in software, without a GPU) draws few frames.
+POLL_MS = 100
 
 
 class DocsPage:
@@ -139,6 +145,7 @@ class DocsPage:
             f"(selector) => {{ const el = document.querySelector(selector); return ({condition})(el); }}",
             arg=self.selector,
             timeout=timeout * 1000,
+            polling=POLL_MS,
         )
 
     def wait_caption(self, text: str, timeout: float = 30) -> dict:
@@ -151,11 +158,19 @@ class DocsPage:
             }""",
             arg=[self.selector, text],
             timeout=timeout * 1000,
+            polling=POLL_MS,
         )
         return self.probe()
 
     def wait_demo(self, state: str, timeout: float = 30) -> None:
         self.wait(f"(el) => el.demo.state() === '{state}'", timeout)
+
+    def wait_caption_gone(self, timeout: float = 3) -> None:
+        """Until the caption has faded out (which may outlast the demo's last moment)."""
+        self.wait(
+            "(el) => Number(getComputedStyle(el.querySelector('.viz-demo-caption')).opacity) < 0.05",
+            timeout,
+        )
 
     def apply(self, changes: dict) -> dict:
         """``viz.apply_state(changes)``: ``{"done": [...]}`` or ``{"error": message}``."""
@@ -185,6 +200,16 @@ class DocsPage:
     def press_play(self) -> None:
         self.part("play").click()
 
+    def in_view(self) -> None:
+        """Scroll the page so the whole visualization is on screen: a click of a
+        control (the Pause button, say) may have scrolled it partly away, and a
+        mouse press at a position off the screen lands on the page instead."""
+        self.page.evaluate(
+            """(selector) => document.querySelector(selector)
+              .scrollIntoView({ block: 'center', behavior: 'instant' })""",
+            self.selector,
+        )
+
     def canvas_box(self) -> dict:
         return self.page.evaluate(
             """(selector) => {
@@ -202,9 +227,24 @@ class DocsPage:
         scroll, drag and double-click on the view, click a cluster bar, press Escape
         and the arrow keys, and click the gene search and type in it. (No Enter or
         Space: on the focused Pause button they are a press of it.)"""
+        self.in_view()
         box = self.canvas_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.6
         mouse, keyboard = self.page.mouse, self.page.keyboard
+        whole = self.el.bounding_box()
+        screen = self.page.viewport_size
+
+        def click(at_x: float, at_y: float) -> None:
+            # A press that misses the visualization says nothing about its lock.
+            assert whole["x"] <= at_x <= whole["x"] + whole["width"], (at_x, whole)
+            assert (
+                max(whole["y"], 0) <= at_y <= min(whole["y"] + whole["height"], screen["height"])
+            ), (
+                at_y,
+                whole,
+            )
+            mouse.click(at_x, at_y)
+
         mouse.move(x, y)
         mouse.wheel(0, -700)
         mouse.wheel(0, 300)
@@ -213,7 +253,7 @@ class DocsPage:
         mouse.up()
         mouse.dblclick(x - 60, y + 20)
         bars = self.page.locator(f"{self.selector} .bar_container").first.bounding_box()
-        mouse.click(bars["x"] + 20, bars["y"] + 12)
+        click(bars["x"] + 20, bars["y"] + 12)
         keyboard.press("Escape")
         for key in ("ArrowLeft", "ArrowUp", "+", "n", "p"):
             keyboard.press(key)
@@ -221,7 +261,7 @@ class DocsPage:
             f"{self.selector} .ui_container input[placeholder='Gene search']"
         ).bounding_box()
         if search:
-            mouse.click(search["x"] + 20, search["y"] + 8)
+            click(search["x"] + 20, search["y"] + 8)
             keyboard.type("NPHS2")
         mouse.move(x, y)
         # Longer than the Landscape waits before it acts on a move of its view.
@@ -233,6 +273,7 @@ class DocsPage:
         canvas: by default its lower half, under the caption and above the bar)."""
         from PIL import Image
 
+        self.in_view()
         box = self.canvas_box()
         clip = {
             "x": box["x"] + part[0] * box["width"],

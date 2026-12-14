@@ -22,10 +22,15 @@ using tissue regions and gates.
   <div id="preview-landscape"></div>
 </div>
 
-*Interactive preview: an Atera whole-transcriptome kidney section. Scroll to zoom
-into glomeruli, tubules, and individual transcripts; drag to pan; and click a
-cluster or gene. Open a [larger view](../../gallery/gallery_atera_kidney.md) in the
-Gallery.*
+*Interactive preview: an Atera whole-transcriptome kidney section. Press the
+**play button** for a guided demo of about two minutes: from the whole tissue down
+to transcripts and cell boundaries, the bar charts of the current viewport,
+selecting cell clusters and genes, a search for several genes, and a glomerulus, a
+blood vessel and a tubule. While it plays the Landscape takes no input of your
+own; **Pause** holds it until you press **Resume**, and **×** stops it and gives
+back the view you had. Or explore it yourself: scroll to zoom, drag to pan, and
+click a cell cluster or gene. Open a
+[larger view](../../gallery/gallery_atera_kidney.md) in the Gallery.*
 
 ## Reading a Landscape
 
@@ -436,7 +441,7 @@ alignment="sample_he_imagealignment.csv")`, then reload the Landscape. See
 For constructor arguments and methods, see the
 [Viz API](../../python/viz/api.md#landscape-data-sources-and-controls). For
 web pages without Python, see the
-[JavaScript API](../../javascript/api.md#visualizations-without-python-landscape-clustergram-and-link_models).
+[JavaScript API](../../javascript/api.md#visualizations-without-python-landscape-clustergram-enrich-and-link_models).
 
 ## Source code
 

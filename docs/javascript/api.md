@@ -227,6 +227,21 @@ Updates the view state of the Deck.gl visualization.
 
 ---
 
+#### `set_view`
+
+Moves the camera at once: one frame of a move under way, such as an animation's.
+
+##### Parameters
+- **`view`** (`Object`): `target` and/or `zoom` (orbit views: also `rotationOrbit`,
+  `rotationX`), as the `view` of `apply_state`.
+
+##### Behavior
+- Loads nothing for the views passed through. End the move with
+  `apply_state({view})`, which loads the transcripts, cell boundaries and bar
+  charts of the view it rests on.
+
+---
+
 #### `update_layers`
 
 Updates all visualization layers.

@@ -30,12 +30,14 @@ global.ResizeObserver = class {
 
 // Promises settle between timers.
 const settle = async () => {
+  // eslint-disable-next-line no-await-in-loop -- one microtask turn after another
   for (let i = 0; i < 40; i += 1) await Promise.resolve();
 };
 // The clock, a frame at a time, as a browser's runs.
 const advance = async (ms) => {
   for (let passed = 0; passed < ms; passed += 10) {
     jest.advanceTimersByTime(10);
+    // eslint-disable-next-line no-await-in-loop -- time passes frame by frame
     await settle();
   }
 };
@@ -453,6 +455,61 @@ describe('Pause and Resume', () => {
     await played;
   });
 
+  test('a view that loads what it holds moves at once, and loads where the move ends', async () => {
+    // A Landscape: `apply_state` answers once the view's data has loaded, and
+    // `set_view` moves the camera without loading anything.
+    const viz = make_viz();
+    viz.frames = [];
+    viz.set_view = (view) => {
+      viz.frames.push(copy(view));
+      Object.assign(viz.settings.view, copy(view));
+    };
+    const reached = [];
+    const page = make_demo(
+      [
+        async (demo) => {
+          viz.hold = true;
+          await demo.view({ zoom: 4 }, 1000);
+          reached.push('loaded');
+          await demo.wait(60000);
+        },
+      ],
+      { viz }
+    );
+    const played = page.demo.play();
+    await advance(1300);
+    // Under way, with no data arriving: the camera moves all the same.
+    const held = viz.settings.view.zoom;
+    expect(held).toBeGreaterThan(0.2);
+    expect(held).toBeLessThan(3.8);
+    expect(viz.held).toHaveLength(0);
+
+    page.demo.pause();
+    const frames = viz.frames.length;
+    await advance(5000);
+    expect(viz.frames).toHaveLength(frames);
+    page.demo.resume();
+
+    await advance(3000);
+    // At its end, one request for the view it rests on, which the script waits for.
+    expect(viz.settings.view.zoom).toBe(4);
+    const zooms = viz.frames.map((view) => view.zoom);
+    expect(zooms).toEqual([...zooms].sort((a, b) => a - b));
+    expect(zooms[zooms.length - 1]).toBe(4);
+    expect(viz.held).toHaveLength(1);
+    expect(viz.applied[viz.applied.length - 1]).toEqual({
+      view: { target: [0, 0, 0], zoom: 4 },
+    });
+    expect(reached).toEqual([]);
+    viz.hold = false;
+    viz.release();
+    await advance(20);
+    expect(reached).toEqual(['loaded']);
+    page.demo.stop();
+    await advance(50);
+    await played;
+  });
+
   test('data that arrives while paused is waited on: the script goes no further', async () => {
     const said = [];
     const page = make_demo([
@@ -543,7 +600,7 @@ describe('Pause and Resume', () => {
     expect(fill.style.transition).toContain('4000ms');
     page.demo.pause();
     expect(fill.style.transition).toBe('none');
-    const width = fill.style.width;
+    const { width } = fill.style;
     await advance(8000);
     expect(fill.style.width).toBe(width);
     expect(page.part('counter').textContent).toBe('1 / 2');
@@ -673,6 +730,7 @@ describe('the ×: stopping a demo', () => {
       },
     ]);
     const before = zoomed_in(page);
+    /* eslint-disable no-await-in-loop -- one play after the other */
     for (const plays of [1, 2]) {
       const played = page.demo.play();
       // (The camera goes to the first view before the script starts.)
@@ -687,6 +745,7 @@ describe('the ×: stopping a demo', () => {
       expect(page.viz.settings).toEqual(before);
       expect(page.locked()).toEqual(UNLOCKED());
     }
+    /* eslint-enable no-await-in-loop */
   });
 });
 

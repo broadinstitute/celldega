@@ -21,7 +21,7 @@ const load_landscape_state = (shims) => {
      const cell_attribute_options = (viz_state) => viz_state.attribute_options || [];
      const normalize_cell_attribute = (viz_state, name) => String(name ?? '');
      ${source}
-     return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells };`
+     return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells, moved_view };`
   )(shims);
 };
 
@@ -307,6 +307,24 @@ describe('landscape state', () => {
     });
     expect(done).toEqual(['reset the view']);
     expect(viz_state.current_view_state).toEqual(viz_state.initial_view_state);
+  });
+
+  test('a view change keeps what it leaves out, and rotates only an orbit view', () => {
+    const { moved_view } = load_landscape_state(make_shims());
+    const viz_state = make_viz_state();
+    viz_state.current_view_state = { target: [1, 2, 0], zoom: -3 };
+    expect(moved_view(viz_state, { zoom: -1 })).toEqual({
+      target: [1, 2, 0],
+      zoom: -1,
+    });
+    expect(
+      moved_view(viz_state, { target: [7, 8], rotationOrbit: 40 })
+    ).toEqual({ target: [7, 8, 0], zoom: -3 });
+    // The view it is given is left as it was.
+    expect(viz_state.current_view_state).toEqual({
+      target: [1, 2, 0],
+      zoom: -3,
+    });
   });
 
   test('zoom_to needs the spatial view and matching cells', async () => {

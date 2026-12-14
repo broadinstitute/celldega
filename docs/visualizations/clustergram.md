@@ -25,8 +25,10 @@ Press the **play button** in the middle of the preview for a short demo. It
 walks through the interactions this page describes (zooming, reordering,
 dendrograms, the number of markers, the marks' size, searching and cropping),
 with a caption for each step and a green circle where a click would go, and
-then puts the Clustergram back as it was. Click anywhere or press ++esc++ to
-stop it.
+then puts the Clustergram back as it was. While a demo plays, the Clustergram
+takes no clicks, drags, scrolling or keys of your own. **Pause** holds the demo
+where it is until you press **Resume**, and **×** stops it and gives back the
+view you had. Both buttons also work from the keyboard.
 
 ## Reading a Clustergram
 

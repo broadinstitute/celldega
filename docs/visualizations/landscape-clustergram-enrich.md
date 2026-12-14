@@ -18,7 +18,8 @@ your own.
 ## Try the linked selections
 
 The Landscape and Clustergram below are live and linked; the play button shows
-the messages they send each other.
+the messages they send each other. While the demo plays, neither view takes input
+of your own: **Pause** holds it until you press **Resume**, and **×** stops it.
 
 1. **Click a gene in the Clustergram.** The Landscape colors cells by that
    gene's expression, in tissue or the UMAP. Click it again to return to the

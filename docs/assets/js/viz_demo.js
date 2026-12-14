@@ -887,9 +887,19 @@ export const add_demo = (
   };
 
   // The camera: a Yearbook's portraits share one zoom; the others have a view.
+  // A Landscape loads what a view holds (transcripts, cell boundaries) before
+  // `apply_state` answers, which no frame of a move may wait for: `frame`
+  // moves its camera at once, and the move's end loads the view it rests on.
   const camera = () => {
     const settings = viz.get_replay_state();
-    if (settings.view) return { view: defined(settings.view) };
+    if (settings.view)
+      return {
+        view: defined(settings.view),
+        frame:
+          typeof viz.set_view === 'function'
+            ? (view) => viz.set_view(view)
+            : null,
+      };
     if (typeof viz.update_zoom === 'function' && Number.isFinite(settings.zoom))
       return {
         view: { zoom: settings.zoom },
@@ -1201,7 +1211,7 @@ export const add_demo = (
      * makes the gesture: it scrolls where a zoom stays put, or drags.
      */
     view: async (to, ms = 1000) => {
-      const { view: from, set } = camera();
+      const { view: from, set, frame } = camera();
       const keys = [
         ...new Set([
           ...['target', 'zoom'].filter((key) => key in from),
@@ -1228,6 +1238,7 @@ export const add_demo = (
             keys.map((key) => [key, mix(from[key], end[key], ease(t))])
           );
           if (set) set(view);
+          else if (frame) frame(view);
           else await demo.apply({ view });
           place_dot(mix(path.start, path.end, ease(t)));
           if (path.zooming && at - ringed > ZOOM_RING_EVERY_MS && t < 0.9) {
@@ -1241,6 +1252,11 @@ export const add_demo = (
         hold_dot(false);
         rest_dot();
       }
+      // At rest: what the view holds loads now.
+      if (frame)
+        await demo.apply({
+          view: Object.fromEntries(keys.map((key) => [key, end[key]])),
+        });
     },
     /** The visualization's settings now (`viz.get_replay_state`). */
     settings: () => viz.get_replay_state(),

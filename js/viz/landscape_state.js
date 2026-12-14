@@ -426,6 +426,38 @@ export const view_for_cells = (
 };
 
 /**
+ * The camera after a `view` change: the view the Landscape has now, with the
+ * change's target, zoom and (in an orbit view) rotation.
+ * @param {object} viz_state - The Landscape's state.
+ * @param {{target?: number[], zoom?: number, rotationOrbit?: number,
+ *   rotationX?: number}} view - The change, as `apply_state`'s `view`.
+ * @returns {object} The deck.gl view state to show.
+ */
+export const moved_view = (viz_state, view) => {
+  const { target, zoom } = view;
+  const base =
+    viz_state.current_view_state || viz_state.initial_view_state || {};
+  return {
+    ...base,
+    ...Object.fromEntries(
+      CAMERA_ROTATION.filter(
+        (key) => is_orbit_view(viz_state) && key in view
+      ).map((key) => [key, view[key]])
+    ),
+    ...(Array.isArray(target)
+      ? {
+          target: [
+            Number(target[0]),
+            Number(target[1]),
+            Number(target[2] || 0),
+          ],
+        }
+      : {}),
+    ...(Number.isFinite(Number(zoom)) ? { zoom: Number(zoom) } : {}),
+  };
+};
+
+/**
  * Change what the Landscape shows.
  *
  * @param {object} viz_state
@@ -751,27 +783,7 @@ export const apply_landscape_state = async (
       : `cluster${changes.zoom_to.clusters.length > 1 ? 's' : ''} ${changes.zoom_to.clusters.join(', ')}`;
     done.push(`zoomed to ${what}`);
   } else if (changes.view) {
-    const { target, zoom } = changes.view;
-    const base =
-      viz_state.current_view_state || viz_state.initial_view_state || {};
-    new_view = {
-      ...base,
-      ...Object.fromEntries(
-        CAMERA_ROTATION.filter(
-          (key) => is_orbit_view(viz_state) && key in changes.view
-        ).map((key) => [key, changes.view[key]])
-      ),
-      ...(Array.isArray(target)
-        ? {
-            target: [
-              Number(target[0]),
-              Number(target[1]),
-              Number(target[2] || 0),
-            ],
-          }
-        : {}),
-      ...(Number.isFinite(Number(zoom)) ? { zoom: Number(zoom) } : {}),
-    };
+    new_view = moved_view(viz_state, changes.view);
     done.push('moved the view');
   }
   if (new_view) {

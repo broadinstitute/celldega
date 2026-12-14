@@ -50,7 +50,7 @@ Each Landscape and Clustergram these return can also be read and driven from cod
 captures its image. See the [Viz API](viz-api.md), which web apps and AI agents can use
 to inspect a view, show evidence, and keep a reproducible picture of it.
 
-See the [API reference](api.md#visualizations-without-python-landscape-clustergram-and-link_models)
+See the [API reference](api.md#visualizations-without-python-landscape-clustergram-enrich-and-link_models)
 for complete options and a linked Landscape/Clustergram example. Lower-level
 renderers remain available for custom integrations.
 

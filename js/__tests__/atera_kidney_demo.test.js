@@ -139,6 +139,7 @@ const play = async (el) => {
   const marks = [];
   for (const step of steps) {
     marks.push([step.topic, log.length]);
+    // eslint-disable-next-line no-await-in-loop -- the steps play in order
     await step.run(demo);
   }
   return { log, steps, marks, settings };

@@ -357,6 +357,12 @@ does not cancel pending browser work. Recapture before treating the outcome as
 evidence. Ordinary camera/reorder style animations may still need to settle before
 comparing PNG pixels.
 
+`apply_state({view})` answers once the transcripts, cell boundaries and bar charts
+of the new view have loaded. To animate the camera on a web page, move it frame by
+frame with the Landscape's `set_view(view)` (the same `view`), which moves it at
+once and loads nothing, and end with `apply_state({view})`; `viewport.close_up` in
+`get_state()` then says what the view has loaded.
+
 ### Coverage boundaries
 
 Saved views do not bundle source data or construct a visualization. Load the matching

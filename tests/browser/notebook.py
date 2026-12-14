@@ -26,8 +26,10 @@ import uuid
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 # Console errors that aren't Celldega's: a DegaFiles folder lacks some optional files
-# (a UMAP, a favicon), which the browser logs as failed loads.
-IGNORED_CONSOLE = ("Failed to load resource",)
+# (a UMAP, a favicon), which the browser logs as failed loads; and JupyterLab's own
+# shared notebook document now and then fails on an update from the server (in its
+# code, with jupyter-server-documents), which changes nothing a test looks at.
+IGNORED_CONSOLE = ("Failed to load resource", "Caught error while handling a Yjs update")
 
 # How long a cell asked to run may sit unstarted while the kernel is idle before
 # it is asked again (see Notebook._run_once).

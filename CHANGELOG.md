@@ -118,7 +118,13 @@ All notable changes to Celldega are documented here. This project follows
   expression loads, and the datasets take the genes together once every one
   has loaded: until then each keeps the colors it had, so none is drawn on a
   scale that a later dataset would change. A dataset without the genes does
-  not hold the others back, and the wait ends after 30 seconds. Shown by
+  not hold the others back, and the wait ends after 20 seconds, or sooner while
+  `apply_state` or a view being opened has less time left: the datasets that
+  have loaded are then colored and the change acknowledged, before it could be
+  reported as timed out. A dataset whose request failed is not colored as if
+  it expressed nothing: it is asked again after 3 and after 10 seconds while
+  the genes stay selected, and after that when the genes are selected again.
+  Shown by
   another cell attribute of an AnnData covering the datasets, every dataset's
   categories have a color, also those the focused dataset lacks. A Yearbook's
   portraits of datasets do the same, each mark in its dataset's portrait. A
@@ -236,6 +242,14 @@ All notable changes to Celldega are documented here. This project follows
   as if TRX had been clicked, loading every tile in view. `layers:
   {"transcripts": true}` alone still loads them there, as do views saved
   before the flag, and `transcripts_on_demand` can be set on its own.
+- **A Landscape's state says what a close-up view has loaded:** zoomed in far
+  enough for single transcripts and cell boundaries, `get_state().viewport` has
+  `close_up`, the numbers of `transcripts` and `cell_boundaries` loaded for the
+  view (both 0 until its tiles arrive), so a script can wait for them before
+  describing or capturing the view.
+- **`set_view(view)`** on a Landscape (web page API) moves the camera at once,
+  as one frame of an animation, without loading what the views passed through
+  hold; `apply_state({view})` ends the move and loads the view it rests on.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be
   given: its views, cluster names, cell attributes and image sources. The state
   of a Landscape of several datasets names the one shown (`dataset`: its
@@ -297,6 +311,17 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Fixed
 
+- **A gene whose expression fails to load is no longer shown as expressed by no
+  cell.** A failed request (a server error, a dropped connection) used to be
+  kept as a gene with zero expression, for as long as the page stayed open. A
+  failure is now told apart from a gene no cell expresses: the Landscape says
+  which genes it could not load ("Select again to retry"), keeps nothing of the
+  failed request, and asks again when the gene is selected again.
+- **A tile without a file is no longer logged as an error.** A tile at a
+  dataset's edge can hold transcripts and no cell boundaries, and so have no
+  cell-boundary file: the Landscape and the Yearbook drew nothing there, as
+  they should, and logged "Unexpected error occurred" for the server's 404. A
+  request that fails otherwise is still logged.
 - **The Yearbook's TRX and CELL buttons** no longer raise an error when they
   turn their layer back on: they hid the neighborhoods, which a Yearbook does
   not have.
@@ -419,7 +444,23 @@ All notable changes to Celldega are documented here. This project follows
   guide's interactions with captions, then puts the view back. A dot shows each
   click, drag, pan and zoom where a person would make it; a bar along the bottom
   grows a segment a section, names a section when pointed at and plays it when
-  clicked; the × or Escape stops the demo.
+  clicked. While a demo plays, is paused, or puts the view back, the
+  visualization takes no input of the visitor's own (clicks, drags, scrolling,
+  pinching, touches, keys on its controls), in every view of a linked demo.
+  **Pause** holds the demo where it is (caption, camera move, loading,
+  progress) and **Resume** goes on from there; the × alone stops it (a click on
+  the view or Escape does not) and gives back the view from before the demo.
+  Both buttons work from the keyboard.
+- **The Landscape demo and the landing page show the Atera kidney section:**
+  the Landscape guide's demo, about two minutes long, goes from the whole
+  tissue to transcripts and cell boundaries (described once they have loaded),
+  pans between two regions while the outlined bar charts of the current
+  viewport change, selects cell clusters and genes from the bars, colors the
+  whole tissue by expression, searches for `TRAC, CD8A` and zooms in where
+  their summed expression is strongest, visits a glomerulus, a blood vessel
+  and a tubule, adjusts the DAPI slider, and ends on the whole tissue. The
+  landing page shows the same Landscape, in place of the Xenium one, with the
+  same demo.
 - The Landscape and Yearbook guides show the dataset menu, a group landscape and a
   multiverse Yearbook.
 
@@ -439,6 +480,14 @@ All notable changes to Celldega are documented here. This project follows
   and a cell whose widget drew before its model arrived is run again. A run's
   summary lists the notebooks that needed any of this, and a failure reports
   each cell's prompt, output text and the page's errors beside the screenshot.
+- **Browser tests of the docs' demos** (`tests/browser/test_docs_demos.py`):
+  the built docs site is served and driven with a real mouse and keyboard, for
+  the Landscape demo on its guide and on the landing page, at desktop and phone
+  widths (the first zoom drawing transcripts and cell boundaries, the bar
+  charts changing after the pan, the selections, the final overview), the lock
+  on the visitor's input, Pause and Resume during a caption, a camera move and
+  loading, the × while playing and while paused, every other demo's lock, and
+  a gene whose request fails with HTTP 503 and loads when asked for again.
 
 ## [0.30.0a1] - 2026-11-25
 

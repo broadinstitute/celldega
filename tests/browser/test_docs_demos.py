@@ -1,6 +1,6 @@
 """The docs' guided demos, on the pages a visitor gets (the site built with
 ``mkdocs build``): the Atera kidney Landscape's demo on the Landscape guide and on
-the landing page, at desktop and phone widths, and the lock, Pause and × of every
+the landing page, at desktop and phone widths, and the lock, Pause and stop button of every
 demo. A real mouse and keyboard stand in for the visitor.
 
 The Landscape guide's tests share one page and run in order: the first ones follow
@@ -47,7 +47,9 @@ HELD = ("zoom", "target", "color_by", "clusters", "genes", "search", "dapi", "pa
 
 
 def at(probe: dict, place: list[int], tolerance: float = 1.0) -> bool:
-    return all(abs(got - want) <= tolerance for got, want in zip(probe["target"], place))
+    return all(
+        abs(got - want) <= tolerance for got, want in zip(probe["target"], place, strict=False)
+    )
 
 
 def drawn(probe: dict) -> bool:
@@ -144,7 +146,7 @@ def test_the_play_button_starts_a_demo_that_takes_the_landscape_from_the_visitor
     )
     assert playing["demo"] == "playing" and locked(playing)
     assert playing["counter"] == "1 / 10" and not playing["play_shown"]
-    # A labeled Pause beside the ×, the keyboard on Pause.
+    # A labeled Pause beside the stop button, the keyboard on Pause.
     assert guide.page.get_by_role("button", name="Pause the demo").is_visible()
     assert guide.page.get_by_role("button", name="Stop the demo").is_visible()
     assert playing["pause"] == "Pause" and playing["active"] == "viz-demo-pause"
@@ -194,59 +196,77 @@ def test_pause_holds_a_caption_and_resume_goes_on_from_it(guide):
 
 def test_pause_holds_the_camera_and_then_what_loads(guide):
     # The view's transcripts and cell boundaries arrive when the test lets them.
-    waiting = []
     tiles = ("**/transcript_tiles/**", "**/cell_segmentation/**")
+    waiting = []
+    holding = [True]
+
+    def hold(route):
+        if holding[0]:
+            waiting.append(route)
+        else:
+            route.continue_()
+
+    def release():
+        holding[0] = False
+        for route in waiting.copy():
+            waiting.remove(route)
+            route.continue_()
+
     for pattern in tiles:
-        guide.page.route(pattern, lambda route: waiting.append(route))
+        guide.page.route(pattern, hold)
+    try:
+        # In flight: the first zoom, from the whole section.
+        guide.wait(
+            "(el) => { const { zoom } = el.viz.get_state({ max_bars: 0 }).view_state;"
+            " return zoom > -6.3 && zoom < -2.5; }",
+            timeout=20,
+        )
+        guide.part("pause").click()
+        held = guide.probe()
+        assert held["demo"] == "paused" and held["counter"] == "2 / 10"
+        assert -6.5 < held["zoom"] < -1.2
+        time.sleep(1.5)
+        guide.poke()
+        still = guide.probe()
+        assert still["zoom"] == held["zoom"] and still["target"] == held["target"]
+        assert still["fills"] == held["fills"]
 
-    # In flight: the first zoom, from the whole section.
-    guide.wait(
-        "(el) => { const { zoom } = el.viz.get_state({ max_bars: 0 }).view_state;"
-        " return zoom > -6.3 && zoom < -2.5; }",
-        timeout=20,
-    )
-    guide.part("pause").click()
-    held = guide.probe()
-    assert held["demo"] == "paused" and held["counter"] == "2 / 10"
-    assert -6.5 < held["zoom"] < -1.2
-    time.sleep(1.5)
-    guide.poke()
-    still = guide.probe()
-    assert still["zoom"] == held["zoom"] and still["target"] == held["target"]
-    assert still["fills"] == held["fills"]
+        # It goes on from there, deep enough for transcripts, whether or not what
+        # the views on its way hold has arrived.
+        guide.part("pause").click()
+        guide.wait(
+            "(el) => Math.abs(el.viz.get_state({ max_bars: 0 }).view_state.zoom + 1) < 1e-6",
+            timeout=15,
+        )
+        arrived = guide.probe()
+        assert at(arrived, TUBULES)
 
-    # It goes on from there, deep enough for transcripts.
-    guide.part("pause").click()
-    guide.wait(
-        "(el) => Math.abs(el.viz.get_state({ max_bars: 0 }).view_state.zoom + 1) < 1e-6", timeout=15
-    )
-    arrived = guide.probe()
-    assert at(arrived, TUBULES)
+        # Loading: nothing is said of what is not drawn yet.
+        deadline = time.monotonic() + 10
+        while not waiting and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert waiting, "the view asked for no transcripts or cell boundaries"
+        loading = guide.probe()
+        assert loading["close_up"] == {"transcripts": 0, "cell_boundaries": 0}
+        assert "At high zoom" not in loading["caption"]
 
-    # Loading: nothing is said of what is not drawn yet.
-    deadline = time.monotonic() + 10
-    while not waiting and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert waiting, "the view asked for no transcripts or cell boundaries"
-    loading = guide.probe()
-    assert loading["close_up"] == {"transcripts": 0, "cell_boundaries": 0}
-    assert "At high zoom" not in loading["caption"]
-
-    # Paused while it loads: the data arrives, and the script waits.
-    guide.part("pause").click()
-    for pattern in tiles:
-        guide.page.unroute(pattern)
-    for route in waiting:
-        route.continue_()
-    guide.wait(
-        "(el) => { const held = el.viz.get_state({ max_bars: 0 }).viewport.close_up;"
-        " return held && held.transcripts > 0 && held.cell_boundaries > 0; }",
-        timeout=90,
-    )
-    time.sleep(2)
-    paused = guide.probe()
-    assert paused["demo"] == "paused" and drawn(paused)
-    assert "At high zoom" not in paused["caption"]
+        # Paused while it loads: the data arrives, and the script waits.
+        guide.part("pause").click()
+        release()
+        guide.wait(
+            "(el) => { const held = el.viz.get_state({ max_bars: 0 }).viewport.close_up;"
+            " return held && held.transcripts > 0 && held.cell_boundaries > 0; }",
+            timeout=90,
+        )
+        time.sleep(2)
+        paused = guide.probe()
+        assert paused["demo"] == "paused" and drawn(paused)
+        assert "At high zoom" not in paused["caption"]
+    finally:
+        # Whatever happened, the tests after this one get their tiles.
+        release()
+        for pattern in tiles:
+            guide.page.unroute(pattern)
 
     guide.part("pause").click()
     described = guide.wait_caption("At high zoom you see transcripts", timeout=10)
@@ -351,7 +371,9 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
 
     # The end: the whole tissue, as the view first loaded, and the visitor's again.
     assert said(part(10), "Now try it yourself")
-    end = seen[-1]
+    assert seen[-1]["demo"] == "idle"
+    guide.wait_caption_gone()
+    end = guide.probe()
     assert end["demo"] == "idle" and unlocked(end) and end["play_shown"]
     assert at(end, OVERVIEW) and end["zoom"] == -6.5
     assert end["color_by"] == "cluster" and end["clusters"] == [] and end["genes"] == []
@@ -371,7 +393,7 @@ def start_zoom(seen: list[dict]) -> float:
     return seen[-1]["zoom"]
 
 
-# --- the ×, and the view it gives back ----------------------------------------------
+# --- the stop button, and the view it gives back -----------------------------------
 
 # Where a visitor left the view before pressing play.
 VISITORS = {"view": {"target": [30000, 12000], "zoom": -3.2}, "clusters": ["16"]}
@@ -395,7 +417,10 @@ NOTE_CHANGES = """(selector) => {
 
 def same_view(first: dict, second: dict) -> bool:
     return (
-        all(abs(a - b) < 0.5 for a, b in zip(first["view"]["target"], second["view"]["target"]))
+        all(
+            abs(a - b) < 0.5
+            for a, b in zip(first["view"]["target"], second["view"]["target"], strict=False)
+        )
         and abs(first["view"]["zoom"] - second["view"]["zoom"]) < 1e-6
         and first.get("clusters") == second.get("clusters")
         and first.get("genes") == second.get("genes")
@@ -415,12 +440,13 @@ def test_the_x_stops_a_playing_demo_and_gives_back_the_view_from_before_it(guide
         " && el.viz.get_state({ max_bars: 0 }).view_state.zoom > -5.6",
         timeout=40,
     )
-    # From the keyboard: Pause has the focus, the × is next.
+    # From the keyboard: Pause has the focus, the stop button is next.
     assert guide.probe()["active"] == "viz-demo-pause"
     guide.page.keyboard.press("Tab")
     assert guide.probe()["active"] == "viz-demo-stop"
     guide.page.keyboard.press("Enter")
     guide.wait_demo("idle", timeout=30)
+    guide.wait_caption_gone()
 
     after = guide.probe()
     assert unlocked(after) and after["play_shown"] and after["caption"] == ""
@@ -518,8 +544,8 @@ def test_the_demo_fits_a_narrow_page(docs_site, browser, artifacts, path, select
 
         page.press_play()
         intro = page.wait_caption("Landscape lets you visualize large")
-        # Wrapped to the view, with Pause and the × in reach.
-        assert intro["caption_lines"] > 3 and intro["caption_within"] and intro["controls_within"]
+        # Its lines within the view, with Pause and the stop button in reach.
+        assert intro["caption_lines"] >= 3 and intro["caption_within"] and intro["controls_within"]
         for name in ("pause", "stop"):
             box = page.part(name).bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= widths[1]

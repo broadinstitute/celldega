@@ -488,7 +488,9 @@ All notable changes to Celldega are documented here. This project follows
   pressed: after a demo, a small **Replay** button at the lower right of the
   view plays it again, and pointing at it (or reaching it with the keyboard)
   unfolds the sections beside it, where a click on one plays the demo from
-  there.
+  there. A zoom keeps the place the dot scrolls at under the dot, as turning a
+  wheel at a pointer does, so a place zoomed in on from the whole tissue stays
+  in view all the way.
 - **The Landscape demo and the landing page show the Atera kidney section:**
   the Landscape guide's demo, about two and a half minutes long, goes from the
   whole tissue to cells with their transcripts and boundaries (it says how many

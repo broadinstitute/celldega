@@ -46,6 +46,9 @@ const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const BUTTON_RADIUS = 45;
 const BUTTON_PATH = 'M-15,-22 l 40,22 l -40,22 z';
 const BUTTON_FADE_MS = 500;
+// How opaque the play button is until it is pointed at (then it is solid):
+// the view shows through it. (Clustergrammer's was 0.5.)
+const BUTTON_OPACITY = '0.75';
 const CAPTION_FADE_MS = 250;
 const CAPTION_LINE = 1.3; // line height, in font sizes
 const CAPTION_SIZE = 26;
@@ -146,6 +149,24 @@ const mean_zoom = (zoom) =>
   Array.isArray(zoom)
     ? zoom.reduce((sum, value) => sum + value, 0) / zoom.length
     : Number(zoom) || 0;
+
+/** How many pixels a zoom draws a unit of the world as, along an axis. */
+const zoom_scale = (zoom, axis) =>
+  2 ** (Array.isArray(zoom) ? zoom[axis] : Number(zoom) || 0);
+
+/**
+ * The target of a view at `zoom` that keeps the world points `fixed` ([x, y];
+ * null along an axis whose target is `target`'s) where the view `from` shows
+ * them: what scrolling at a pointer does to the place under it.
+ */
+const target_about = (fixed, from, zoom, target) =>
+  target.map((value, axis) =>
+    fixed[axis] == null
+      ? value
+      : fixed[axis] -
+        ((fixed[axis] - from.target[axis]) * zoom_scale(from.zoom, axis)) /
+          zoom_scale(zoom, axis)
+  );
 
 const pointer = (type) =>
   typeof PointerEvent === 'function'
@@ -578,20 +599,25 @@ export const add_demo = (
   const circle = svg_el(
     'circle',
     { r: BUTTON_RADIUS },
-    { fill: 'white', stroke: 'black', strokeWidth: '3px', opacity: '0.5' }
+    {
+      fill: 'white',
+      stroke: 'black',
+      strokeWidth: '3px',
+      opacity: BUTTON_OPACITY,
+    }
   );
   const triangle = svg_el(
     'path',
     { d: BUTTON_PATH },
-    { fill: 'black', opacity: '0.5' }
+    { fill: 'black', opacity: BUTTON_OPACITY }
   );
   const title = svg_el('title');
   title.textContent = 'Play a demo';
   button.append(title, circle, triangle);
   svg.append(button);
   const lit = (on) => {
-    circle.style.opacity = on ? '1' : '0.5';
-    triangle.style.opacity = on ? '1' : '0.5';
+    circle.style.opacity = on ? '1' : BUTTON_OPACITY;
+    triangle.style.opacity = on ? '1' : BUTTON_OPACITY;
     triangle.style.fill = on ? 'red' : 'black';
   };
   // Scrolling over the button, or over the bar while no demo plays, zooms the
@@ -987,34 +1013,39 @@ export const add_demo = (
     const center = [left + width / 2, top + height / 2];
     const zoom_change = mean_zoom(end.zoom) - mean_zoom(from.zoom);
     const zooming = Math.abs(zoom_change) > 0.05 ? Math.sign(zoom_change) : 0;
-    const scale = (zoom, axis) =>
-      2 ** (Array.isArray(zoom) ? zoom[axis] : Number(zoom) || 0);
+    // Along each axis, the world point at the same place on screen before
+    // and after (none where the target stays: the middle of the view does),
+    // and how far from the middle that place is.
+    const fixed = [null, null];
     const offset = [0, 1].map((axis) => {
-      const s0 = scale(from.zoom, axis);
-      const s1 = scale(end.zoom, axis);
+      const s0 = zoom_scale(from.zoom, axis);
+      const s1 = zoom_scale(end.zoom, axis);
       const t0 = from.target?.[axis] ?? 0;
       const t1 = end.target?.[axis] ?? t0;
       if (t0 === t1) return 0;
       if (Math.abs(s1 - s0) < 1e-6) return null;
-      // The world point at the same place on screen before and after.
-      const fixed = (t0 * s0 - t1 * s1) / (s0 - s1);
-      return (fixed - t0) * s0;
+      fixed[axis] = (t0 * s0 - t1 * s1) / (s0 - s1);
+      return (fixed[axis] - t0) * s0;
     });
     const inside =
       offset.every((value) => value !== null) &&
-      Math.abs(offset[0]) < width * 0.4 &&
-      Math.abs(offset[1]) < height * 0.4;
+      Math.abs(offset[0]) < width * 0.45 &&
+      Math.abs(offset[1]) < height * 0.45;
+    // A zoom in a flat view keeps those points where they are on screen all
+    // the way (an orbiting view turns its axes away from the screen's).
+    const flat = !('rotationOrbit' in from) && !('rotationX' in from);
+    const about = zooming && flat && from.target ? fixed : null;
     if (zooming && inside) {
       const at = [center[0] + offset[0], center[1] + offset[1]];
-      return { start: at, end: at, zooming, drag: false };
+      return { start: at, end: at, zooming, drag: false, fixed: about };
     }
     // A drag moves the world with the cursor, and 180 degrees an orbit or
     // tilt across the view's width or height (deck.gl's OrbitController).
     let dx = 0;
     let dy = 0;
     if (from.target && end.target) {
-      dx -= (end.target[0] - from.target[0]) * scale(end.zoom, 0);
-      dy -= (end.target[1] - from.target[1]) * scale(end.zoom, 1);
+      dx -= (end.target[0] - from.target[0]) * zoom_scale(end.zoom, 0);
+      dy -= (end.target[1] - from.target[1]) * zoom_scale(end.zoom, 1);
     }
     if ('rotationOrbit' in from && 'rotationOrbit' in end)
       dx += ((end.rotationOrbit - from.rotationOrbit) / 180) * width;
@@ -1031,6 +1062,7 @@ export const add_demo = (
     return {
       start: [center[0] - dx / 2, center[1] - dy / 2],
       end: [center[0] + dx / 2, center[1] + dy / 2],
+      fixed: about,
       zooming,
       drag: Math.hypot(dx, dy) > 4,
     };
@@ -1403,7 +1435,12 @@ export const add_demo = (
      * Move the camera to `to` over `ms`: any of its camera settings (`target`,
      * `zoom`, and in a 3D view `rotationOrbit` and `rotationX`), numbers or
      * lists of numbers as the visualization's settings hold them. The dot
-     * makes the gesture: it scrolls where a zoom stays put, or drags.
+     * makes the gesture: it scrolls where a zoom stays put, or drags. A zoom
+     * in a flat view keeps that place where it is on screen for the whole
+     * move, as under a pointer whose wheel is turned: under the dot, where
+     * the dot scrolls. (With the target and the zoom each going straight to
+     * their ends, a place zoomed in on from afar left the view first and
+     * swept back in at the end.)
      */
     view: async (to, ms = 1000) => {
       const { view: from, set, frame } = camera();
@@ -1436,6 +1473,13 @@ export const add_demo = (
           const view = Object.fromEntries(
             keys.map((key) => [key, mix(from[key], end[key], ease(t))])
           );
+          if (path.fixed && t < 1)
+            view.target = target_about(
+              path.fixed,
+              from,
+              view.zoom,
+              view.target
+            );
           if (set) set(view);
           else if (frame) frame(view);
           else await demo.apply({ view });

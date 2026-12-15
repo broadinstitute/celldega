@@ -846,6 +846,108 @@ describe('Pause and Resume', () => {
   });
 });
 
+describe('a zoom keeps one place where it is on screen', () => {
+  // A view 700 x 450 px (jsdom lays nothing out), whose camera moves at once.
+  const flat_view = (view, to = [200, 300]) => {
+    const viz = make_viz();
+    viz.settings.view = view;
+    viz.frames = [];
+    viz.set_view = (next) => {
+      viz.frames.push(copy(next));
+      Object.assign(viz.settings.view, copy(next));
+    };
+    const page = make_demo(
+      [
+        async (demo) => {
+          await demo.view({ target: to, zoom: 2 }, 1000);
+          await demo.wait(60000);
+        },
+      ],
+      { viz }
+    );
+    page.canvases[0].querySelector('canvas').getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 700,
+      height: 450,
+    });
+    return page;
+  };
+  // Where a view shows a place: px from the middle of the view.
+  const on_screen = (view, place) =>
+    [0, 1].map((axis) => (place[axis] - view.target[axis]) * 2 ** view.zoom);
+  const finish = async (page, played) => {
+    page.demo.stop();
+    await advance(50);
+    await played;
+  };
+
+  test('the place under the dot stays under it, as under a wheel turned there', async () => {
+    const from = { target: [1000, 500, 0], zoom: -3 };
+    const page = flat_view(copy(from));
+    const played = page.demo.play();
+    await advance(3000);
+    const { frames } = page.viz;
+    expect(frames.length).toBeGreaterThan(20);
+
+    // The world point both views show at the same place: 103 px left of the
+    // middle and 26 px above it, where the dot scrolls.
+    const fixed = [0, 1].map(
+      (axis) =>
+        (from.target[axis] * 2 ** -3 - [200, 300][axis] * 2 ** 2) /
+        (2 ** -3 - 2 ** 2)
+    );
+    const held = on_screen(from, fixed);
+    expect(held.map(Math.round)).toEqual([-103, -26]);
+    frames.forEach((view) => {
+      const now = on_screen(view, fixed);
+      expect(now[0]).toBeCloseTo(held[0], 6);
+      expect(now[1]).toBeCloseTo(held[1], 6);
+    });
+    // So the place zoomed in on never leaves for the edge and sweeps back: it
+    // nears the middle of the view all the way. (With the target and the zoom
+    // each going straight to their ends it went 800 px out first.)
+    const away = frames.map((view) =>
+      Math.hypot(...on_screen(view, [200, 300]))
+    );
+    expect(Math.max(...away)).toBeLessThan(110);
+    away.slice(1).forEach((far, i) => expect(far).toBeLessThanOrEqual(away[i]));
+    // At its end, the view asked for.
+    expect(page.viz.settings.view).toEqual({ target: [200, 300], zoom: 2 });
+    await finish(page, played);
+  });
+
+  test('a place too far to point at comes into view and nears the middle all the way', async () => {
+    // 500 px left of the middle of a view 700 px wide: the dot drags.
+    const from = { target: [1000, 500, 0], zoom: -3 };
+    const page = flat_view(copy(from), [-3000, 300]);
+    const played = page.demo.play();
+    await advance(3000);
+    const away = page.viz.frames.map((view) =>
+      Math.hypot(...on_screen(view, [-3000, 300]))
+    );
+    expect(away.length).toBeGreaterThan(20);
+    expect(Math.round(away[0])).toBeLessThanOrEqual(501);
+    away.slice(1).forEach((far, i) => expect(far).toBeLessThanOrEqual(away[i]));
+    expect(page.viz.settings.view).toEqual({ target: [-3000, 300], zoom: 2 });
+    await finish(page, played);
+  });
+
+  test("an orbiting view goes straight to its end: its axes are not the screen's", async () => {
+    const from = { target: [1000, 500, 0], zoom: -3, rotationOrbit: 30 };
+    const page = flat_view(copy(from));
+    const played = page.demo.play();
+    await advance(3000);
+    page.viz.frames.forEach((view) => {
+      const along = (view.zoom - from.zoom) / (2 - from.zoom);
+      expect(view.target[0]).toBeCloseTo(1000 + (200 - 1000) * along, 6);
+      expect(view.target[1]).toBeCloseTo(500 + (300 - 500) * along, 6);
+    });
+    expect(page.viz.settings.view.zoom).toBe(2);
+    await finish(page, played);
+  });
+});
+
 describe("paused, the visualization is the visitor's to explore", () => {
   // What a visitor does to the visualization, as its own controls would.
   const visit = (page, changes) => {

@@ -7,6 +7,7 @@ import {
   update_selected_cats,
   update_cat,
 } from '../../global_variables/cat';
+import { show_panel_attribute } from '../../global_variables/cell_attributes';
 import {
   set_cell_names_array,
   set_cell_name_to_index_map,
@@ -34,6 +35,7 @@ import {
   createEmptyCellCompact,
 } from '../../utils/compact_data';
 import { getModelMatrixProps } from '../../utils/rotation';
+import { panel_index, view_size } from '../core/views';
 import { get_point_cloud_source_index } from '../utils/point_cloud_indices';
 
 import {
@@ -317,6 +319,38 @@ export const set_point_cloud_centroid_positions_from_names = (
   }
 
   viz_state.spatial.cell_centroid_positions = positions;
+};
+
+/**
+ * Show a point cloud at the AnnData centroids
+ * (`Landscape(adata=..., use_adata_3d_centroids=True)`) when they were sent,
+ * framed by their bounds; else at the on-disk positions. Only point-cloud views
+ * take this override; 2D views always use the on-disk x/y.
+ *
+ * @param {Object} viz_state - The visualization state object.
+ * @param {number} numRows - Number of cells in `cats.cell_names_array`.
+ */
+export const set_point_cloud_centroid_override = (viz_state, numRows) => {
+  const use_centroids =
+    Boolean(viz_state.centroids3d?.requested) &&
+    Boolean(viz_state.centroids3d?.has_centroids);
+  if (!use_centroids) {
+    viz_state.spatial.cell_centroid_positions = null;
+    return;
+  }
+  set_point_cloud_centroid_positions_from_names(
+    viz_state,
+    viz_state.cats.cell_names_array,
+    numRows
+  );
+  // Bounds computed from the on-disk backdrop's geometry don't frame the
+  // centroid positions actually rendered, so recompute them from the centroids.
+  set_spatial_bounds_from_flat_coordinates(
+    viz_state,
+    viz_state.spatial.cell_centroid_positions,
+    POINT_CLOUD_POSITION_SIZE,
+    numRows
+  );
 };
 
 const get_point_cloud_positions = (viz_state) => {
@@ -728,6 +762,9 @@ const cell_layer_onclick = async (
     return;
   }
 
+  // In a panel (array), the cell's category in that panel's attribute.
+  show_panel_attribute(viz_state, panel_index(info.viewport?.id));
+
   const inst_cat = viz_state.cats.cell_cats[sourceIndex];
 
   // A click replaces any highlighted cells (e.g. a Clustergram dendrogram
@@ -1019,13 +1056,6 @@ export const ini_cell_layer = async (base_url, viz_state) => {
     viz_state.spatial.cell_scatter_data.attributes.getPosition.size || 2;
   const numRows = viz_state.spatial.cell_scatter_data.length;
 
-  // A centroid override (Landscape(adata=..., use_adata_3d_centroids=True)) only
-  // applies to point-cloud views — 2D views always use the on-disk x/y.
-  const use_centroids =
-    pointCloud &&
-    Boolean(viz_state.centroids3d?.requested) &&
-    Boolean(viz_state.centroids3d?.has_centroids);
-
   viz_state.combo_data.cell_compact = pointCloud
     ? createEmptyCellCompact()
     : buildCellCompactData(
@@ -1049,26 +1079,7 @@ export const ini_cell_layer = async (base_url, viz_state) => {
       dim,
       numRows
     );
-
-    if (use_centroids) {
-      set_point_cloud_centroid_positions_from_names(
-        viz_state,
-        viz_state.cats.cell_names_array,
-        numRows
-      );
-
-      // The bounds/center/zoom computed above reflect the on-disk backdrop's
-      // geometry, not the centroid positions actually being rendered — recompute
-      // from the centroid buffer so the initial camera frames the real data.
-      set_spatial_bounds_from_flat_coordinates(
-        viz_state,
-        viz_state.spatial.cell_centroid_positions,
-        POINT_CLOUD_POSITION_SIZE,
-        numRows
-      );
-    } else {
-      viz_state.spatial.cell_centroid_positions = null;
-    }
+    set_point_cloud_centroid_override(viz_state, numRows);
   }
 
   if (viz_state.umap.has_umap) {
@@ -1124,8 +1135,12 @@ export const ini_cell_layer = async (base_url, viz_state) => {
   const _root_width = viz_state.root.clientWidth;
   const _root_height = viz_state.root.clientHeight;
 
-  const canvas_width = viz_state.root.clientWidth; // 1000
-  const canvas_height = viz_state.containers.root_dim.height; //500
+  // The tissue fits the map, or one panel of it with panels (array).
+  const { width: canvas_width, height: canvas_height } = view_size(
+    viz_state,
+    viz_state.root.clientWidth,
+    viz_state.containers.root_dim.height
+  );
 
   viz_state.spatial.scale_x = canvas_width / viz_state.spatial.data_width;
   viz_state.spatial.scale_y = canvas_height / viz_state.spatial.data_height;

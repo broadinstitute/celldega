@@ -52,6 +52,7 @@ browser. Match its `obs_names` to the source cell IDs.
 | Argument / trait | Purpose |
 | --- | --- |
 | `base_url` / `base_urls` | DegaFiles URL or multiple DegaFiles datasets |
+| `datasets` | Datasets by name in the folder `base_url` (`f"{base_url}/{name}"`, or `{dataset}` in `base_url`) |
 | `zarr_url` / `zarr_layer` | Single-cell AnnData Zarr and its CSC expression layer; defaults to Chromium technology |
 | `adata` | Optional AnnData metadata, palette, and `obsm["X_umap"]` |
 | `cluster_attr` / `cell_attr` | Category used for cluster colors (default `"leiden"`) and cell attributes |
@@ -145,6 +146,12 @@ which cells it shows, in increasing order of power:
 Passing both `cells=` and `selection=` is rejected. `front_end_query=` is
 independent of those two — when set, the browser computes the cell list itself.
 
+These choose portraits of cells (`entity="cell"`, the default). Portraits of
+whole datasets (`entity="dataset"`) come instead from several `color`
+attributes of one dataset, or from several datasets (a list of `base_url`, or a
+folder as `base_url` with `datasets=[...]`); see
+[Portraits of datasets](../../visualizations/yearbook.md#portraits-of-datasets).
+
 ### Front-End Query
 
 `front_end_query` is a small dict evaluated entirely in the browser. It is a
@@ -202,6 +209,24 @@ Pass in-memory inputs back, such as `from_png(path, matrix=mat)` or
 [Snapshots](../../visualizations/index.md#snapshots) and
 [Portable Snapshots](../../javascript/saved-views.md#reopen-a-png-as-an-interactive-visualization).
 The earlier `screenshot()` spelling remains supported for compatibility.
+
+## Rows, columns and stacks
+
+Celldega lays widgets out itself: `Row` puts them side by side, `Column` one under
+another, and `Stack` puts several of one kind (spatial views, data, or information
+panels) in one place, with a switch that shows one at a time. The linking helpers
+return a `Row` or `Column`, and `spatial_clustergram` takes a `Stack` in place of a
+spatial widget, linking the Clustergram to each widget in it:
+
+```python
+spatial = dega.viz.Stack({"Tissue": landscape, "Cells": yearbook})  # TISSUE | CELLS
+row = dega.viz.spatial_clustergram(spatial, cgm, enrich=True, clerk=True)
+row.widgets  # every widget in the row, with the Clerk and Enrich it stacked
+```
+
+A widget's `layout` sizes its place, as in an ipywidgets box. In the browser each
+layout looks up its widgets and draws them with Celldega, without ipywidgets boxes or
+links.
 
 ::: celldega.viz
 

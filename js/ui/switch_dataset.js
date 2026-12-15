@@ -1,13 +1,20 @@
-import { ini_background_layer } from '../deck-gl/layers/background_layer';
+import {
+  ini_background_layer,
+  toggle_background_layer_visibility,
+} from '../deck-gl/layers/background_layer';
 import {
   get_meta_cell_attrs,
   refresh_cell_layer_data,
   set_point_cloud_cell_position_buffers,
+  set_point_cloud_centroid_override,
   set_point_cloud_umap_positions_from_names,
   set_scatterplot_umap_positions_from_names,
   set_spatial_bounds_from_flat_coordinates,
 } from '../deck-gl/layers/cell_layer';
-import { make_image_layers } from '../deck-gl/layers/image_layers';
+import {
+  make_image_layers,
+  toggle_visibility_image_layers,
+} from '../deck-gl/layers/image_layers';
 import { get_layers_list } from '../deck-gl/utils/layers_ist';
 import {
   set_cell_cats,
@@ -23,6 +30,7 @@ import {
   set_indexed_cell_names_array,
 } from '../global_variables/cell_names_array';
 import { set_color_dict_gene } from '../global_variables/color_dict_gene';
+import { set_dataset_cells } from '../global_variables/dataset_cells';
 import { options } from '../global_variables/fetch_options';
 import { set_global_base_url } from '../global_variables/global_base_url';
 import { set_dimensions } from '../global_variables/image_dimensions';
@@ -185,6 +193,25 @@ const restore_persistent_state = async (viz_state, layers_obj, saved_state) => {
 };
 
 /**
+ * Show or hide the image and background layers made for a dataset as the ones
+ * they replace were. New layers start visible, and the observables that hide
+ * them (IMG turned off; a gene or clusters selected while zoomed out) tell
+ * their subscribers of changes only, which a switch is not: without this the
+ * image came back under a gene selection, and the black background under IMG
+ * turned off. Each channel keeps its own setting.
+ *
+ * @param {Object} viz_state - The visualization state object.
+ * @param {Object} layers_obj - The layers object, holding the new layers.
+ */
+export const keep_image_visibility = (viz_state, layers_obj) => {
+  const { viz_image_layers, viz_background_layer } = viz_state.obs_store;
+  if (layers_obj.image_layers?.length)
+    toggle_visibility_image_layers(layers_obj, viz_image_layers.get(), true);
+  if (layers_obj.background_layer)
+    toggle_background_layer_visibility(layers_obj, viz_background_layer.get());
+};
+
+/**
  * Switch to a different dataset by updating layers and state without rebuilding deck.gl.
  * This approach avoids accumulating WebGL contexts.
  *
@@ -335,6 +362,9 @@ export const switch_dataset = async (
     } else {
       set_cell_name_to_index_map(viz_state.cats);
     }
+    // One AnnData covering several datasets: this dataset's cell metadata, UMAP
+    // positions and centroids (datasets may reuse cell names).
+    set_dataset_cells(viz_state, new_index);
 
     // Load cluster data
     if (viz_state.cats.has_meta_cell) {
@@ -395,6 +425,8 @@ export const switch_dataset = async (
         dim,
         numRows
       );
+      // The first dataset's centroids would otherwise stay on screen.
+      set_point_cloud_centroid_override(viz_state, numRows);
     }
 
     // Build optional UMAP position buffers for cell rendering
@@ -431,9 +463,15 @@ export const switch_dataset = async (
     viz_state.update_zoom_limits?.();
 
     // Update cell layer with new data (clone, don't recreate)
-    // Disable transitions for instant dataset switching
+    // Disable transitions for instant dataset switching.
+    // The id is new at every switch, and so is the one a selection change
+    // gives the layer next ("cell-layer-...-sel-<token>"): with an id the last
+    // dataset's layer had, deck.gl updates that layer in place, and one with
+    // position transitions (an AnnData with a UMAP) then drew none of the new
+    // dataset's cells.
+    viz_state.selection_token = (viz_state.selection_token || 0) + 1;
     refresh_cell_layer_data(layers_obj, viz_state, {
-      id: `cell-layer-dataset-${new_index}`,
+      id: `cell-layer-dataset-${new_index}-${viz_state.selection_token}`,
       transitions: false,
     });
 
@@ -462,6 +500,7 @@ export const switch_dataset = async (
     if (viz_state.dimensions) {
       layers_obj.background_layer = ini_background_layer(viz_state);
     }
+    keep_image_visibility(viz_state, layers_obj);
 
     // Clear transcript and path data for the new dataset (keeps the cell_compact
     // rebuilt above, which the zoomed-in cell bars count from)
@@ -507,6 +546,11 @@ export const switch_dataset = async (
       trx_data: true,
       path_data: true,
     });
+
+    // Datasets side by side (array): the newly focused dataset is drawn at its
+    // own coordinates, so the layout and the camera move with it, in the same
+    // frame as its layers.
+    viz_state.on_dataset_focus?.();
 
     // Force deck to update with new layers
     const layers_list = get_layers_list(

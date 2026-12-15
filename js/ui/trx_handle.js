@@ -15,8 +15,9 @@
  *
  * Intermediate zoom with transcripts loaded by a click is its own view (see
  * is_trx_force_shown): cells keep their cluster colors, since the transcripts
- * show the selected genes, and the slider can make transcripts up to
- * trx_forced_size_scale times larger than in close-up.
+ * show the selected genes, and full transcript size is trx_forced_size_scale
+ * times larger than in close-up. In both, the slider goes past full size (see
+ * TRX_SIZE_HEADROOM).
  */
 
 /**
@@ -44,6 +45,21 @@ export const trx_force_tile_factor = (viz_state) => {
  */
 export const trx_forced_size_scale = (viz_state) =>
   Math.sqrt(trx_force_tile_factor(viz_state));
+
+/**
+ * Full transcript size in close-up, as a TRX slider position (a hundredth of
+ * the radius in image pixels): what selecting a gene slides transcripts to.
+ * Large enough that a few genes' transcripts show in a view of several
+ * hundred cells, where a radius of one image pixel is under a pixel on screen.
+ */
+export const TRX_FULL_SIZE = 200;
+
+/**
+ * How far past full size the TRX slider goes: its top is this many times full
+ * size, for a view where the selected genes' transcripts are to stand out
+ * more still.
+ */
+export const TRX_SIZE_HEADROOM = 3;
 
 const TRX_DISABLED_COLOR = '#c8c8c8';
 const TRX_DISABLED_OPACITY = 0.45;
@@ -175,7 +191,11 @@ export const update_expression_note = (viz_state) => {
   if (!box) return;
 
   const { cats } = viz_state;
-  const full_at = (cats.cell_exp_max ?? 0) * (cats.cell_exp_scale ?? 1);
+  // As cell_exp_display_max (global_variables/cell_exp_array.js): the max the
+  // datasets drawn together share, else this dataset's own.
+  const shared = cats.shared_cell_exp_max?.();
+  const max = Number.isFinite(shared) ? shared : (cats.cell_exp_max ?? 0);
+  const full_at = max * (cats.cell_exp_scale ?? 1);
   const show =
     viz_state.trx_slider_mode === 'opacity' &&
     has_gene_selection(viz_state) &&

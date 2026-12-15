@@ -325,9 +325,9 @@ def test_report_turns_cited_views_into_figures(tmp_path) -> None:
     nb = report.build_notebook(record, findings)
     sources = [c.source for c in nb.cells]
     answer = next(s for s in sources if s.startswith("**Clerk:**"))
-    assert "[Fig 1A](#q1-fig-1A)" in answer
+    assert "[Clerk-Fig 1A](#q1-fig-1A)" in answer  # the old label, relabeled
     assert "view:9" not in answer and "not x." in answer  # an undefined view is text
-    i = next(k for k, s in enumerate(sources) if "**Fig 1A.** Cluster 4 at low zoom" in s)
+    i = next(k for k, s in enumerate(sources) if "**Clerk-Fig 1A.** Cluster 4 at low zoom" in s)
     assert 'id="q1-fig-1A"' in sources[i]
     assert sources[i + 1] == "landscape.apply_state({'clusters': ['4']})"
 
@@ -465,8 +465,8 @@ def test_a_reopened_case_pins_its_views_on_the_landscape(tmp_path) -> None:
 
 
 def test_a_reopened_case_links_its_clusters(tmp_path) -> None:
-    """Cluster ids in a reopened case's messages are links: from the report at once,
-    and from the linked Clustergram once the browser has drawn it."""
+    """Cluster ids in a reopened case's messages are links: from the linked
+    Clustergram (its matrix's, then those the browser drew), else from the report."""
     import numpy as np
 
     from celldega.clust import Matrix
@@ -486,27 +486,45 @@ def test_a_reopened_case_links_its_clusters(tmp_path) -> None:
         mat.cluster()
         return Clustergram(matrix=mat)
 
-    # The report's clusters, before the Clustergram is drawn (no col_names yet).
+    # The report's clusters, with no Clustergram linked.
+    assert Clerk(clerk_files=folder).cluster_names == ["4", "7"]
+    # A linked Clustergram's matrix, before the browser draws it (no col_names yet).
     cgm = clustergram()
     assert cgm.col_names == []
     reopened = Clerk(clerk_files=folder, clustergram=cgm)
-    assert reopened.cluster_names == ["4", "7"]
-    assert reopened.cluster_labels == {"4": "Goblet cells (Clerk, tentative)"}
-    # Drawing it (the browser sets its columns) links the loaded data's clusters.
-    cgm.col_names = ["4", "7", "9"]
     assert reopened.cluster_names == ["4", "7", "9"]
+    assert reopened.cluster_labels == {"4": "Goblet cells (Clerk, tentative)"}
+    # Drawing it (the browser sets its columns) links the clusters it drew.
+    cgm.col_names = ["9", "4", "7"]
+    assert reopened.cluster_names == ["9", "4", "7"]
     assert reopened.cluster_labels["4"] == "Goblet cells (Clerk, tentative)"
 
-    # A report saved without cluster names (before 0.29.1) links them once drawn,
-    # whether the Clustergram is linked before or after it has drawn.
+    # A report saved without cluster names (before 0.29.1) links the Clustergram's,
+    # whether it is linked before or after it has drawn.
     record = json.loads((folder / "record.json").read_text())
     del record["meta"]["cluster_names"], record["meta"]["cluster_labels"]
     (folder / "record.json").write_text(json.dumps(record))
+    assert Clerk(clerk_files=folder).cluster_names == []
     cgm = clustergram()
     older = Clerk(clerk_files=folder, clustergram=cgm)
-    assert older.cluster_names == []
-    cgm.col_names = ["4", "7", "9"]
     assert older.cluster_names == ["4", "7", "9"]
+    cgm.col_names = ["4", "7"]
+    assert older.cluster_names == ["4", "7"]
     drawn = clustergram()
     drawn.col_names = ["4", "9"]
     assert link_clerk(Clerk(clerk_files=folder), clustergram=drawn).cluster_names == ["4", "9"]
+
+
+def test_work_lists_what_clerk_was_told_after_a_refused_request() -> None:
+    work = report._work_markdown(
+        [
+            {"kind": "error", "text": "Couldn't do that: mode must be 'heatmap' or 'dotplot'"},
+            {"kind": "correction", "text": "Not carried out: mode must be 'heatmap' or 'dotplot'."},
+            {"kind": "action", "text": "Changed the Clustergram: mode -> dotplot"},
+        ]
+    )
+    assert work.split("\n\n") == [
+        "- **Error:** Couldn't do that: mode must be 'heatmap' or 'dotplot'",
+        "- **Clerk was told:** Not carried out: mode must be 'heatmap' or 'dotplot'.",
+        "- ↻ Changed the Clustergram: mode -> dotplot",
+    ]

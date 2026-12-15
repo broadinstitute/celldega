@@ -17,6 +17,18 @@ lookups it asks for, and free-text context. A conversation continues in one CLI 
 follow-up rounds and later questions resume it and send only what changed, so the
 conversation so far is read from the API's cache.
 
+The view settings Clerk may use are one table, :mod:`celldega.clerk.settings`: its
+prompts list them from it and its requests are checked against it. A turn is run by
+:func:`run_turn` (:mod:`celldega.clerk.engine`), which is independent of widgets and
+of the model: a request the host refuses is reported back to the model once, so it
+can correct it.
+
+Clerk can also find where cells gather in the tissue (a ``regions`` lookup, run in
+the kernel with :func:`celldega.nbhd.find_regions` on cells chosen by a
+``celldega.select`` query; only region summaries reach the model), and read
+Snapshots the scientist sends with a question (``Clerk.attach`` or SNAP's SEND TO
+CLERK): each image, its note and the view's state (see :func:`format_attachments`).
+
 Example::
 
     import celldega as dega
@@ -49,6 +61,7 @@ from .llm import (
     extract_views,
     follow_up,
     format_clustergram_state,
+    format_dataset_portraits,
     format_enrich_state,
     format_landscape_state,
     format_yearbook_state,
@@ -80,6 +93,7 @@ __all__ = [
     "extract_views",
     "follow_up",
     "format_clustergram_state",
+    "format_dataset_portraits",
     "format_enrich_state",
     "format_landscape_state",
     "format_yearbook_state",

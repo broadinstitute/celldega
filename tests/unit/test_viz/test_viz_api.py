@@ -227,6 +227,52 @@ def test_landscape_apply_state_sends_validated_changes(monkeypatch) -> None:
     assert len(sent) == 1 and ls.landscape_state == "spatial"
 
 
+def test_landscape_apply_state_shows_a_dataset_by_name_or_position(monkeypatch) -> None:
+    """``dataset`` names one of several datasets; the browser shows it before the
+    other changes, which are then about it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        ls = Landscape(
+            base_url=[
+                {"url": "https://x/a", "label": "Section A", "short_label": "A"},
+                {"url": "https://x/b", "label": "Section B", "short_label": "B"},
+                "https://x/c",
+                {"url": "https://x/d", "label": "Section B", "short_label": "B2"},
+            ]
+        )
+    sent = []
+    monkeypatch.setattr(ls, "send", sent.append)
+
+    assert ls.apply_state({"clusters": ["4"], "dataset": "B"}) == [
+        "showed dataset B",
+        "highlighted clusters 4",
+    ]
+    assert sent[-1]["changes"] == {"dataset": 1, "clusters": ["4"]}
+    assert ls.apply_state({"dataset": 2}) == ["showed dataset DS-3"]
+    assert sent[-1]["changes"] == {"dataset": 2}
+    # A full label names its dataset where no short name does.
+    assert ls.apply_state({"dataset": "Section A"}, dry_run=True) == ["showed dataset A"]
+
+    for bad, problem in (
+        ("Z", "no dataset is named 'Z'; the datasets are: 'A', 'B', 'DS-3', 'B2'"),
+        ("Section B", "several datasets are named 'Section B'"),
+        (4, "dataset takes 0 to 3"),
+        (-1, "dataset takes 0 to 3"),
+        (True, "a dataset's name or its position"),
+        ("", "a dataset's name or its position"),
+        (1.5, "a dataset's name or its position"),
+    ):
+        with pytest.raises(ValueError, match=problem):
+            ls.apply_state({"dataset": bad})
+    assert len(sent) == 2
+
+    # One dataset: its own position is the only one there is.
+    single = _landscape()
+    assert single.apply_state({"dataset": 0}, dry_run=True) == ["showed dataset DS-1"]
+    with pytest.raises(ValueError, match="dataset takes 0 to 0"):
+        single.apply_state({"dataset": 1})
+
+
 def test_landscape_apply_replies_and_state_traits() -> None:
     ls = _landscape()
     ls._on_apply_msg(ls, {"event": "apply_error", "id": 2, "error": "no cells"}, [])
@@ -353,9 +399,16 @@ def test_landscape_controls_and_invalid_camera(monkeypatch):
         {"view": {"target": [1]}},
         {"view": {"zoom": float("inf")}},
         {"layers": {"cells": "yes"}},
+        {"layers": {"transcripts_on_demand": 1}},
+        {"layers": {"transcripts": False, "transcripts_on_demand": True}},
         {"sliders": {"cell": 101}},
         {"space": "umap", "zoom_to": {"clusters": ["4"]}},
     ):
         with pytest.raises(ValueError):
             landscape.apply_state(invalid)
     assert len(sent) == 1
+    # A saved view says whether transcripts were loaded on demand (by TRX at
+    # intermediate zoom) apart from whether their layer is shown.
+    saved = {"layers": {"transcripts": True, "transcripts_on_demand": False}}
+    landscape.apply_state(saved)
+    assert sent[-1]["changes"] == saved

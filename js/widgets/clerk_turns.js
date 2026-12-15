@@ -129,7 +129,7 @@ export const asks_question = (text = '') => {
 const TOKEN = /[A-Za-z0-9][A-Za-z0-9._-]*/g;
 
 // Text never linked: ordinary links, code and existing gene links. A cited view's
-// link ([Fig 1A], or a phrase Clerk wrapped) still gets gene and cluster links
+// link ([Clerk-Fig 1A], or a phrase Clerk wrapped) still gets gene and cluster links
 // inside it, which handle their own clicks.
 const SKIP_LINKING = 'a:not(.clerk-view), pre, .clerk-gene';
 

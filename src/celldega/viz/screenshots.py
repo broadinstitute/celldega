@@ -65,6 +65,19 @@ def _adata_summary(adata) -> dict:
     return out
 
 
+def _matrix_summary(matrix) -> dict:
+    """A Matrix's name, source (a Zarr path or URL), shape and description."""
+    info: dict[str, Any] = {}
+    for key, attr in (("name", "name"), ("source", "_source"), ("description", "description")):
+        value = getattr(matrix, attr, None)
+        if value:
+            info[key] = str(value)
+    data = getattr(matrix, "data", None)
+    if data is not None and hasattr(data, "shape"):
+        info["shape"] = [int(n) for n in data.shape]
+    return info
+
+
 def widget_source(widget) -> dict:
     """What a widget shows data from, as far as Python knows it."""
     kind = type(widget).__name__
@@ -87,16 +100,16 @@ def widget_source(widget) -> dict:
         out["adata"] = _adata_summary(adata)
     matrix = getattr(widget, "_matrix", None)
     if matrix is not None:
-        info: dict[str, Any] = {}
-        for key, attr in (("name", "name"), ("source", "_source")):
-            value = getattr(matrix, attr, None)
-            if value:
-                info[key] = str(value)
-        data = getattr(matrix, "data", None)
-        if data is not None and hasattr(data, "shape"):
-            info["shape"] = [int(n) for n in data.shape]
+        info = _matrix_summary(matrix)
         if info:
             out["matrix"] = info
+    # A Clustergram with several matrices: each one, and which is shown.
+    matrices = getattr(widget, "_matrices", None) or {}
+    if matrices:
+        out["matrices"] = [
+            {"name": name, **_matrix_summary(each)} for name, each in matrices.items()
+        ]
+        out["active_matrix"] = getattr(widget, "active_matrix", "")
     extra = getattr(widget, "screenshot_metadata", None)
     if extra:
         out.update(extra)
@@ -144,13 +157,32 @@ def widget_source(widget) -> dict:
         for key in keys
         if (value := getattr(widget, key, None)) is not None and value != ""
     }
+    # What a Yearbook's portraits show: cells or whole datasets, the attributes of
+    # a multiverse and their titles, and the dataset its cells come from. Without
+    # them a reopened Yearbook of datasets would show portraits of cells.
+    for key in ("entity", "color", "color_labels", "dataset_index"):
+        value = getattr(widget, key, None)
+        if value:
+            options[key] = deepcopy(value)
+    # A group landscape: its datasets side by side, in a grid of this shape.
+    # Without it a reopened one would show one dataset at a time.
+    grid = getattr(widget, "grid_shape", None)
+    if grid:
+        options["grid"] = [int(n) for n in grid]
     if base_urls:
         options["base_urls"] = [
             {k: deepcopy(v) for k, v in item.items() if k in {"url", "label", "short_label"}}
             for item in base_urls
             if isinstance(item, dict)
         ]
-    if matrix is not None:
+    if matrices:
+        # Reopened from their Zarr stores when every matrix has one.
+        options["matrices"] = [
+            {"name": name, "url": str(getattr(each, "_source", None) or "")}
+            for name, each in matrices.items()
+        ]
+        options["active_matrix"] = getattr(widget, "active_matrix", "")
+    elif matrix is not None:
         source = getattr(matrix, "_source", None)
         if source:
             options["url"] = str(source)
@@ -165,9 +197,11 @@ def widget_source(widget) -> dict:
         )
     )
     out["options"] = options
-    out["requires_data"] = (
-        not bool(options.get("url")) if is_matrix else adata is not None or inline_spatial
-    )
+    if matrices:
+        has_sources = all(item["url"] for item in options["matrices"])
+    else:
+        has_sources = bool(options.get("url"))
+    out["requires_data"] = not has_sources if is_matrix else adata is not None or inline_spatial
     return out
 
 
@@ -873,11 +907,12 @@ load_snapshot = load_screenshot
 load_snapshots = load_screenshots
 
 
-def save_from_browser(widget, content: dict) -> Path:
+def save_from_browser(widget, content: dict, folder: str | Path | None = None) -> Path:
     """Save a screenshot the widget's SNAP button captured in the browser.
 
     The SNAP message carries one saved view (``snapshot``): image, observed state,
     replay settings and identity, recorded the same way as :func:`screenshot`.
+    It goes in ``folder`` (default the widget's ``screenshot_dir``).
     """
     snapshot = content.get("snapshot") or {}
     image = snapshot.get("image") or {}
@@ -891,7 +926,7 @@ def save_from_browser(widget, content: dict) -> Path:
         "in_view": _in_view(observed),
     }
     target = write_screenshot(
-        getattr(widget, "screenshot_dir", None) or None,
+        folder or getattr(widget, "screenshot_dir", None) or None,
         [shot],
         description=str(content.get("description") or ""),
         title=str(content.get("title") or ""),
@@ -905,9 +940,14 @@ class Screenshots(traitlets.HasTraits):
     """Mixin for widgets that can take screenshots (needs ``request_raster``).
 
     Adds :meth:`screenshot` and handles the SNAP button in the widget's control panel,
-    which captures in the browser and asks Python to save. Subclasses call
-    :meth:`_listen_for_pics` from ``__init__``.
+    which captures in the browser and asks Python to save. With a Clerk linked
+    (:func:`celldega.viz.link_clerk`), SNAP can also send the Snapshot to Clerk: it is
+    saved in Clerk's folder and goes with the next question (see ``Clerk.attach``).
+    Subclasses call :meth:`_listen_for_pics` from ``__init__``.
     """
+
+    #: Whether a Clerk is linked: the SNAP dialog then offers SEND TO CLERK.
+    clerk_linked = traitlets.Bool(False).tag(sync=True)
 
     #: Folder for screenshots (SNAP button and ``screenshot()`` without a path).
     screenshot_dir: str | Path | None = None
@@ -988,12 +1028,31 @@ class Screenshots(traitlets.HasTraits):
     def _listen_for_pics(self) -> None:
         self.on_msg(self._on_pic_msg)
 
+    def _linked_clerk(self):
+        """The Clerk this widget sends Snapshots to (see ``link_clerk``), or None."""
+        ref = getattr(self, "_clerk_ref", None)
+        return ref() if ref is not None else None
+
     def _on_pic_msg(self, _widget, content, _buffers) -> None:
         if not isinstance(content, dict) or content.get("event") != "pic":
             return
+        to_clerk = bool(content.get("to_clerk"))
         try:
-            target = save_from_browser(self, content)
+            if to_clerk:
+                clerk = self._linked_clerk()
+                if clerk is None:
+                    raise ValueError("no Clerk is linked")
+                target = clerk.attach_from_browser(self, content)
+            else:
+                target = save_from_browser(self, content)
         except Exception as exc:
             self.send({"event": "pic_error", "id": content.get("id"), "error": str(exc)})
             return
-        self.send({"event": "pic_saved", "id": content.get("id"), "path": str(target)})
+        self.send(
+            {
+                "event": "pic_saved",
+                "id": content.get("id"),
+                "path": str(target),
+                **({"to_clerk": True} if to_clerk else {}),
+            }
+        )

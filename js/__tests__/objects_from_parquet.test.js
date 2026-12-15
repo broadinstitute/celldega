@@ -35,3 +35,38 @@ test('missing numbers stay missing instead of reading as 0', async () => {
   // A real zero is still zero.
   expect(result.c).toEqual([0, 1, '1']);
 });
+
+test('rows of several datasets that reuse cell names stay apart', async () => {
+  // One AnnData covering two datasets whose DegaFiles both name their cells
+  // cell1, cell2 (widget.py _CellNames sends each row's dataset).
+  const table = arrow.tableFromArrays({
+    cell_id: ['cell1', 'cell2', 'cell1', 'cell2', 'cell1'],
+    leiden: ['0', '1', '2', '0', '1'],
+    __dataset_index__: arrow.vectorFromArray(
+      [0, 0, 1, 1, 3],
+      new arrow.Int32()
+    ),
+  });
+  const { result, attr, groups } = await objects_from_parquet(
+    { buffer: table },
+    'cell_id'
+  );
+  expect(attr).toEqual(['leiden']);
+  expect(groups[0]).toEqual({ cell1: ['0'], cell2: ['1'] });
+  expect(groups[1]).toEqual({ cell1: ['2'], cell2: ['0'] });
+  // A dataset with no rows has no group.
+  expect(groups[2]).toBeUndefined();
+  expect(groups[3]).toEqual({ cell1: ['1'] });
+  // `result` is the first dataset's rows, never a mix of datasets.
+  expect(result).toBe(groups[0]);
+});
+
+test('rows without a dataset column are not grouped', async () => {
+  const table = arrow.tableFromArrays({
+    cell_id: ['cell1', 'cell1'],
+    leiden: ['0', '2'],
+  });
+  const parsed = await objects_from_parquet({ buffer: table }, 'cell_id');
+  expect(parsed.groups).toBeUndefined();
+  expect(parsed.result).toEqual({ cell1: ['2'] });
+});

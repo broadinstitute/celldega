@@ -276,6 +276,65 @@ describe('Clerk panel', () => {
     expect(el.querySelector('a.clerk-image-view')).toBeNull();
   });
 
+  test('Snapshots sent to Clerk wait above the question box; x removes one', async () => {
+    const { el, model } = await render({
+      attachments: [
+        { id: 'a1', title: 'Border', note: 'GENE1 high', thumb: 'QUFB' },
+        { id: 'a2', note: 'the other area', thumb: 'QkJC' },
+      ],
+    });
+    const tray = el.querySelector('.clerk-tray');
+    expect(tray.hidden).toBe(false);
+    const items = [...tray.querySelectorAll('.clerk-tray-item')];
+    expect(items.map((item) => item.title)).toEqual([
+      'Border: GENE1 high',
+      'the other area',
+    ]);
+    expect(tray.textContent).toContain(
+      '2 Snapshots will go with your next question, with their notes.'
+    );
+    // It sits right above the question box.
+    expect(tray.nextSibling.querySelector('textarea')).toBeTruthy();
+    items[1].querySelector('.clerk-tray-remove').click();
+    expect(model.get('request')).toEqual(
+      expect.objectContaining({ remove_attachment: 'a2' })
+    );
+    model.set('attachments', []);
+    expect(tray.hidden).toBe(true);
+  });
+
+  test('a question shows the Snapshots sent with it, with their notes', async () => {
+    const { el, model } = await render({
+      messages: [
+        {
+          role: 'user',
+          content: 'How do these differ?',
+          attachments: [
+            {
+              title: 'Border',
+              note: 'GENE1 high',
+              thumb: 'QUFB',
+              snapshots: { landscape: { state: { view: { zoom: 3 } } } },
+            },
+            { note: 'the other area', thumb: 'QkJC' },
+          ],
+        },
+      ],
+    });
+    const images = [...el.querySelectorAll('.clerk-sent-image img')];
+    expect(images.map((img) => img.src.slice(-4))).toEqual(['QUFB', 'QkJC']);
+    const notes = [...el.querySelectorAll('.clerk-sent-note')];
+    expect(notes.map((n) => n.textContent)).toEqual([
+      'Border: GENE1 high',
+      'the other area',
+    ]);
+    const show = [...el.querySelectorAll('.clerk-image-view')].find(
+      (link) => link.textContent === 'Show this view'
+    );
+    expect(show).toBeTruthy();
+    expect(model).toBeTruthy();
+  });
+
   test('views Clerk changed appear in the turn as Snapshots to return to', async () => {
     const snapshots = { yearbook: { state: { cells: ['c1', 'c2'] } } };
     const { el, model } = await render({
@@ -667,11 +726,12 @@ describe('Clerk panel', () => {
         { views }
       ),
     });
+    // Saved with the old label, shown with the current one.
     const link = el.querySelector('a.clerk-view');
-    expect(link.textContent).toBe('Fig 1A');
+    expect(link.textContent).toBe('Clerk-Fig 1A');
     // An undefined view is left as plain text.
     expect(el.querySelectorAll('a.clerk-view')).toHaveLength(1);
-    expect(el.textContent).toContain('but not Fig 9.');
+    expect(el.textContent).toContain('but not Clerk-Fig 9.');
     link.dispatchEvent(new MouseEvent('mouseenter'));
     expect(tooltip.show_html.mock.calls.at(-1)[0]).toContain(
       'Cluster A at low zoom'
@@ -1284,5 +1344,68 @@ describe('Clerk panel', () => {
       event: 'draft_notebook',
       id: 'n1',
     });
+  });
+
+  test('caption mode: only the caption, its links live without a kernel', async () => {
+    jest.useFakeTimers();
+    try {
+      const saved = { kind: 'landscape', state: {} };
+      const { el, model } = await render(
+        {
+          mode: 'caption',
+          cluster_names: ['16', '20'],
+          caption:
+            'Cluster 20 expresses PODXL and [sits with cluster 16](view:glom); ' +
+            '[the glomerulus](view:shot).',
+          caption_genes: ['PODXL'],
+          caption_views: {
+            glom: {
+              caption: 'Glomeruli',
+              landscape: { clusters: ['16', '20'] },
+              clustergram: { matrix: 'Neighborhood enrichment' },
+            },
+            shot: { caption: 'Saved', snapshot: { landscape: saved } },
+          },
+        },
+        { kernel: false }
+      );
+      // No conversation chrome: no question box, toolbar or border.
+      expect(el.querySelector('textarea')).toBeNull();
+      expect(el.querySelector('.clerk-ask')).toBeNull();
+      expect(el.querySelector('.clerk-gene').dataset.gene).toBe('PODXL');
+      expect(el.querySelectorAll('a.clerk-view')).toHaveLength(2);
+
+      // A view: the Clustergram switches matrix first, then the Landscape.
+      el.querySelector('a.clerk-view[data-view="glom"]').click();
+      expect(model.get('clustergram_request')).toMatchObject({
+        changes: { matrix: 'Neighborhood enrichment' },
+      });
+      model.set('clustergram_result', {
+        id: model.get('clustergram_request').id,
+        shown: '',
+      });
+      jest.advanceTimersByTime(SETTLE);
+      expect(model.get('landscape_request')).toMatchObject({
+        changes: { clusters: ['16', '20'] },
+      });
+
+      // A Snapshot view opens the saved view itself.
+      model.set('landscape_result', {
+        id: model.get('landscape_request').id,
+        shown: '',
+      });
+      jest.advanceTimersByTime(SETTLE);
+      el.querySelector('a.clerk-view[data-view="shot"]').click();
+      jest.advanceTimersByTime(SETTLE);
+      expect(model.get('landscape_request')).toMatchObject({
+        snapshot: saved,
+      });
+
+      // Edits from Python re-render the caption.
+      model.set('caption', 'Now about PODXL only.');
+      expect(el.textContent).toContain('Now about PODXL only.');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

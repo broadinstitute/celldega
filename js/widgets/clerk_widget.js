@@ -54,12 +54,16 @@ const VIEW_SETTINGS = {
     'zoom_to',
     'reset_view',
     'space',
+    'cell_attribute',
+    'xy',
     'layers',
     'channels',
     'sliders',
     'image_source',
   ],
   clustergram: [
+    // First: the other settings refer to the matrix it shows.
+    'matrix',
     'marker_level',
     'mode',
     'size',
@@ -201,7 +205,7 @@ const MARKDOWN_CSS = `
 .${PANEL_CLASS} .clerk-gene.shown { background: #e3eef7; border-radius: 2px; }
 .${PANEL_CLASS} .clerk-cluster, .${PANEL_CLASS} .clerk-genelist, .${PANEL_CLASS} a.clerk-view {
   color: #2c7fb8; cursor: pointer; border-bottom: 1px dotted currentColor; text-decoration: none; }
-.${PANEL_CLASS} a.clerk-view { font-weight: bold; }
+.${PANEL_CLASS} a.clerk-view { font-weight: bold; white-space: nowrap; }
 .${PANEL_CLASS} .clerk-cluster:hover, .${PANEL_CLASS} .clerk-genelist:hover,
 .${PANEL_CLASS} a.clerk-view:hover { border-bottom-style: solid; }
 .${PANEL_CLASS} .clerk-cluster.shown, .${PANEL_CLASS} a.clerk-view.shown { background: #e3eef7; border-radius: 2px; }
@@ -242,6 +246,17 @@ const MARKDOWN_CSS = `
   max-width: calc(50% - 3px); }
 .${PANEL_CLASS} .clerk-sent-image img { display: block; max-width: 100%; max-height: 160px;
   border: 1px solid #d3d3d3; }
+.${PANEL_CLASS} .clerk-sent-note { font-size: 11.5px; color: #47515b; margin-top: 2px; }
+/* Snapshots sent to Clerk, waiting above the question box for the next question. */
+.${PANEL_CLASS} .clerk-tray { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.${PANEL_CLASS} .clerk-tray-item { position: relative; width: 96px; font-size: 11px; color: #47515b; }
+.${PANEL_CLASS} .clerk-tray-item img { display: block; width: 96px; height: 72px; object-fit: cover;
+  border: 1px solid #d3d3d3; }
+.${PANEL_CLASS} .clerk-tray-item .clerk-tray-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${PANEL_CLASS} .clerk-tray-remove { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px;
+  line-height: 14px; text-align: center; font-size: 13px; cursor: pointer; color: #47515b;
+  background: rgba(255, 255, 255, 0.85); border: 1px solid #d3d3d3; border-radius: 8px; padding: 0; }
+.${PANEL_CLASS} .clerk-tray-hint { flex-basis: 100%; font-size: 11.5px; color: #8a929b; }
 /* Host pages can set display on forms or buttons (e.g. docs notebooks'
    ".jupyter-wrapper form { display: block }"), which would show hidden parts. */
 .${PANEL_CLASS} [hidden] { display: none !important; }
@@ -324,7 +339,9 @@ export const render_clerk = async ({ model, el }) => {
   // ---- layout ------------------------------------------------------------
   const container = document.createElement('div');
   container.className = PANEL_CLASS;
-  container.style.width = fullWidth ? '100%' : `${width}px`;
+  // Less its left margin, so a narrow column (a sidecar, a stack) shows its right
+  // edge (the toolbar's last button).
+  container.style.width = fullWidth ? 'calc(100% - 5px)' : `${width}px`;
   if (fullWidth) container.style.maxWidth = `${MAX_PANEL_WIDTH}px`;
   const style = document.createElement('style');
   style.textContent = MARKDOWN_CSS;
@@ -357,6 +374,11 @@ export const render_clerk = async ({ model, el }) => {
   inputRow.style.rowGap = '4px';
   inputRow.style.marginTop = '5px';
   inputRow.style.marginBottom = '5px';
+
+  // Snapshots sent to Clerk (SNAP's SEND TO CLERK), waiting for the next question.
+  const tray = document.createElement('div');
+  tray.className = 'clerk-tray';
+  tray.hidden = true;
 
   const textarea = document.createElement('textarea');
   textarea.placeholder =
@@ -418,10 +440,25 @@ export const render_clerk = async ({ model, el }) => {
     return button;
   };
 
-  container.appendChild(evidence);
-  container.appendChild(toolbar);
-  container.appendChild(messagesPane);
-  container.appendChild(inputRow);
+  // Caption mode: just the caption under a figure, its links live; no
+  // conversation, no question box, no border (see Python's dega.viz.caption).
+  const caption_mode = model.get('mode') === 'caption';
+  if (caption_mode) {
+    Object.assign(container.style, { height: 'auto', display: 'block' });
+    Object.assign(messagesPane.style, {
+      border: 'none',
+      padding: '0',
+      marginTop: '0',
+      overflowY: 'visible',
+    });
+    container.appendChild(messagesPane);
+  } else {
+    container.appendChild(evidence);
+    container.appendChild(toolbar);
+    container.appendChild(messagesPane);
+    container.appendChild(tray);
+    container.appendChild(inputRow);
+  }
   el.appendChild(container);
 
   // Scrolling the conversation stops at its ends instead of carrying on to scroll
@@ -492,6 +529,43 @@ export const render_clerk = async ({ model, el }) => {
           )
         );
       }
+    }
+    // Snapshots the scientist sent with the question, each with its note.
+    const attached = Array.isArray(message.attachments)
+      ? message.attachments
+      : [];
+    if (attached.length) {
+      const strip = document.createElement('div');
+      strip.className = 'clerk-sent-images';
+      attached.forEach((item) => {
+        const figure = document.createElement('div');
+        figure.className = 'clerk-sent-image';
+        if (item.thumb) {
+          const img = document.createElement('img');
+          img.src = `data:image/png;base64,${item.thumb}`;
+          img.title = `Snapshot you sent${item.path ? `: ${item.path}` : ''}`;
+          figure.appendChild(img);
+        }
+        const caption = [item.title, item.note].filter(Boolean).join(': ');
+        if (caption) {
+          const note = document.createElement('div');
+          note.className = 'clerk-sent-note';
+          note.textContent = caption;
+          figure.appendChild(note);
+        }
+        const views = item.snapshots || {};
+        if (Object.keys(views).length) {
+          figure.appendChild(
+            view_link(
+              'Show this view',
+              'Return the views to this Snapshot; RETURN takes you back',
+              views
+            )
+          );
+        }
+        strip.appendChild(figure);
+      });
+      row.appendChild(strip);
     }
     if (Array.isArray(message.evidence) && message.evidence.length) {
       const sent = document.createElement('div');
@@ -597,7 +671,7 @@ export const render_clerk = async ({ model, el }) => {
   // ---- evidence links ------------------------------------------------------
   // Everything Clerk cites can be clicked to replay it in the linked widgets right
   // away: genes (Landscape colors + Clustergram row), clusters (Landscape
-  // highlight), gene lists in its work log, and views it defined ([Fig 1A]). The
+  // highlight), gene lists in its work log, and views it defined ([Clerk-Fig 1A]). The
   // scientist's own view is saved on the first click; RETURN restores
   // it. These requests aren't blocked while Clerk is answering.
   const send_now = (fields) => {
@@ -760,6 +834,10 @@ export const render_clerk = async ({ model, el }) => {
   };
   const describe_view = (view) => {
     const parts = [];
+    if (view.snapshot) {
+      const kinds = Object.keys(view.snapshot);
+      return `a saved view of the ${kinds.join(' and ')}`;
+    }
     const ls = view.landscape || {};
     if (ls.space) parts.push(`${ls.space} view`);
     if (ls.reset_view) parts.push('whole tissue');
@@ -772,6 +850,7 @@ export const render_clerk = async ({ model, el }) => {
     if (ls.clusters?.length) parts.push(`clusters ${ls.clusters.join(', ')}`);
     if (ls.genes?.length) parts.push(`genes ${ls.genes.join(', ')}`);
     const cg = view.clustergram || {};
+    if (cg.matrix) parts.push(`Clustergram: ${cg.matrix}`);
     if (cg.marker_level !== undefined) {
       parts.push(`Clustergram: ${cg.marker_level} markers per cluster`);
     }
@@ -792,7 +871,7 @@ export const render_clerk = async ({ model, el }) => {
     `<b>${esc(view.caption || `View ${id}`)}</b><br>${esc(describe_view(view))}` +
     `<br><span style="${HINT_STYLE}">Click to show in the widgets</span>`;
 
-  /** Link cited views ([Fig 1A](view:1A)) in rendered Markdown. */
+  /** Link cited views ([Clerk-Fig 1A](view:1A)) in rendered Markdown. */
   const link_views = (root, views, scope) => {
     root.querySelectorAll('a.clerk-view').forEach((link) => {
       const id = link.dataset.view;
@@ -815,12 +894,16 @@ export const render_clerk = async ({ model, el }) => {
         shown_clusters = view.landscape?.genes?.length
           ? []
           : view.landscape?.clusters || [];
-        follow({
-          apply_view: {
-            landscape: view.landscape,
-            clustergram: view.clustergram,
-          },
-        });
+        follow(
+          view.snapshot
+            ? { show_snapshot: view.snapshot }
+            : {
+                apply_view: {
+                  landscape: view.landscape,
+                  clustergram: view.clustergram,
+                },
+              }
+        );
         mark_shown();
       });
     });
@@ -1034,7 +1117,8 @@ export const render_clerk = async ({ model, el }) => {
   // Answers are Markdown; render_markdown escapes all text before adding its own
   // markup, so model output can't inject HTML.
   // "[MYH11]" without a link target: the brackets would show. Gene and cluster
-  // names are linked anyway, so drop them (figure links, "[Fig 1A](view:1A)", stay).
+  // names are linked anyway, so drop them (figure links, "[Clerk-Fig 1A](view:1A)",
+  // stay).
   const unbracket = (text, genes = []) => {
     const known = new Set(
       [...genes, ...(model.get('cluster_names') || [])].map((name) =>
@@ -1237,7 +1321,22 @@ export const render_clerk = async ({ model, el }) => {
     return wrapper;
   };
 
+  const renderCaption = () => {
+    messagesPane.replaceChildren(
+      markdown(model.get('caption') || '', {
+        genes: model.get('caption_genes') || [],
+        views: model.get('caption_views') || {},
+        scope: 'caption',
+      })
+    );
+    mark_shown();
+  };
+
   const renderMessages = () => {
+    if (caption_mode) {
+      renderCaption();
+      return;
+    }
     const messages = model.get('messages') || [];
     const pending = model.get('pending');
     messagesPane.innerHTML = '';
@@ -1471,6 +1570,50 @@ export const render_clerk = async ({ model, el }) => {
     }
   };
 
+  // ---- sent Snapshots ------------------------------------------------------
+  const renderTray = () => {
+    tray.replaceChildren();
+    const items = model.get('attachments') || [];
+    tray.hidden = !items.length;
+    items.forEach((item) => {
+      const box = document.createElement('div');
+      box.className = 'clerk-tray-item';
+      box.title =
+        [item.title, item.note].filter(Boolean).join(': ') || 'Snapshot';
+      if (item.thumb) {
+        const img = document.createElement('img');
+        img.src = `data:image/png;base64,${item.thumb}`;
+        img.alt = item.title || 'Snapshot';
+        box.appendChild(img);
+      }
+      const name = document.createElement('div');
+      name.className = 'clerk-tray-name';
+      name.textContent = item.title || item.note || item.widget || 'Snapshot';
+      box.appendChild(name);
+      const remove = document.createElement('button');
+      remove.className = 'clerk-tray-remove';
+      remove.textContent = '×';
+      remove.title = "Remove: don't send this Snapshot";
+      remove.addEventListener('click', () => {
+        // Allowed while Clerk answers: it changes only the next question.
+        requestCounter += 1;
+        model.set('request', {
+          id: `${Date.now()}-${requestCounter}`,
+          remove_attachment: item.id,
+        });
+        model.save_changes();
+      });
+      box.appendChild(remove);
+      tray.appendChild(box);
+    });
+    if (items.length) {
+      const hint = document.createElement('div');
+      hint.className = 'clerk-tray-hint';
+      hint.textContent = `${items.length} Snapshot${items.length > 1 ? 's' : ''} will go with your next question, with ${items.length > 1 ? 'their notes' : 'its note'}.`;
+      tray.appendChild(hint);
+    }
+  };
+
   // ---- traitlet listeners ------------------------------------------------
   const onPending = () => {
     renderMessages();
@@ -1478,10 +1621,14 @@ export const render_clerk = async ({ model, el }) => {
   };
   const listeners = [
     ['change:briefing_label', renderEvidence],
+    ['change:attachments', renderTray],
     ['change:cluster_names', renderMessages],
     ['change:cluster_labels', renderMessages],
     ['change:can_restore', () => sync_back()],
     ['change:messages', renderMessages],
+    ['change:caption', renderMessages],
+    ['change:caption_views', renderMessages],
+    ['change:caption_genes', renderMessages],
     ['change:pending', onPending],
     ['change:model', modelPicker.sync],
     ['change:effort', effortPicker.sync],
@@ -1492,6 +1639,7 @@ export const render_clerk = async ({ model, el }) => {
   effortPicker.sync();
   sync_kernel();
   renderEvidence();
+  renderTray();
   renderMessages();
   resize_observer?.observe(container);
 

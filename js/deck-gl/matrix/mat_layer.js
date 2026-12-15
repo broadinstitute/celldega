@@ -16,7 +16,11 @@ import {
   clear_dendro_hover,
   dendro_highlight_alpha_factor,
 } from './dendro_layers';
-import { get_mat_layers_list, get_matrix_body_layer_id } from './matrix_layers';
+import {
+  get_mat_layers_list,
+  get_matrix_body_layer_id,
+  select_tile,
+} from './matrix_layers';
 
 const mat_layer_get_fill_color = (d, viz_state) => {
   const alpha_factor =
@@ -104,6 +108,10 @@ const mat_layer_onclick = (event, deck_mat, layers_mat, viz_state) => {
     row_entity_full: viz_state.row_entity,
     col_entity_full: viz_state.col_entity,
   };
+
+  // Outlined in blue: what linked views now show (e.g. a Yearbook, the
+  // cluster's cells ranked by the gene).
+  select_tile(viz_state, row_index, col_index);
 
   // Update the clustergram store with selected cell info
   if (viz_state.obs_store?.selected_cell) {

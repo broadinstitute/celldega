@@ -12,7 +12,7 @@ const source = fs
   .replace(/^export (const |function )/gm, '$1');
 const updateExpression = new Function(`
   const options = { fetch: {} };
-  const get_arrow_table = async () => ({});
+  const fetch_arrow_table = async () => ({});
   const getGeneExpressionColumns = () => ({
     cell_names: ['a', 'b', 'c'], cell_exp: [10, 10, 10]
   });

@@ -5,6 +5,7 @@ import {
 } from '../read_parquet/table_accessors';
 import { hexToRgb } from '../utils/hexToRgb';
 
+import { dataset_cluster_counts } from './dataset_cells';
 import { options } from './fetch_options';
 
 export const update_meta_cluster = (cats, new_meta_cluster) => {
@@ -50,10 +51,16 @@ export const set_cluster_metadata = async (viz_state) => {
 
     // find the index of count in viz_state.cats.meta_cluster_attr
     const count_index = viz_state.cats.meta_cluster_attr.indexOf('count');
+    // One AnnData covering several datasets: count the dataset on screen.
+    const dataset_counts = dataset_cluster_counts(viz_state);
 
     for (const cluster_name in viz_state.cats.meta_cluster) {
       const raw = viz_state.cats.meta_cluster[cluster_name][count_index];
-      const value = raw !== undefined ? Number(raw) : 0;
+      const value = dataset_counts
+        ? (dataset_counts.get(String(cluster_name)) ?? 0)
+        : raw !== undefined
+          ? Number(raw)
+          : 0;
 
       viz_state.cats.cluster_counts.push({
         name: String(cluster_name),

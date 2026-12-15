@@ -2,6 +2,7 @@
 // in a plain web page behaves like `Landscape(...)` in a notebook.
 export const LANDSCAPE_DEFAULTS = {
   alignment: '',
+  grid_shape: [],
   base_url: '',
   base_urls: [],
   cell_attr: ['leiden'],
@@ -46,9 +47,39 @@ export const LANDSCAPE_DEFAULTS = {
 };
 
 /**
+ * `grid_shape` for Python's `grid` option, laying several datasets out side by
+ * side: `true` or `[rows, cols]` (0 or null in a dimension: as many as
+ * needed). Several attributes of one dataset are a Yearbook's portraits.
+ */
+const grid_values = ({ grid, base_urls }) => {
+  if (!grid) return {};
+  const count = Array.isArray(base_urls) ? base_urls.length : 0;
+  if (count < 2) {
+    throw new Error(
+      '[landscape] grid lays out several datasets (base_urls) side by side; ' +
+        'compare the attributes of one dataset in a Yearbook (color: [...]).'
+    );
+  }
+  const size = (n) => (Number(n) > 0 ? Math.round(Number(n)) : 0);
+  const [rows_in, cols_in] = Array.isArray(grid) ? grid : [];
+  let rows = size(rows_in);
+  let cols = size(cols_in);
+  if (!rows && !cols) cols = Math.ceil(Math.sqrt(count));
+  if (!rows) rows = Math.ceil(count / cols);
+  if (!cols) cols = Math.ceil(count / rows);
+  if (rows * cols < count) {
+    throw new Error(
+      `[landscape] grid=[${rows}, ${cols}] has room for ${rows * cols} tiles, but there are ${count}.`
+    );
+  }
+  return { grid_shape: [rows, cols] };
+};
+
+/**
  * Model values for `landscape(el, options)`, following the Python widget:
  * a `zarr_url` defaults to the Chromium technology and excludes `base_url`,
- * and `cluster_attr` is always one of the cell attributes.
+ * `cluster_attr` is always one of the cell attributes, and `grid` lays the
+ * datasets out (`grid_shape`).
  *
  * @param {object} options - Python Landscape arguments, e.g. `zarr_url`,
  *   `base_url`, `cluster_attr`, `cell_attr`, `ini_zoom`, `height`.
@@ -72,6 +103,7 @@ export const landscape_model_values = (options = {}) => {
   return {
     ...LANDSCAPE_DEFAULTS,
     ...options,
+    ...grid_values(options),
     technology,
     cluster_attr,
     cell_attr: [...new Set([...cell_attr, cluster_attr])],
@@ -79,4 +111,30 @@ export const landscape_model_values = (options = {}) => {
     pin_data: options.pin_data ?? options.pins ?? [],
     show_pins: Boolean(options.show_pins),
   };
+};
+
+/**
+ * A Yearbook of datasets' model as the Landscape's renderer reads it: the
+ * Landscape settings a Yearbook has no trait for (its initial camera, zoom
+ * limits, neighborhoods, ...) take the Landscape's defaults. Everything else is
+ * the model's own, so its listeners and messages reach the Yearbook.
+ *
+ * @param {object} model - The Yearbook's widget model.
+ * @returns {object} The model, reading `LANDSCAPE_DEFAULTS` for missing values.
+ */
+export const yearbook_landscape_model = (model) => {
+  // A widget model reads a missing value as undefined, a web page's as null.
+  const get = (name) => {
+    const value = model.get(name);
+    return value == null && name in LANDSCAPE_DEFAULTS
+      ? LANDSCAPE_DEFAULTS[name]
+      : value;
+  };
+  return new Proxy(model, {
+    get(target, prop) {
+      if (prop === 'get') return get;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 };

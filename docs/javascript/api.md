@@ -3,7 +3,7 @@
 The JavaScript component of Celldega is used within the Jupyter Widgets framework to provide interactive visualization in the context of a Jupyter notebook but can also be used as a standalone JavaScript library.
 
 
-## Visualizations without Python: `landscape`, `clustergram`, and `link_models`
+## Visualizations without Python: `landscape`, `clustergram`, `enrich`, and `link_models`
 
 `landscape` and `clustergram` render Celldega visualizations in a plain web
 page, without a Python kernel, from data on any static file server that allows
@@ -79,6 +79,31 @@ Standalone SNAP uses this export, and Python saves the same PNG metadata record
 alongside a human-readable Markdown companion. See
 [Portable Snapshots](saved-views.md#reopen-a-png-as-an-interactive-visualization).
 The earlier `celldega.screenshot_png()` spelling remains a compatibility alias.
+
+### `enrich(el, options)`
+
+An Enrich panel: gene-set enrichment of a gene list against Enrichr libraries,
+looked up in the browser. The options are `gene_list` (`string[]`, the genes to
+look up first), `library` (`'CellMarker_2024'` by default) and `libraries` (the
+ones offered in its menu), `num_terms` (50), `background_list`, and `width` and
+`height` (650; a `width` of 0 fills the container). It returns the panel's
+`model` and a `finalize()` method. Link it to a Clustergram as Python's
+`spatial_clustergram(..., enrich=True)` does:
+
+```javascript
+const enrich = await celldega.enrich(document.getElementById('enrich'));
+
+// Selected gene groups are looked up; Enrich's CLEAR empties the selection.
+clustergram.model.set('row_enrich_enabled', true);
+celldega.link_models(clustergram.model, 'enrichment_genes', enrich.model, 'gene_list');
+celldega.link_models(enrich.model, 'gene_list', clustergram.model, 'enrichment_genes');
+// A clicked term's genes turn blue; a clicked gene is zoomed to.
+celldega.link_models(enrich.model, 'term_genes', clustergram.model, 'highlighted_genes');
+celldega.link_models(enrich.model, 'focused_gene', clustergram.model, 'focused_gene');
+```
+
+[Linked visualizations](../visualizations/linked/index.md) lists what each
+visualization sends and responds to.
 
 ### `link_models(source, source_key, target, target_key)`
 
@@ -199,6 +224,38 @@ Updates the view state of the Deck.gl visualization.
 
 ##### Behavior
 - Adjusts the viewport and reconfigures layers based on the new view state.
+
+---
+
+#### `set_view`
+
+Moves the camera at once: one frame of a move under way, such as an animation's.
+
+##### Parameters
+- **`view`** (`Object`): `target` and/or `zoom` (orbit views: also `rotationOrbit`,
+  `rotationX`), as the `view` of `apply_state`.
+
+##### Behavior
+- Loads nothing for the views passed through. End the move with
+  `apply_state({view})`, which loads the transcripts, cell boundaries and bar
+  charts of the view it rests on.
+
+---
+
+#### `pick`
+
+Finds what the Landscape draws at a place in its view.
+
+##### Parameters
+- **`x`**, **`y`** (`number`): The place, in pixels from the view's top left.
+- **`radius`** (`number`, optional): How far from it to look, in pixels. Default: `0`.
+- **`layers`** (`string[]`, optional): `'transcripts'` and/or `'cells'`. Default: every layer drawn.
+
+##### Returns
+- `{layer, name, x, y}` for the nearest object found, or `null`: `layer` is
+  `'transcripts'`, `'cells'` or a deck.gl layer id; `name` is a transcript's gene
+  or a cell's name; `x`, `y` say where it is drawn (the middle of a transcript or
+  of a cell's dot), in pixels from the view's top left.
 
 ---
 

@@ -65,7 +65,13 @@ the same state and Snapshot APIs; their `view` also supports orbit rotation.
 ### `get_state(options)`
 
 What the Landscape shows. `options.max_bars` caps the per-cluster and per-gene counts
-(25 by default).
+(25 by default). `options.available: true` adds `available`: what the setters can be
+given here, as the controls offer it. It holds `spaces` (the views this Landscape
+has), `clusters` (`{attribute, names, total, truncated}`: up to 200 names of what
+cells are shown by, their clusters unless `attribute` names another), and, where
+there are any, `datasets` (the names of several datasets), `cell_attributes`
+(`[{value, label, kind}]`, the other cell attributes and label sets) and
+`image_sources`. Clerk asks for it so its requests use only names the Landscape has.
 
 ```json
 {
@@ -84,12 +90,19 @@ What the Landscape shows. `options.max_bars` caps the per-cluster and per-gene c
 ```
 
 - `space`: `"spatial"`, `"umap"` or `"xy"`.
+- `dataset`: only with several datasets, the one shown (in focus, of datasets side
+  by side): `{index, name, total}`. The clusters, genes and cells of the state, and
+  the cells a change names, are that dataset's.
 - `color_by`: `"cluster"`, a gene, or `"GENE1 + GENE2"` for several genes.
 - `viewport`: values shown by the cluster and gene bar charts. In UMAP/XY,
   `gene_summary` records whether genes are a viewport estimate (`mode: "estimate"`),
   whole-dataset values with all cells visible (`"whole"`), or a whole-dataset fallback
   (`"dataset"`); it also records scope, known units and status. Without this metadata,
   do not assume the gene values are measured within the current field of view.
+  Zoomed in far enough that a tissue view draws single transcripts and cell
+  boundaries, `close_up` holds how many of each it has loaded for the view
+  (`{transcripts, cell_boundaries}`, both 0 while they load), and the bar-chart
+  values count this view alone; zoomed out there is no `close_up`.
 
 ### `apply_state(changes)`
 
@@ -98,6 +111,7 @@ Returns a promise of short descriptions of what changed, for example
 
 | Key | Value | Like |
 | --- | --- | --- |
+| `dataset` | with several datasets, the one to show: its name (as `get_state` gives it) or its position from 0 | the dataset menu, or bringing a dataset into focus among datasets side by side; it shows before the other changes, which are then about it |
 | `space` | `"spatial"`, `"umap"` or `"xy"` | the SPATIAL / UMAP / XY buttons |
 | `clusters` | cluster names; `[]` clears the selection | clicking (and shift-clicking) cluster bars |
 | `genes` | gene names (up to 20); `[]` returns to cluster colors | the comma-separated gene search |
@@ -106,7 +120,7 @@ Returns a promise of short descriptions of what changed, for example
 | `selected_cells` | exact cell IDs; `[]` clears them | selecting cells |
 | `xy` | `{"genes": ["GENE1", "GENE2"], "scale": "linear"}`; 0–2 genes, scale `linear` or `log1p` | XY axes and scaling |
 | `reset_view` | `true` | the initial view |
-| `layers` | booleans for `image`, `cells`, `transcripts`, `neighborhoods` | IMG / CELL / TRX / NBHD visibility |
+| `layers` | booleans for `image`, `cells`, `transcripts`, `neighborhoods`, and `transcripts_on_demand` | IMG / CELL / TRX / NBHD visibility. At intermediate zoom, where a click on TRX loads the transcripts in view, `transcripts: true` loads them; `transcripts_on_demand` says so apart from showing the layer (a saved view records both) |
 | `channels` | `{channelName: {visible, intensity}}` | image channel toggles and sliders; intensity is 0–100 |
 | `sliders` | `{cell, nbhd, trx: {size, opacity}}` | layer size/opacity sliders; only available sliders are accepted |
 | `image_source` | `"primary"` or `"he"` | the image source selector; H&E must be available |
@@ -122,8 +136,13 @@ await landscape.apply_state({
 
 `get_state()` returns these four layer fields in the same shape. Channel visibility
 is preserved independently of the master image toggle. Cell and neighborhood slider
-values range from 0–100. Transcript `opacity` ranges from 0–150; `size` uses the
-dataset's slider range (100 times its transcript size scale). Both transcript modes
+values range from 0–100. Transcript `opacity` ranges from 0–150. Transcript `size`
+is the TRX slider's position, a hundredth of the transcripts' radius in image
+pixels: a gene selection slides it to 200, and the slider goes to three times that, so
+up to 600 close up. While transcripts are loaded on demand at intermediate zoom
+(`transcripts_on_demand`), both are larger by the square root of
+`intermediate_zoom_limit` (3 by default: a selection slides to 600, and the
+slider goes to 1,800). Both transcript modes
 are saved, including the inactive mode. Older single-mode transcript sliders use
 `trx: {value: ...}` instead. Fields describe the available controls, so do not assume
 every dataset exposes the same channels or layers.
@@ -322,6 +341,13 @@ request_id = cgm.apply_request_id
 cgm.get_apply_result(request_id)  # {"event": "applied", "done": [...]} or apply_error
 ```
 
+To check a change without making it, pass `dry_run=True`: Python validates it and
+returns what it would do, and nothing is sent to the browser.
+
+```python
+landscape.apply_state({"genes": genes, "space": "umap"}, dry_run=True)
+```
+
 `get_apply_result` returns `None` while pending and never substitutes another
 request's result; `restore_snapshot` returns a request id to check the same way.
 `apply_capture_id` and `apply_error` remain available for observers. Code that runs
@@ -335,6 +361,20 @@ and timeouts never acknowledge success; they can leave partial changes, and time
 does not cancel pending browser work. Recapture before treating the outcome as
 evidence. Ordinary camera/reorder style animations may still need to settle before
 comparing PNG pixels.
+
+`apply_state({view})` answers once the transcripts, cell boundaries and bar charts
+of the new view have loaded. To animate the camera on a web page, move it frame by
+frame with the Landscape's `set_view(view)` (the same `view`), which moves it at
+once and loads nothing, and end with `apply_state({view})`; `viewport.close_up` in
+`get_state()` then says what the view has loaded.
+
+A web page can also ask a Landscape what it draws at a place in its view:
+`pick({x, y, radius, layers})`, with `x` and `y` in pixels from the view's top
+left, returns `{layer, name, x, y}` for the nearest transcript or cell within
+`radius` pixels (`layer` is `'transcripts'` or `'cells'`, `name` the transcript's
+gene or the cell's name, and `x`, `y` where it is drawn), or `null`. `layers`
+(`['transcripts']`, `['cells']`) limits what is looked for. The docs' Landscape
+demo uses it to point at a transcript and show its tooltip.
 
 ### Coverage boundaries
 

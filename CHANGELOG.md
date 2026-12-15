@@ -4,21 +4,547 @@ All notable changes to Celldega are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) conventions and
 [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.30.0] - 2026-12-15
+
+### Breaking
+
+- **`celldega.set` and `celldega.dataset` follow AnnData and Scanpy:** a
+  `SetCollection` or `DatasetCollection` only holds data, and the functions of
+  its module compute on it and add their results to it.
+  `calc_signature(sets, adata, ...)`, `calc_population(sets, adata, ...)` and
+  `calc_overlap(sets, other=None, ...)` replace the methods of the same names,
+  with the same arguments and results: `clust.calc_signature(adata, ...)`
+  becomes `dega.set.calc_signature(clust, adata, ...)`, and
+  `dset.calc_population(adata, ...)` becomes
+  `dega.dataset.calc_population(dset, adata, ...)` (also `calc_signature`).
+  `NeighborhoodCollection` already worked this way, with the functions of
+  `celldega.nbhd`. `concat_sets` now names a collection without a `name` by its
+  `set_col` (it was `set0`, `set1`, ...), and raises an error when two
+  collections would share a name.
+
+### Added
+
+- **`celldega.enrich(el, options)` for web pages:** an Enrich panel without
+  Python, linked to a Clustergram and a Landscape with `link_models`, as
+  `spatial_clustergram(..., enrich=True)` links them in a notebook.
+- **A Clustergram with several matrices:** `Clustergram(matrix={"Gene
+  expression": expression, "Neighborhood enrichment": enrichment})` shows
+  different matrices about the same objects (for example clusters by genes, and
+  clusters by clusters) in one Clustergram, switched with a small MAT dropdown or
+  `active_matrix`, in the browser with no kernel needed. Each matrix keeps its own
+  zoom, order and marker level; cell-type labels follow the clusters onto every
+  axis of clusters. The web page API takes `clustergram(el, {matrices: [{name,
+  url}]})`.
+- **`Matrix(description=...)`:** what a matrix's values are and how to read them,
+  saved with `write_zarr`, shown when hovering its name in the dropdown, and read
+  by Clerk.
+- **Clerk reads every matrix:** with each question Clerk gets the list of the
+  Clustergram's matrices with their descriptions, the one on screen as before,
+  and the others summarized from their Matrix objects (a clusters by clusters
+  matrix whole). Its views and actions can switch matrices (`"matrix": name`), a
+  gene link switches to the matrix that has the gene, and marker lookups work
+  whichever matrix is shown.
+- **Selecting cells by their spatial neighbors:** `Selector.neighbors(column,
+  value)` counts (or, with `stat="fraction"`, shares) each cell's neighbors in a
+  category, from a neighbor graph in `adata.obsp` such as Squidpy's. Clerk is told
+  when its AnnData has one and can select, for example, a cluster's cells touching
+  another cluster for the Yearbook; the graph's values stay in the kernel.
+- **Stacks, rows and columns, drawn by Celldega:** `dega.viz.Stack([landscape,
+  yearbook])` (or `dega.viz.stack`) puts several widgets of one kind (spatial
+  views, data, or information panels) in one place with a small switch
+  (LANDSCAPE | YEARBOOK), one shown at a time; `dega.viz.Row` and `Column` put
+  widgets side by side or one under another. Celldega draws them itself, so they
+  need no ipywidgets boxes, layouts or links, and a widget's `layout` sizes its
+  place. `spatial_clustergram` takes a Stack in place of a spatial widget and links
+  the Clustergram, Enrich and Clerk to each widget in it; a sidecar Clerk and an
+  Enrich share a stack (CLERK | ENRICH) in the room the row leaves (240 to 480
+  px). Hidden widgets stay rendered, a widget comes forward when a link, pin or
+  Snapshot opens a view in it or when Clerk changes it, and it all works without
+  a kernel (the web page API has `stack(el, labels)`). A Clerk link brings
+  forward the widget it changes (a gene link shows the Landscape in place of a
+  Yearbook), and **Return** shows what was shown before. A stack keeps the width
+  of the widget it shows, so a row too wide for the notebook scrolls instead of
+  cutting it off. Clerk notes a hidden view instead of capturing it.
+  `Enrich(width=0)` fills its column.
+- **Captions:** `dega.viz.caption(text, views, landscape=..., clustergram=...)`
+  is a paragraph under a figure whose gene, cluster and view links change the
+  figure: a Clerk panel in caption mode (`Clerk(mode="caption")`), with no AI and
+  no kernel needed. Views can be Clerk-style settings or Snapshots.
+- **Relations matched by name:** `collection.add_relation(key, values,
+  labels=...)` stores a square relation between a collection's observations (such
+  as Squidpy's neighborhood enrichment z-scores between a SetCollection's sets),
+  matching rows and columns by name rather than position, which a tool's own
+  order would otherwise silently mislabel.
+- **Multiverse Yearbook:** `Yearbook(base_url=url, adata=adata,
+  multiverse=[...])` views one dataset across a multiverse of analysis
+  approaches: a portrait per cell attribute, each showing the whole dataset
+  colored by one result, such as clusterings at several resolutions or the
+  domains of several spatial-domain methods. Each portrait is titled with its
+  attribute and category count (a dict, `multiverse={title: attribute}`, titles
+  them), and hovering a cell lists its category in every portrait. A list of
+  several `color` attributes means the same. Match the attributes' colors first
+  (`dega.set.match_colors`), since categories of different runs are unrelated.
+  Transcripts and cell boundaries are drawn in every portrait, so the portraits
+  share half the tiles one Landscape loads at a time (50) rather than each
+  loading as many, which could crash the page: two portraits load them under 13
+  tiles in view each, three under 8 and four under 6 (at least 5, however many
+  portraits).
+- **Yearbook portraits of datasets:** `Yearbook(entity="dataset")` shows a
+  whole dataset in each portrait instead of a cell, and its portraits share one
+  camera: pan or zoom one and they all follow, each on its own dataset. Several
+  datasets, a list of `base_url`, show one portrait per dataset, such as the
+  sections of a cohort: only the dataset in focus loads transcripts and
+  boundaries, and zooming in on another, or clicking one of its cells, focuses
+  it. `multiverse` or several datasets imply `entity="dataset"`; the grid is as
+  square as fits unless `rows` or `cols` set it. A portrait of a dataset works
+  like a Landscape, and `spatial_clustergram` links it to a Clustergram in the
+  browser, as it links a Landscape. A Snapshot of a multiverse Yearbook, or of
+  portraits of datasets, records what its portraits show (`entity`, the
+  attributes and their titles, the datasets and the grid), and
+  `dega.viz.from_png` reopens it as the same Yearbook, on the dataset that was
+  in focus.
+- **Yearbook cells from several datasets:** `Yearbook(base_url=[...],
+  entity="cell")` shows portraits of cells from one dataset at a time. The
+  dataset shown is named under the IMG row; picking another there, or setting
+  `dataset_index`, shows that dataset's cells, found again by the query (or at
+  random). With `cell_name_prefix`, `cells` and `selection` name cells of any
+  dataset, and each dataset shows its own. The cells checked for review are
+  kept per dataset.
+- **Landscape grids:** `Landscape(grid=True)`, or `grid=(rows, cols)` with
+  `None` for as many as needed, lays several datasets (a list of `base_url`s)
+  out side by side under one camera, a group landscape: only the focused one
+  loads transcripts and boundaries, and zooming in on another, or clicking it,
+  focuses it. The web page API takes `landscape(el, {grid: [rows, cols]})`.
+  Selected genes color every dataset's cells on one scale: full opacity is set
+  by the largest expression (of several genes, the largest per-cell sum) in any
+  of the datasets, so equal expression looks the same in each, whichever is in
+  focus, and the TRX slider rescales them all. Newly selected genes load in
+  every dataset at once, with a loading mark over each dataset while its own
+  expression loads, and the datasets take the genes together once every one
+  has loaded: until then each keeps the colors it had, so none is drawn on a
+  scale that a later dataset would change. A dataset without the genes does
+  not hold the others back, and the wait ends after 20 seconds, or sooner while
+  `apply_state` or a view being opened has less time left: the datasets that
+  have loaded are then colored and the change acknowledged, before it could be
+  reported as timed out. A dataset whose request failed is not colored as if
+  it expressed nothing: it is asked again after 3 and after 10 seconds while
+  the genes stay selected, and after that when the genes are selected again.
+  Shown by
+  another cell attribute of an AnnData covering the datasets, every dataset's
+  categories have a color, also those the focused dataset lacks. A Yearbook's
+  portraits of datasets do the same, each mark in its dataset's portrait. A
+  Snapshot of a group landscape records its grid and the dataset in focus, and
+  `dega.viz.from_png` (or `celldega.from_png` on a web page) reopens the
+  datasets side by side on that dataset.
+- **The dataset a Landscape shows is a setting:** `apply_state({"dataset":
+  "P2"})` (a dataset's name, or its position from 0) shows another dataset of a
+  Landscape of several, in Python and on a web page: it brings the dataset into
+  focus in a group landscape or a Yearbook of datasets, and picks it in the
+  dataset menu otherwise. It is applied before the other settings of a
+  request, which are then about that dataset. A saved view records the dataset
+  it was taken of and opens on it; before, a view of any dataset but the first
+  was refused as not matching the loaded data. `get_state({available: true})`
+  lists the `datasets`. Clerk is not offered the setting: its requests are
+  checked against the dataset shown, so it asks you to bring another into view.
+- **Datasets by name:** `Landscape(base_url=folder, datasets=["P1", "P2"])`,
+  and the same for a `Yearbook`, finds each dataset's DegaFiles in the folder
+  under its name, or where its name replaces `{dataset}` in `base_url`
+  (`"https://host/cohort/{dataset}/degafiles"`). The names label the datasets
+  and are the prefixes `cell_name_prefix` looks for.
+- **Dispute:** `dega.set.calc_dispute(sets, reference, adata=adata)` counts,
+  for each cell, the sources that dispute its reference set, such as its
+  consensus neighborhood: those that pair the cell's set with another reference
+  set, or with none. `adata.obs["dispute"]` gets the counts as categories
+  (`"0"`, `"1"`, ...), colored from no dispute to the most dispute found
+  (viridis), for a Yearbook portrait or the Landscape's attribute menu under
+  CELL.
+- **Consensus sets across Yearbook portraits:** a linked Clustergram selection
+  that spans the portraits' attributes shows each portrait its own categories,
+  so a branch of a domain-by-domain overlap Clustergram shows each method's
+  member domains in that method's portrait. Sets named `<source>::<set>`, as
+  `celldega.set.concat_sets` names them, go to their source's portrait
+  (`graphst::3` to the portrait of `graphst` or `domain_graphst`), so methods
+  that reuse domain ids work too. A portrait none of the sets belong to, such as
+  the consensus neighborhoods' (left out of the Clustergram because they are
+  made from the domains in it), shows the neighborhoods the selected domains are
+  paired with, one or several, from the Clustergram category track named after
+  its attribute (the `key_added` of `match_colors`). Without such a track, a
+  portrait of an attribute the Clustergram doesn't compare keeps all its cells,
+  for reference, while the portraits of the sources it compares (such as
+  clusterings at several resolutions) show only their own selected sets.
+- **Matching colors:** `dega.set.match_colors(sets, reference, adata=adata)`
+  colors sets so that the sets that match across sources look alike, in every
+  portrait of a Yearbook and in a Clustergram, for example the domains of
+  several methods, or the clusters of several Leiden resolutions
+  (`reference="leiden_1"`). Each source's sets are paired
+  one to one with the reference's sets (such as consensus sets) by the
+  intersection over union of their cells and take their partner's color; sets
+  with no partner get colors of their own, shared with the matching sets of
+  other sources. The colors are written to `adata.uns[f"{column}_colors"]`, and
+  `sets.obs` records each set's color and partner.
+- **Regions of nearby cells:** `dega.nbhd.find_regions(adata, cells)` links the
+  given cells (a mask, or ids such as a `celldega.select` selection's) that lie
+  within a radius of each other (default three times `dega.nbhd.cell_spacing`,
+  the median distance to a cell's nearest neighbor) and returns each connected
+  group of at least `min_cells` as a region: its outline, size, center, area,
+  elongation (round, or a band or vessel), cells and, with `groupby`, the
+  composition of all the cells inside it.
+- **Clerk finds structures in the tissue:** with an AnnData that has cell
+  positions (`Clerk(adata=...)` or a linked Landscape's), Clerk can look up where
+  cells chosen by a `celldega.select` query gather (`lookup.regions`, run in the
+  kernel with `find_regions`), reads each region's size, center, shape and
+  cluster mix (never cell values or positions), and shows one with
+  `"zoom_to": {"region": "R1"}` or `"selected_cells": {"region": "R1"}`. Cited
+  views keep the region's cells. With a Landscape of several datasets, Clerk is
+  told which dataset is shown, and a region of another dataset is refused by
+  name (cells are found by name in the dataset shown, and datasets may reuse
+  cell names).
+- **Sending Snapshots to Clerk:** in a widget linked to Clerk, SNAP's dialog has
+  SEND TO CLERK. The Snapshot is saved in Clerk's folder and waits, with its
+  note, above Clerk's question box (× removes one); several go with the next
+  question, which shows them, and Clerk receives each image, note and the state
+  of the view when it was taken. `clerk.attach(path_or_snapshot, note)` does the
+  same from Python; at most `Clerk.MAX_ATTACHMENTS` (6) wait at a time. A sent
+  Snapshot of a multiverse Yearbook, or of portraits of datasets, is described
+  to Clerk as what it is: its portraits (the attributes and their titles, or
+  the datasets), then the view they share.
+
+### Changed
+
+- **The Yearbook's query box matches its control panel:** CLUSTER and GENE
+  inputs over QUERY | CLEAR in the panel's capitals, with the page controls in
+  one line under them (◀ 1 / 8 ▶ START MID END) instead of a column of their
+  own. QUERY is blue while the boxes hold a query not yet run and gray once it
+  has. On a web page, `celldega.yearbook` also gives `get_replay_state`,
+  `apply_state` and `get_state`, as the Landscape and Clustergram do, and
+  `update_zoom(zoom)`.
+- **The Celldega logo stays in the control panel's top-right corner:** small,
+  in the Landscape, CellCloud, Yearbook and Clustergram, whatever the panel's
+  width; a panel narrower than its controls scrolls them under it.
+- **Clerk's settings come from one table** (`celldega.clerk.settings`): the
+  list in its prompt, the settings a request may hold and the settings a cited
+  view may hold are generated from it, and a test fails when a widget gains an
+  `apply_state` key the table lacks. Clerk is now told each setting's limits
+  and the names the session has (the Landscape's clusters, views, cell
+  attributes and label sets, and the Clustergram's columns), and it is offered
+  settings it could not use before: `cell_attribute`, `xy`, `layers`,
+  `image_source` and `channels` on the Landscape, `order`, `crop`, `dendrogram`
+  and `selection` on the Clustergram, and `sliders`, `selected_cells`, the
+  Clustergram's camera (`view`) and `annotations`: Clerk can set everything the
+  setters take. A request is refused when it would change or clear a Clustergram
+  label the scientist set. Cited views and captions may also set
+  `cell_attribute`, `xy` and `sliders`. Clerk now also reads the Landscape's
+  sliders and selected-cell count, and the Clustergram's camera, crop and
+  dendrogram cut. While cells are shown by another attribute, Clerk is told to
+  send `cell_attribute` with that attribute's category names (`clusters` alone
+  names the clusters), and a refusal for leaving it out says so.
+- **`apply_state(changes, dry_run=True)`** on a Landscape or Clustergram checks
+  a change and returns what it would do, without changing anything.
+- **A saved view says whether transcripts were loaded on demand:** its
+  `layers` have `transcripts_on_demand`, true when a click on TRX had loaded
+  transcripts and cell boundaries at intermediate zoom. A view saved at
+  intermediate zoom without them now reopens without them; before, it reopened
+  as if TRX had been clicked, loading every tile in view. `layers:
+  {"transcripts": true}` alone still loads them there, as do views saved
+  before the flag, and `transcripts_on_demand` can be set on its own.
+- **A Landscape's state says what a close-up view has loaded:** zoomed in far
+  enough for single transcripts and cell boundaries, `get_state().viewport` has
+  `close_up`, the numbers of `transcripts` and `cell_boundaries` loaded for the
+  view (both 0 until its tiles arrive), so a script can wait for them before
+  describing or capturing the view.
+- **`set_view(view)`** on a Landscape (web page API) moves the camera at once,
+  as one frame of an animation, without loading what the views passed through
+  hold; `apply_state({view})` ends the move and loads the view it rests on.
+- **`pick({x, y, radius, layers})`** on a Landscape (web page API) says what it
+  draws at a place in its view: the nearest transcript (by its gene) or cell (by
+  its name) within `radius` pixels, and where it is drawn.
+- **Selected genes' transcripts are larger, and can be made larger still:**
+  selecting a gene now slides the TRX slider to twice the size it did (a radius
+  of two image pixels, so that a few genes' transcripts show in a view of many
+  cells), and the slider, which ended there, goes on to three times that. The same
+  holds with transcripts loaded on demand at intermediate zoom, where both sizes
+  are three times larger. `apply_state`'s `sliders: {trx: {size}}` takes the
+  same range (a selection sets 200; up to 600 close up), a size set that way is
+  not overridden by the slide a selection starts, and one set while zoomed out
+  now reaches the transcripts. The Yearbook's TRX slider keeps its range.
+- **Compared genes' colors are easier to tell apart:** the colors given to two
+  or more selected genes were well separated only for the first four (the
+  fifth was close to the first, and the next four were pastels). The first
+  four are unchanged; the rest were chosen again by measurement, so that any
+  two of the first ten differ clearly, also for red-green color-blind viewers.
+  A gene selected again within a second of leaving the gene bars no longer
+  keeps a faded label there.
+- **`get_state({available: true})`** on a Landscape adds what its setters can be
+  given: its views, cluster names, cell attributes and image sources. The state
+  of a Landscape of several datasets names the one shown (`dataset`: its
+  `index`, `name` and the `total`).
+- **The Clerk engine protocol is version 2:** `run_turn` asks its host to
+  `correct` the model after a refused `apply`, which may return `applied`
+  changes with its error (see the hosting guide).
+- **The linking helpers return a Celldega `Row` or `Column`** instead of an
+  ipywidgets `HBox` or `VBox` (`spatial_clustergram`, `landscape_yearbook`,
+  `landscape_yearbook_clustergram`, `clustergram_enrich`, `landscape_clerk`).
+  `.children` still lists their widgets, and `.widgets` lists those in their
+  stacks too, such as the Clerk and Enrich beside a Clustergram.
+- **anndata 0.12.7 or later** is required. Earlier 0.12 releases install
+  beside pandas 3 but cannot write its strings, so in an environment that
+  already had pandas 3, writing an AnnData, MuData or Zarr store failed;
+  anndata 0.12.7 keeps pandas below 3.
+- **The attribute the cells are shown by is named under CELL**, in small text
+  above the cell bars, with a ▾ to pick another, in the Landscape and the
+  Yearbook. It replaces the ▾ beside the CELL button, and shows only when there
+  is more than one attribute to pick from.
+- **The dataset shown is named under the IMG row**, in small text above the
+  image channels, with a ▾ to pick another, in a Landscape of several datasets
+  shown one at a time. It replaces the dropdown box at the end of the IMG row,
+  so that row no longer widens with the datasets' names; the image channels
+  give up one line of height instead.
+- **Clustergram clicks replace a linked Yearbook's query** instead of adding to
+  it: a cluster's column shows a random sample of its cells, a gene's row the
+  cells expressing it most, and a tile (now outlined in blue until the next
+  click) the cluster's cells ranked by the gene. The query's other settings, such
+  as `max_cells`, stay. A row of clusters (as in a clusters-by-clusters matrix)
+  names a cluster, not a gene.
+
+- **The Yearbook's query box and page controls lead its control panel**, and show
+  the query it opened with, so a narrow Yearbook (e.g. one sharing a stack with a
+  Landscape) keeps them in view; its gene search scrolls instead.
+
+- **A reopened Clerk conversation continues with its model and effort** (unless
+  the Clerk was given its own), as it does with its context.
+
+- **Clerk's links open a saved view in a resized widget** (e.g. a narrower
+  Landscape or shorter Clustergram since the case was saved), showing the same
+  place, as its links in saved notebooks and web pages already did.
+
+- **Clerk** now shows Claude the Yearbook's portraits: when a Yearbook is shown, its
+  image goes with the Landscape's screenshot (alone when the Yearbook stands in the
+  Landscape's place in a stack), so Clerk can read cell shapes and where transcripts
+  sit, for example to judge whether a gene's signal is spillover from a neighboring
+  cell. Before, Clerk saw only the Yearbook's query and cell list.
+
+- **Clerk labels the views it cites "Clerk-Fig 1A"** instead of "Fig 1A", so a
+  conversation shown in a paper or slide isn't read as citing that document's own
+  figures. Conversations saved earlier show the new label, in the panel and in
+  exported reports.
+
+- **Pre-releases load their own front end from the CDN:** an alpha, beta or
+  release candidate installed from PyPI (e.g. `0.30.0a1`) loads the matching npm
+  bundle (`celldega@0.30.0-alpha.1`) instead of embedding the local one in every
+  widget; editable checkouts keep using their local build.
 
 ### Fixed
+
+- **A gene whose expression fails to load is no longer shown as expressed by no
+  cell.** A failed request (a server error, a dropped connection) used to be
+  kept as a gene with zero expression, for as long as the page stayed open. A
+  failure is now told apart from a gene no cell expresses: the Landscape says
+  which genes it could not load ("Select again to retry"), keeps nothing of the
+  failed request, and asks again when the gene is selected again.
+- **A tile without a file is no longer logged as an error.** A tile at a
+  dataset's edge can hold transcripts and no cell boundaries, and so have no
+  cell-boundary file: the Landscape and the Yearbook drew nothing there, as
+  they should, and logged "Unexpected error occurred" for the server's 404. A
+  request that fails otherwise is still logged.
+- **The Yearbook's TRX and CELL buttons** no longer raise an error when they
+  turn their layer back on: they hid the neighborhoods, which a Yearbook does
+  not have.
+- **Clerk is told when a view change fails.** A request Clerk could not carry
+  out (an unknown cluster or setting, a gene the Landscape lacks) used to end
+  the turn with only "Couldn't do that" for you, and Clerk went on believing
+  the view had changed. Clerk now hears what went wrong and what did change,
+  and gets one chance to correct the request or say what it couldn't do. A
+  request it repeats is reported instead of ending the turn without a word,
+  and problems it wasn't told about go with your next question. Clerk is also
+  told that the lookups sent with a refused change were not run.
+- **Clerk's request is checked whole before any of it is applied.** A request
+  with a valid Clustergram change and an invalid Landscape one used to change
+  the Clustergram and then fail. Lookup counts that aren't numbers are
+  refused instead of raising an unexpected error, and Landscape cluster names
+  are checked where they are known (the browser highlights nothing for a name
+  it doesn't have, without an error). When one widget's browser refuses its
+  part, the conversation and Clerk both get what the other widget changed.
+- **Clerk and a Clustergram with several matrices:** selecting rows, columns or
+  a dendrogram group of a matrix other than the first was checked against the
+  first matrix's names and refused.
+- **Clerk can select a dendrogram group in a request** (`dendrogram_group`), as
+  in a cited view; it was offered only for views and refused in a request.
+- **Clerk reads what its actions produced:** the summary of an analysis
+  notebook that Claude Code ran, and the cell types it recorded, now go to
+  Clerk with the next question (only the one-line label did).
+- **Clerk is told what the Clustergram's value table leaves out** (it holds 25
+  rows and 20 columns), and which rows it asked about did not fit.
+- **Widgets open with what they draw first:** a Landscape colored by a column
+  other than `leiden` (such as `cluster_attr="dispute"`) could list category
+  codes (1, 2, 6, ...) in its legend and draw no cells, and a Landscape's
+  neighborhoods (`nbhd=`, `nbhd_edit=True`), a Yearbook's attributes, or a
+  Clustergram's manual categories could be missing. Some front ends draw a
+  widget before the updates sent after it opened arrive (JupyterLab with
+  jupyter-server-documents sends a cell's outputs apart from its widget
+  messages); these are now in the state each widget opens with.
+
+- **A Landscape of several datasets with one AnnData (`cell_name_prefix=True`)**
+  shows each dataset's own cell categories, UMAP positions, centroids and
+  cluster counts, on first load and after switching datasets. Before, wherever
+  the datasets' DegaFiles reuse cell names (IST DegaFiles name theirs `cell1`,
+  `cell2`, ... in every section), every dataset showed the last one's. The
+  `"<dataset>_"` prefix of each obs name is now matched to a dataset's name
+  (`dataset_names`, or a `base_url` entry's `short_label` or `label`) instead of
+  cut at the first `_`, so dataset names may contain `_`, and cells a linked
+  Clustergram selects stay in the dataset on screen. Where one dataset's name
+  starts another's (`a` and `a_b`), the longest name that starts an obs name is
+  its dataset's, in the browser as in Python. When no obs name starts
+  with a dataset's name, names are still cut at the first `_`, with a warning if
+  there are several datasets. The Yearbook and CellCloud read the prefixes the
+  same way. A dataset whose cells use several prefixes (its name and its
+  label, say) has them all read in the browser, and a widget made without an
+  AnnData (`cell_name_prefix=True` for a linked Clustergram's cell names)
+  records the names a prefix may be, so those names are split the same way.
+- **Switching datasets keeps the image hidden when IMG is off.** The image and
+  its black background came back with the next dataset, in the dataset menu
+  and in a group landscape's change of focus, while IMG stayed gray.
+- **Switching datasets draws the cells with an AnnData's UMAP.** With one
+  AnnData for several datasets that has a UMAP (`obsm["X_umap"]`), the dataset
+  switched to drew no cells, while its transcripts and boundaries still loaded:
+  in a group landscape on zooming in on another dataset, and in the dataset
+  menu on picking one. The cell layer kept the last dataset's id, so its
+  animated positions were not rebuilt for the new cells.
+
+- **Tooltips above the map's overlays:** the Landscape's tooltip was drawn
+  under the scale bar, and under the titles and frames of a Yearbook's
+  portraits of datasets.
+- **Clustergram rows of cell clusters show their whole names:** set names such
+  as `graphst::3` (from `concat_sets`) read in full. Only rows of features hide a
+  stacked matrix's `::modality` suffix (`CDH1::rna` shows as `CDH1`); before,
+  every row of a domain-by-domain overlap read as its source (`graphst`).
+
+- **Saved views of a Clustergram's other matrices open again:** its matrices share
+  the selected rows and columns, so a view of one (e.g. neighborhood enrichment)
+  could record genes selected on another and then fail with "unknown rows names".
+  Views now record only their own matrix's names, and ones saved before open
+  without the others'.
+
+- **`Matrix.write_zarr`** no longer fails when an axis's index is named like one
+  of its attribute columns (as a SetCollection's sets are).
+
+- **Clustergram:** long column labels (sub-cluster names, or a label annotated
+  as "4 (Normal)") shrink to fit the column label area instead of being cut off
+  at the top, down to a legible floor; short labels keep their size. A matrix
+  cropped to a few rows likewise keeps its row labels small enough to fit,
+  instead of growing them until each was shortened to "…".
 
 - **Clerk:** the panel keeps its hidden parts hidden when the page around it
   styles forms or buttons, so a docs notebook no longer shows the report-name
   form.
 
+- **Yearbook:** the Celldega logo sits in the gene search row, as in the
+  Landscape, instead of at the control panel's right edge, where a panel narrower
+  than its controls (e.g. 600 px) slid them under it. A saved Yearbook view (a
+  Clerk link, a pin, a Snapshot) opens in a Yearbook with another grid or canvas
+  size, for example one given more rows: the same cells, paged for this grid.
+
+- **Clerk:** a sidecar panel no longer runs 5 px past its column, which cut off
+  the end of its toolbar.
+
+- **Yearbook:** portraits of cells near a dataset's edge no longer request tiles
+  outside the dataset, which failed and were logged as errors.
+
 ### Documentation
 
+- **Group landscapes and multiverse Yearbooks:** the Visualizations overview
+  explains when to use a Landscape (one view; of several datasets, a group
+  landscape) or a Yearbook (portraits: a view each), for one dataset across a
+  multiverse of analyses (a multiverse Yearbook) or several datasets with one
+  result, and how a cohort analysis goes from the first to the second. The Landscape
+  guide covers `grid`.
 - Gallery pages put all their text above the visualization; long notes fold
   into collapsible blocks.
 - The Atera kidney Clerk case is listed in the gallery, reading its case folder
   from Hugging Face, and a brief notebook (`Atera_Kidney_Clerk_Case`) reopens
-  the same case in Python.
+  the same case in Python, its Landscape and a Yearbook sharing a stack (TISSUE |
+  CELLS) beside the Clustergram, and Clerk and Enrich sharing one (CLERK | ENRICH).
+- **Linked visualizations:** a new guide explains how links work whichever
+  visualizations are connected (what each sends and responds to, the Python
+  helpers, layouts, and `link_models` on a web page). The Landscape–Clustergram–Enrich
+  guide is now an example under it, with a live, linked Landscape and Clustergram
+  of a brain section side by side in the page's column, and a demo showing the
+  messages each link carries between them.
+- **Demos in the visualization guides:** the play button on the live previews of
+  the Landscape, CellCloud, Yearbook and Clustergram guides walks through each
+  guide's interactions with captions, then puts the view back. A dot shows each
+  click, drag, pan and zoom where a person would make it; a bar along the bottom
+  grows a segment a section, names a section when pointed at and plays it when
+  clicked. While a demo plays, or puts the view back, the visualization takes
+  no input of the visitor's own (clicks, drags, scrolling, pinching, touches,
+  keys on its controls), in every view of a linked demo. **Pause** holds the
+  demo where it is (caption, camera move, loading, progress) and gives the
+  visualization to the visitor to explore as the demo left it: to hover, zoom,
+  pan and select in. **Resume** asks the visualization for its settings, puts
+  back the ones the visitor changed, and goes on from where the demo paused.
+  The × alone stops a demo (a click on the view or Escape does not) and gives
+  back the view from before it, unless the visitor changed the view during a
+  pause, which then stays as they left it. Both buttons work from the
+  keyboard. The large play button is gone once
+  pressed: after a demo, a small **Replay** button at the lower right of the
+  view plays it again, and pointing at it (or reaching it with the keyboard)
+  unfolds the sections beside it, where a click on one plays the demo from
+  there. A zoom keeps the place the dot scrolls at under the dot, as turning a
+  wheel at a pointer does, so a place zoomed in on from the whole tissue stays
+  in view all the way.
+- **The Landscape demo and the landing page show the Atera kidney section:**
+  the Landscape guide's demo, about two and a half minutes long, goes from the
+  whole tissue to cells with their transcripts and boundaries (it says how many
+  transcripts the view loaded, once they have), then closer to single
+  transcripts, where it points at one and the Landscape shows its tooltip. It
+  pans between two regions while the outlined bar charts of the current
+  viewport change, hides the transcripts with TRX and selects cell clusters
+  from the bars, shows them again and selects genes, drags the TRX slider to
+  enlarge the transcripts further, colors the whole tissue by expression,
+  looks for T cells with a search for two of their marker genes (`TRAC, CD8A`)
+  and zooms in where their summed expression is strongest, visits a
+  glomerulus, a blood vessel and a tubule (AQP2 with CA12, which highlights the
+  tubule's intercalated cells), adjusts the DAPI slider, and ends on the whole
+  tissue. The
+  landing page shows the same Landscape, in place of the Xenium one, with the
+  same demo.
+- The Landscape and Yearbook guides show the dataset menu, a group landscape and a
+  multiverse Yearbook.
+
+### Validation
+
+- **Browser tests** (`tests/browser`, see its README): notebooks run in a live
+  JupyterLab and are checked in headless Chrome with Playwright, for stacks and
+  rows, captions, a Clustergram of several matrices, group landscapes (loading
+  marks for cells and for a selected gene, focus by click and zoom, a
+  Snapshot reopened on the dataset in focus, and the cells of a dataset
+  switched to with one AnnData's UMAP), the attribute menu under CELL,
+  the dataset menu under IMG, a multiverse Yearbook, and Yearbook portraits of
+  datasets (each with its Snapshot reopened). They run only with
+  `CELLDEGA_BROWSER_TESTS=1` (install the `browser-tests` extra), so `pytest`
+  and CI skip them. While a notebook opens, its kernel is asked again for the
+  answer JupyterLab asks for once; a notebook whose kernel never answers, or
+  never starts a cell, gets a new kernel and runs again from its first cell;
+  and a cell whose widget drew before its model arrived is run again. A run's
+  summary lists the notebooks that needed any of this, and a failure reports
+  each cell's prompt, output text and the page's errors beside the screenshot.
+- **Browser tests of the docs' demos** (`tests/browser/test_docs_demos.py`):
+  the built docs site is served and driven with a real mouse and keyboard, for
+  the Landscape demo on its guide and on the landing page, at desktop and phone
+  widths (the first zoom drawing transcripts and cell boundaries, the bar
+  charts changing after the pan, the selections, the final overview), the lock
+  on the visitor's input, Pause and Resume during a caption, a camera move and
+  loading, exploring during a pause (scrolling, selecting, hovering a
+  transcript for its tooltip) and the view put back on Resume, the × while
+  playing and while paused, every other demo's lock, and a gene whose request
+  fails with HTTP 503 and loads when asked for again.
+
+## [0.30.0a1] - 2026-11-25
+
+First alpha of 0.30.0, for trying the features above: a Clustergram with several
+matrices (e.g. gene expression and Squidpy neighborhood enrichment of the same
+clusters) and Clerk reasoning across them, selecting cells by their spatial
+neighbors, stacks, captions, and `add_relation`. See [0.30.0] for the full notes,
+including the fixes since 0.29.1.
 
 ## [0.29.1] - 2026-11-23
 

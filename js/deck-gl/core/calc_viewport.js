@@ -17,12 +17,14 @@ import {
 } from '../../utils/compact_data';
 import { refresh_layer } from '../../utils/refresh_layer';
 import { rotate_point, rotate_point_inverse } from '../../utils/rotation';
-import { visibleTiles } from '../../vector_tile/visibleTiles';
+import { tiles_in_extent, visibleTiles } from '../../vector_tile/visibleTiles';
 import { is_cluster_color_mode } from '../layers/cell_color';
 import { refresh_cell_layer_data } from '../layers/cell_layer';
 import { build_nbhd_cloud_gene_bar_data } from '../layers/nbhd_cloud_shapes_layer';
 import { update_path_layer_data } from '../layers/path_layer';
 import { update_trx_layer_data } from '../layers/trx_layer';
+
+import { view_size } from './views';
 
 const VIEWPORT_GENE_BAR_LIMIT = 200;
 
@@ -324,8 +326,10 @@ export const calc_viewport = async (
   viz_state
 ) => {
   if (viz_state.disposed) return;
-  width ??= deck_ist?.width;
-  height ??= deck_ist?.height;
+  // A view's own size: with panels (grid), a panel's.
+  const view = view_size(viz_state, deck_ist?.width, deck_ist?.height);
+  width ??= view.width;
+  height ??= view.height;
 
   const requestId = (viz_state.viewport_request_id || 0) + 1;
   viz_state.viewport_request_id = requestId;
@@ -402,7 +406,17 @@ export const calc_viewport = async (
   }
 
   const tiles_in_view = tiles_in_bounds(viz_state.bounds, viz_state);
-  const visibleTileKey = makeVisibleTileKey(tiles_in_view);
+  // Datasets side by side (grid): the view may hold other datasets' tiles,
+  // which load once a dataset is in focus.
+  const tiles_to_load = viz_state.dataset_grid
+    ? tiles_in_extent(
+        tiles_in_view,
+        viz_state.dimensions?.width,
+        viz_state.dimensions?.height,
+        viz_state.img.landscape_parameters.tile_size
+      )
+    : tiles_in_view;
+  const visibleTileKey = makeVisibleTileKey(tiles_to_load);
 
   // Past the automatic limit, a TRX click (trx_forced) raises it, so
   // intermediate zoom loads transcripts and boundaries as in close-up.
@@ -434,7 +448,7 @@ export const calc_viewport = async (
         await with_trx_loading(viz_state, layers_obj, async () => {
           await update_trx_layer_data(
             viz_state.global_base_url,
-            tiles_in_view,
+            tiles_to_load,
             layers_obj,
             viz_state
           );
@@ -444,7 +458,7 @@ export const calc_viewport = async (
 
           pathsUpdated = await update_path_layer_data(
             viz_state.global_base_url,
-            tiles_in_view,
+            tiles_to_load,
             layers_obj,
             viz_state
           );

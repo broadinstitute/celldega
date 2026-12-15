@@ -20,6 +20,8 @@ const setup = () => {
   };
   const apply = jest.fn(async () => []);
   const make = new Function(
+    'gene_color',
+    'rgbToHex',
     'capture_deck',
     'apply_landscape_state',
     'get_landscape_replay_state',
@@ -30,6 +32,8 @@ const setup = () => {
     'wait_for_operation',
     `${source}; return create_yearbook_snapshot_api;`
   )(
+    (genes, name) => genes?.color_dict_gene?.[name],
+    (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`,
     jest.fn(() => ({ png: 'UE5H' })),
     apply,
     () => ({ ...display }),
@@ -58,6 +62,7 @@ const setup = () => {
       ]),
     },
     model: { set: jest.fn(), save_changes: jest.fn() },
+    genes: { color_dict_gene: { G1: [255, 0, 255] } },
   };
   const refresh = jest.fn(async () => {});
   const selection = {
@@ -87,7 +92,16 @@ test('Yearbook captures ordered portraits, grid identity, page, zoom and selecti
     display: { genes: ['G1'], layers: { image: true } },
   });
   expect(api.identity().grid).toEqual({ rows: 1, cols: 2, size: 50, gap: 4 });
+  // The same cells restore into another grid (allow_resize).
+  expect(api.layout_identity).toEqual(['grid']);
   expect(api.source().widget).toBe('Yearbook');
+});
+
+test("Clerk is told each shown gene's transcript color; saved views are not", () => {
+  const { api } = setup();
+  expect(api.get_state().gene_colors).toEqual({ G1: '#ff00ff' });
+  expect(api.get_state().display).toEqual(api.get_replay_state().display);
+  expect(api.get_replay_state()).not.toHaveProperty('gene_colors');
 });
 
 test('restores captured order without rerunning a query and waits for refresh', async () => {
@@ -108,11 +122,24 @@ test('restores captured order without rerunning a query and waits for refresh', 
   expect(state.yearbook.restoring).toBe(false);
 });
 
+test('a view saved in another grid opens on the page with its first portrait', async () => {
+  const { api, state } = setup();
+  // Saved one portrait per page, on page 2 (the third cell); here two per page.
+  await api.apply_state({
+    ...api.get_replay_state(),
+    page: 2,
+    grid: { rows: 1, cols: 1, size: 50, gap: 4 },
+  });
+  expect(state.yearbook.current_page).toBe(1);
+  expect(state.model.set).toHaveBeenCalledWith('current_page', 1);
+});
+
 test.each([
   { cells: ['missing'] },
   { page: 99 },
   { zoom: NaN },
   { display: { view: {} } },
+  { grid: { rows: 0, cols: 2 } },
 ])('invalid replay fails before mutations: %j', async (invalid) => {
   const { api, state, refresh, apply } = setup();
   await expect(

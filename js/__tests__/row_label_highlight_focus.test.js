@@ -39,6 +39,9 @@ const layer_shims = `
   const filter_label_data = (viz_state) => viz_state.labels.row_label_data;
   const get_axis_label_font_size = () => 10;
   const get_zoomed_axis_label_font_size = () => 10;
+  ${strip_modules(
+    fs.readFileSync(path.join(__dirname, '../matrix/label_room.js'), 'utf8')
+  )}
   // Label fitting has its own tests (label_fit.test.js); here, record how the
   // layers call it and pass labels through.
   const LABEL_CHARACTER_SET = ['…'];
@@ -73,10 +76,13 @@ const layer_shims = `
     viz_state.order?.current?.row,
   ];
   const mat_reorder_triggers = () => ({});
+  const clear_selected_tile = () => {};
   const deselect_reorder_buttons = () => {};
   const refresh_row_label_visibility = () => {};
   const refresh_composition_dendro = () => {};
   const toggle_dendro_layer_visibility = () => {};
+  const selected_categories = () => ({});
+  const set_sources = () => [];
 `;
 
 const make_viz_state = (overrides = {}) => ({

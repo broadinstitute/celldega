@@ -25,6 +25,7 @@ import { publish_selected_cells } from '../umap/embedding_gates';
 import { refresh_layer } from '../utils/refresh_layer';
 import { register_ui_cleanup } from '../utils/ui_cleanup';
 
+import { BAR_BOX_HEIGHT, BAR_BOX_HEIGHT_VARIABLE } from './control_style';
 import { set_nbhd_button_color } from './nbhd_button';
 
 export const make_bar_container = () => {
@@ -44,6 +45,37 @@ export const BAR_HEIGHT = 15;
  * @returns {number}
  */
 export const bar_svg_height = (num_bars) => (BAR_HEIGHT + 1) * num_bars + 2;
+
+/**
+ * Fade out and remove the bars that left the data, and keep a bar that was
+ * leaving and is in the data again. Bars are matched by name while they fade,
+ * so without this a gene selected again within the fade would keep the opacity
+ * the fade had reached (a faded label in the comparison's key).
+ *
+ * Call it right after the data join, before the bars' own transitions are
+ * started: stopping a fade stops every transition on that bar.
+ *
+ * @param {object} bars - The d3 data join of the bars' groups.
+ * @param {number} [ms] - How long the fade takes.
+ */
+export const fade_out_left_bars = (bars, ms = 750) => {
+  bars.each(function () {
+    if (this.__opacity_before_leaving === undefined) return;
+    d3.select(this).interrupt().attr('opacity', this.__opacity_before_leaving);
+    delete this.__opacity_before_leaving;
+  });
+  bars
+    .exit()
+    .each(function () {
+      if (this.__opacity_before_leaving === undefined) {
+        this.__opacity_before_leaving = this.getAttribute('opacity');
+      }
+    })
+    .transition()
+    .duration(ms)
+    .attr('opacity', 0)
+    .remove();
+};
 
 /**
  * Add `name` to `selected_names`, or remove it if already present (shift-click
@@ -544,7 +576,8 @@ export const make_bar_graph = (
 ) => {
   bar_container.className = 'bar_container';
   bar_container.style.width = '107px';
-  bar_container.style.height = '72px';
+  // Shorter where its column says so (the cell bars under the attribute shown).
+  bar_container.style.height = `var(${BAR_BOX_HEIGHT_VARIABLE}, ${BAR_BOX_HEIGHT}px)`;
   bar_container.style.marginLeft = '5px';
   bar_container.style.overflowY = 'auto';
   bar_container.style.border = '1px solid #d3d3d3';

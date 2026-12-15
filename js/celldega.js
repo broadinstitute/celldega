@@ -1,3 +1,4 @@
+import { has_dataset_rows } from './global_variables/dataset_cells';
 import { is_orbit_technology } from './global_variables/image_info';
 import {
   buildCellSlice,
@@ -21,16 +22,23 @@ import { create_from_png } from './viz/from_png';
 import { landmark } from './viz/landmark';
 import { landscape_h_e } from './viz/landscape_h_e';
 import { landscape_ist } from './viz/landscape_ist';
-import { landscape_model_values } from './viz/landscape_options';
+import {
+  landscape_model_values,
+  yearbook_landscape_model,
+} from './viz/landscape_options';
 import { matrix_viz } from './viz/matrix_viz';
+import { multi_matrix_viz } from './viz/multi_matrix_viz';
 import { read_png, screenshot_png } from './viz/png';
 import {
   consume_initial_snapshot,
   handle_snapshot_message,
 } from './viz/snapshot';
 import { yearbook } from './viz/yearbook';
+import { yearbook_of_datasets } from './viz/yearbook_datasets';
 import { render_clerk } from './widgets/clerk_widget';
+import { render_arrangement, render_stack_widget } from './widgets/compose';
 import { render_enrich } from './widgets/enrich_widget';
+import { stack } from './widgets/stack_switch';
 
 // Show the loading placeholder only for renders slower than this.
 const LOADING_DELAY_MS = 150;
@@ -76,9 +84,15 @@ const render_landscape_ist = async ({ model, el }) => {
     );
   }
 
+  // With several datasets and one AnnData whose obs names carry each dataset's
+  // name (cell_name_prefix), each dataset's rows come grouped
+  // (global_variables/dataset_cells.js); `result` is the first dataset's.
+  let umap_groups = null;
   const umapBytes = model.get('umap_parquet');
   if (umapBytes && umapBytes.byteLength > 0) {
-    umap_data = (await objects_from_parquet(umapBytes, 'cell_id')).result;
+    const umap_parsed = await objects_from_parquet(umapBytes, 'cell_id');
+    umap_data = umap_parsed.result;
+    umap_groups = umap_parsed.groups ?? null;
   }
 
   // Single-cell data from an AnnData Zarr store instead of DegaFiles. Metadata
@@ -113,31 +127,41 @@ const render_landscape_ist = async ({ model, el }) => {
   }
 
   let centroids_data = {};
+  let centroid_groups = null;
   const use_adata_3d_centroids = model.get('use_adata_3d_centroids') || false;
   const centroidsUrl = model.get('centroids_url') || '';
+  let centroidsBytes = model.get('centroids_parquet');
   if (centroidsUrl) {
     // Millions of per-cell centroids don't fit through the widget comm
     // channel, so they're served as a plain file (same as cell_metadata.parquet)
     // instead of synced through model state — see `centroids_url` in widget.py.
     const response = await fetch(centroidsUrl);
-    const centroidsBytes = new Uint8Array(await response.arrayBuffer());
-    centroids_data = (await objects_from_parquet(centroidsBytes, 'cell_id'))
-      .result;
-  } else {
-    const centroidsBytes = model.get('centroids_parquet');
-    if (centroidsBytes && centroidsBytes.byteLength > 0) {
-      centroids_data = (await objects_from_parquet(centroidsBytes, 'cell_id'))
-        .result;
-    }
+    centroidsBytes = new Uint8Array(await response.arrayBuffer());
   }
+  if (centroidsBytes && centroidsBytes.byteLength > 0) {
+    const centroids_parsed = await objects_from_parquet(
+      centroidsBytes,
+      'cell_id'
+    );
+    centroids_data = centroids_parsed.result;
+    centroid_groups = centroids_parsed.groups ?? null;
+  }
+
+  const cells_by_dataset =
+    meta_cell_data.groups || umap_groups || centroid_groups
+      ? {
+          meta_cell: meta_cell_data.groups ?? null,
+          umap: umap_groups,
+          centroids: centroid_groups,
+        }
+      : null;
 
   const technology = model.get('technology');
   let landscape_state = model.get('landscape_state');
   if (technology === 'Chromium') {
-    landscape_state =
-      landscape_state === 'xy' || !Object.keys(umap_data).length
-        ? 'xy'
-        : 'umap';
+    const has_umap =
+      Object.keys(umap_data).length > 0 || has_dataset_rows(umap_groups);
+    landscape_state = landscape_state === 'xy' || !has_umap ? 'xy' : 'umap';
   } else if (is_orbit_technology(technology)) {
     landscape_state = 'spatial';
   }
@@ -177,7 +201,8 @@ const render_landscape_ist = async ({ model, el }) => {
     centroids_data,
     use_adata_3d_centroids,
     cell_size,
-    single_cell_source
+    single_cell_source,
+    cells_by_dataset
   );
 };
 
@@ -263,7 +288,14 @@ const listen_for_viz_api = (model, landscape, element) => {
       }
     } else if (msg?.event === 'apply_state' && landscape.apply_state) {
       try {
-        const done = await landscape.apply_state(msg.changes || {});
+        // Python says how long it waits for the answer (apply_state_async), so
+        // that what waits here ends in time to give it.
+        const done = await landscape.apply_state(
+          msg.changes || {},
+          Number.isFinite(msg.timeout_ms) && msg.timeout_ms > 0
+            ? { timeout_ms: msg.timeout_ms }
+            : undefined
+        );
         model.send({ event: 'applied', id: msg.id, done });
       } catch (e) {
         model.send({ event: 'apply_error', id: msg.id, error: e.message });
@@ -299,7 +331,22 @@ const render_landscape = async ({ model, el }) => {
   return landscape;
 };
 
+// A Yearbook of datasets (entity 'dataset') is drawn as a Landscape is, its
+// portraits the panels of viz/yearbook_panels.js, and answers the same viz API
+// (screenshots, state snapshots).
+const render_yearbook_datasets = async ({ model, el }) => {
+  const view = await render_landscape_ist({
+    model: yearbook_landscape_model(model),
+    el,
+  });
+  listen_for_viz_api(model, view, el);
+  return view;
+};
+
 const render_yearbook = async ({ model, el }) => {
+  if (model.get('entity') === 'dataset') {
+    return render_yearbook_datasets({ model, el });
+  }
   const token = model.get('token');
   const creds = model.get('creds');
   const base_url = model.get('base_url');
@@ -334,39 +381,112 @@ const render_yearbook = async ({ model, el }) => {
     );
   }
 
-  return yearbook(
-    el,
-    model,
-    token,
+  // The Yearbook of one dataset: `shown` says which of several it is.
+  const draw = (url, name, shown_cells, meta_cell, page, shown = null) =>
+    yearbook(
+      el,
+      model,
+      token,
+      url,
+      name,
+      shown_cells,
+      num_rows,
+      num_cols,
+      portrait_size_um,
+      portrait_gap,
+      width,
+      height,
+      meta_cell,
+      meta_cell_data.attr,
+      meta_cluster_data.result,
+      meta_cluster_data.attr,
+      segmentation,
+      creds,
+      scale_bar_microns_per_pixel,
+      page,
+      // The query now: one run since this render opens the next dataset too.
+      model.get('front_end_query') || query,
+      cell_name_prefix,
+      shown
+    );
+
+  // Cells from several datasets: one dataset at a time, chosen in the dataset
+  // menu, each with its own rows of the AnnData (viz/yearbook_datasets.js).
+  const datasets = model.get('base_urls') || [];
+  if (datasets.length > 1) {
+    let opened = false;
+    return yearbook_of_datasets({
+      model,
+      el,
+      datasets,
+      show_loading: (element, options) =>
+        show_loading(element, { ...options, delay: LOADING_DELAY_MS }),
+      draw: (index, dataset_cells, shown) => {
+        // The page the Yearbook opens on is the first dataset's.
+        const page = opened ? 0 : current_page;
+        opened = true;
+        return draw(
+          datasets[index].url,
+          datasets[index].label || dataset_name,
+          dataset_cells,
+          meta_cell_data.groups
+            ? (meta_cell_data.groups[index] ?? {})
+            : meta_cell_data.result,
+          page,
+          shown
+        );
+      },
+    });
+  }
+
+  return draw(
     base_url,
     dataset_name,
     cells,
-    num_rows,
-    num_cols,
-    portrait_size_um,
-    portrait_gap,
-    width,
-    height,
     meta_cell_data.result,
-    meta_cell_data.attr,
-    meta_cluster_data.result,
-    meta_cluster_data.attr,
-    segmentation,
-    creds,
-    scale_bar_microns_per_pixel,
-    current_page,
-    query,
-    cell_name_prefix
+    current_page
   );
 };
 
 const render_landmark = async ({ model, el }) => landmark(model, el);
+
+// One matrix of a Clustergram with several (Python's `matrices` trait), read
+// from its parquet bytes when it is first shown.
+const parquet_matrix_entry = (entry) => ({
+  name: String(entry.name),
+  description: entry.description || '',
+  viz_mode: entry.viz_mode || '',
+  row_entity: entry.row_entity || '',
+  col_entity: entry.col_entity || '',
+  load: () =>
+    networkFromParquet(
+      entry.meta || {},
+      entry.mat,
+      entry.row_nodes,
+      entry.col_nodes,
+      entry.row_linkage,
+      entry.col_linkage,
+      entry.dot_mat
+    ),
+});
 
 const render_matrix_new = async ({ model, el }) => {
   // let network = model.get('network');
   let network;
   const width = model.get('width');
   const height = model.get('height');
+
+  // Several matrices (Clustergram(matrix={name: Matrix})): the dropdown switches.
+  const matrices = model.get('matrices') || [];
+  if (matrices.length > 1) {
+    return multi_matrix_viz(
+      model,
+      el,
+      matrices.map(parquet_matrix_entry),
+      width,
+      height
+    );
+  }
 
   const matBytes = model.get('mat_parquet');
   if (matBytes && matBytes.byteLength > 0) {
@@ -462,6 +582,23 @@ async function render({ model: widget_model, el }) {
         break;
       case 'Clerk':
         cleanup = await with_loading(render_clerk);
+        break;
+      // Celldega's own layouts draw their widgets with this render.
+      case 'Row':
+      case 'Column':
+        cleanup = await render_arrangement({
+          model,
+          el,
+          render_child: render,
+          direction: componentType === 'Row' ? 'row' : 'column',
+        });
+        break;
+      case 'Stack':
+        cleanup = await render_stack_widget({
+          model,
+          el,
+          render_child: render,
+        });
         break;
       case 'Landmark':
         cleanup = await with_loading(render_landmark);
@@ -661,8 +798,14 @@ const landscape = async (el, options = {}) => {
  * @param {string} [options.loading_label] - Replaces "Loading…" under the loading
  *   mark shown while it loads
  * @param {boolean} [options.loading=true] - Show the loading mark
+ * @param {Array<object>} [options.matrices] - Several matrices about the same
+ *   objects, switched with a dropdown, in place of `network`/`url`/`base_url`:
+ *   each `{name, url}` (a Matrix Zarr store), `{name, network}` or `{name,
+ *   base_url, dega_name}`, optionally with `description` (shown on hover) and
+ *   `viz_mode`. Like Python's `Clustergram(matrix={name: Matrix})`.
+ * @param {string} [options.active_matrix] - With `matrices`, the one shown first
  * @returns {Promise<object>} The Clustergram, with its `model` (see
- *   link_models) and `finalize()`
+ *   link_models) and `finalize()`; with `matrices`, also `switch_matrix(name)`
  */
 const clustergram = async (
   el,
@@ -670,6 +813,8 @@ const clustergram = async (
     network: given_network,
     url,
     base_url,
+    matrices = null,
+    active_matrix = '',
     name = 'default',
     width = 500,
     height = 500,
@@ -685,13 +830,58 @@ const clustergram = async (
     loading_label,
   } = {}
 ) => {
+  // The matrix plus its label and dendrogram margins.
+  const mark = { loading, loading_label, height: Number(height) + 100 };
+  if (matrices?.length) {
+    if ([given_network, url, base_url].some(Boolean)) {
+      throw new Error(
+        '[clustergram] Pass matrices, or one of network, url or base_url.'
+      );
+    }
+    return while_loading(el, mark, async () => {
+      const entries = matrices.map((matrix, index) => ({
+        name: String(matrix.name ?? `Matrix ${index + 1}`),
+        description: matrix.description || '',
+        viz_mode: matrix.viz_mode || '',
+        url: matrix.url || '',
+        load: async () => {
+          if (matrix.network) return matrix.network;
+          if (matrix.url)
+            return network_from_zarr(matrix.url, { fetchOptions });
+          return networkFromDegaFiles(
+            matrix.base_url,
+            matrix.dega_name ?? 'default',
+            fetchOptions
+          );
+        },
+      }));
+      const names = entries.map((entry) => entry.name);
+      const model = make_options_model({
+        viz_mode: viz_mode ?? null,
+        rank_dim,
+        url: '',
+        base_url: '',
+        name,
+        width,
+        height,
+        data_revision: String(data_revision || ''),
+        active_matrix: names.includes(active_matrix) ? active_matrix : names[0],
+        ...manual_category_values(manual_cat),
+      });
+      const viz = await multi_matrix_viz(model, el, entries, width, height, {
+        row_label_callback,
+        col_label_callback,
+        col_dendro_callback,
+      });
+      viz.model = model;
+      return viz;
+    });
+  }
   if ([given_network, url, base_url].filter(Boolean).length !== 1) {
     throw new Error(
       '[clustergram] Pass exactly one of network, url (Matrix Zarr), or base_url (DegaFiles).'
     );
   }
-  // The matrix plus its label and dendrogram margins.
-  const mark = { loading, loading_label, height: Number(height) + 100 };
   return while_loading(el, mark, async () => {
     const network =
       given_network ??
@@ -845,6 +1035,73 @@ const clerk = async (
   });
 };
 
+// The Enrichr libraries Enrich offers by default (as the Python widget's).
+const ENRICH_LIBRARIES = [
+  'CellMarker_2024',
+  'ARCHS4_Tissues',
+  'GO_Biological_Process_2025',
+  'GO_Cellular_Component_2025',
+  'GO_Molecular_Function_2025',
+  'GTEx_Tissue_Expression_Up',
+  'KEGG_2019_Human',
+  'ChEA_2022',
+  'MGI_Mammalian_Phenotype_Level_4_2024',
+  'Disease_Perturbations_from_GEO_up',
+  'Ligand_Perturbations_from_GEO_up',
+  'LINCS_L1000_Chem_Pert_down',
+  'Ligand_Perturbations_from_GEO_down',
+];
+
+/**
+ * Render an Enrich panel in a web page, without Python: gene-set enrichment of a
+ * gene list against Enrichr libraries. Link it to a Clustergram with
+ * `link_models`, in both directions where Python uses `jslink`:
+ * `enrichment_genes` and `gene_list` (the Clustergram's selected genes, after
+ * `cgm.model.set('row_enrich_enabled', true)`), `focused_gene` and `focused_gene`
+ * (a gene clicked in Enrich), and Enrich's `term_genes` to the Clustergram's
+ * `highlighted_genes` (a clicked term's genes turn blue).
+ *
+ * @param {HTMLElement} el - Container element for the panel
+ * @param {object} [options]
+ * @param {string[]} [options.gene_list=[]] - Genes to look up first
+ * @param {string} [options.library='CellMarker_2024'] - The Enrichr library
+ * @param {string[]} [options.libraries] - The libraries offered in its menu
+ * @param {number} [options.num_terms=50] - Terms to list
+ * @param {string[]} [options.background_list] - Background genes, if any
+ * @param {number} [options.width=650] - Width in px; 0 fills the container
+ * @param {number} [options.height=650] - Height in px
+ * @returns {Promise<object>} The panel, with its `model` (see link_models) and
+ *   `finalize()`
+ */
+const enrich = async (
+  el,
+  {
+    gene_list = [],
+    library = 'CellMarker_2024',
+    libraries = ENRICH_LIBRARIES,
+    num_terms = 50,
+    background_list = null,
+    width = 650,
+    height = 650,
+  } = {}
+) => {
+  const model = make_options_model({
+    width,
+    height,
+    gene_list,
+    source_label: '',
+    background_list,
+    available_libs: [...new Set([library, ...libraries])],
+    inst_lib: library,
+    num_terms,
+    term_genes: [],
+    selected_term: 'Select Term',
+    focused_gene: '',
+  });
+  const finalize = await render_enrich({ model, el });
+  return { model, finalize };
+};
+
 const from_png = create_from_png({ landscape, clustergram });
 
 export default {
@@ -852,6 +1109,9 @@ export default {
   // Options-object entry points for web pages without Python.
   landscape,
   clustergram,
+  enrich,
+  // Several visualizations in one place, one shown at a time.
+  stack,
   link_models,
   read_png,
   snapshot_png: screenshot_png,
@@ -863,6 +1123,7 @@ export default {
   landscape_ist: with_loading_mark(landscape_ist),
   landscape_h_e,
   matrix_viz,
+  multi_matrix_viz,
   matrix_from_dega_files,
   matrix_from_zarr,
   networkFromDegaFiles,

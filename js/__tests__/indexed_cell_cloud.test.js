@@ -17,6 +17,7 @@ const {
 } = new Function(`
     const options = { fetch: {} };
     const get_arrow_table = async () => { throw new Error('No DegaFiles request expected'); };
+    const fetch_arrow_table = get_arrow_table;
     ${source('read_parquet/table_accessors.js')}
     ${source('global_variables/cell_names_array.js')}
     ${source('global_variables/cat.js')}

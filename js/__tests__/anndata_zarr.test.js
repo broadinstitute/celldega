@@ -461,7 +461,7 @@ describe('update_cell_exp_array with a Zarr reader', () => {
     '../global_variables/cell_exp_array.js',
     'update_cell_exp_array',
     `const options = { fetch: {} };
-     const get_arrow_table = async () => { throw new Error('no DegaFiles'); };
+     const fetch_arrow_table = async () => { throw new Error('no DegaFiles'); };
      const getGeneExpressionColumns = () => { throw new Error('no DegaFiles'); };`
   );
   const reader = {

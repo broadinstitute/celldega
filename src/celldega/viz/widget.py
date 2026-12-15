@@ -1,13 +1,15 @@
 """Widget module for interactive visualization components."""
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import colorsys
 import concurrent.futures
 import contextlib
 from copy import deepcopy
 import importlib.metadata
 import json
+import math
+import numbers
 import os
 from pathlib import Path
 import re
@@ -66,8 +68,10 @@ def _resolve_widget_esm() -> "Path | str":
       2. ``CELLDEGA_LOCAL_ESM`` (any other value) or ``ANYWIDGET_HMR`` set -> local file
          inlined into each widget (dev / HMR).
       3. ``CELLDEGA_ESM_VERSION`` env var               -> CDN at that version.
-      4. installed version, if a clean ``X.Y.Z`` release -> CDN at that version.
-      5. otherwise (dev / unpublished, e.g. ``0.16.0a1``) -> local file (safe,
+      4. installed version, if a clean ``X.Y.Z`` release -> CDN at that version; a
+         pre-release installed from a package (not an editable checkout) -> CDN at
+         its npm version (``0.30.0a1`` -> ``0.30.0-alpha.1``).
+      5. otherwise (dev / editable / unpublished) -> local file (safe,
          self-contained, since that version may not be on the CDN).
 
     Inlining puts the whole ~12 MB bundle into every widget's state. A row of linked
@@ -88,10 +92,38 @@ def _resolve_widget_esm() -> "Path | str":
             candidate = importlib.metadata.version("celldega")
         except importlib.metadata.PackageNotFoundError:
             candidate = ""
-        version = candidate if re.fullmatch(r"\d+\.\d+\.\d+", candidate) else ""
+        version = _npm_version(candidate)
     if not version:
         return _LOCAL_ESM
     return f"export {{ default }} from '{_ESM_CDN.format(version=version)}';"
+
+
+def _npm_version(version: str) -> str:
+    """The npm version published with an installed Python version ("" for none).
+
+    A clean ``X.Y.Z`` is published as is; an alpha, beta or release candidate as
+    ``X.Y.Z-alpha.N`` (``-beta.N``, ``-rc.N``), unless Celldega is an editable
+    checkout, whose version string can be stale and whose JS is the local build.
+    """
+    if re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return version
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(a|b|rc)(\d+)", version)
+    if not match or _editable_install():
+        return ""
+    tag = {"a": "alpha", "b": "beta", "rc": "rc"}[match[2]]
+    return f"{match[1]}-{tag}.{match[3]}"
+
+
+def _editable_install() -> bool:
+    """Whether Celldega is installed in editable (development) mode."""
+    try:
+        record = importlib.metadata.distribution("celldega").read_text("direct_url.json")
+    except Exception:  # not installed, or no record
+        return False
+    try:
+        return bool(json.loads(record or "{}").get("dir_info", {}).get("editable"))
+    except ValueError:
+        return False
 
 
 _WIDGET_ESM = _resolve_widget_esm()
@@ -126,6 +158,460 @@ def _obs_category_colors(adata, columns) -> dict:
     return out
 
 
+def _is_orbit_technology(technology) -> bool:
+    """3D technologies, drawn with one orbiting camera (the front end's
+    ``is_orbit_technology``)."""
+    technology = str(technology or "")
+    return any(
+        technology == family or technology.startswith(f"{family}-")
+        for family in ("point-cloud", "neighborhood-cloud")
+    )
+
+
+def _grid_option(grid):
+    """A Landscape's ``grid`` as ``(rows, cols)``, ``None`` in a dimension
+    for as many as needed; ``None`` when off.
+
+    Raises:
+        ValueError: For anything but True, False or a ``(rows, cols)`` shape of
+            positive integers and ``None``.
+    """
+    if grid is None or grid is False:
+        return None
+    if grid is True:
+        return (None, None)
+    shape = tuple(grid) if isinstance(grid, (tuple, list)) else ()
+    if len(shape) != 2 or not all(
+        n is None or (isinstance(n, numbers.Integral) and not isinstance(n, bool) and n > 0)
+        for n in shape
+    ):
+        raise ValueError(
+            "grid takes True or a (rows, cols) shape of positive integers, where "
+            f"None means as many as needed, e.g. (2, 2) or (None, 3); not {grid!r}."
+        )
+    return tuple(None if n is None else int(n) for n in shape)
+
+
+def _grid_shape(shape, count: int, what: str, name: str = "grid") -> list[int]:
+    """``[rows, cols]`` holding ``count`` tiles, from ``(rows, cols)``
+    (:func:`_grid_option`) with ``None`` in a dimension for as many as needed.
+
+    Raises:
+        ValueError: When the shape is too small for the tiles (``what`` names
+            them in the message, ``name`` the option).
+    """
+    rows, cols = shape
+    if rows is None and cols is None:
+        cols = math.ceil(math.sqrt(count))
+    if rows is None:
+        rows = math.ceil(count / cols)
+    elif cols is None:
+        cols = math.ceil(count / rows)
+    if rows * cols < count:
+        raise ValueError(
+            f"{name}={tuple(shape)!r} has room for {rows * cols}, but there are {count} {what}."
+        )
+    return [rows, cols]
+
+
+def _landscape_grid(grid, technology, n_datasets: int) -> list[int]:
+    """A Landscape's ``grid`` of datasets as ``[rows, cols]``; ``[]`` when off.
+
+    Raises:
+        ValueError: For a point-cloud view, for one dataset (several attributes of
+            one dataset are a Yearbook's portraits), or when the grid is too small.
+    """
+    if not grid:
+        return []
+    if _is_orbit_technology(technology):
+        raise ValueError("grid lays out 2D datasets; a point-cloud view orbits one 3D camera.")
+    if n_datasets < 2:
+        raise ValueError(
+            "grid lays out several datasets (a list of base_url) side by side. To compare "
+            "cell_attr columns of one dataset, such as clusterings or domains, show them "
+            "as a Yearbook's portraits: Yearbook(base_url=..., adata=adata, color=[...])."
+        )
+    return _grid_shape(grid, n_datasets, "datasets")
+
+
+def _base_urls_option(raw, dataset_names=None) -> list[dict]:
+    """Datasets as ``[{"url", "label", "short_label"}, ...]``.
+
+    Args:
+        raw: A ``base_url`` string, or a list of URLs or of ``{"url", "label",
+            "short_label"}`` dicts.
+        dataset_names: Short names, one per dataset: each sets the dataset's
+            ``short_label``, and its ``label`` when that is the default.
+    """
+    if not isinstance(raw, list):
+        return [{"url": raw, "label": "Dataset 1", "short_label": "DS-1"}] if raw else []
+    datasets = []
+    for i, item in enumerate(raw):
+        if isinstance(item, dict):
+            datasets.append(
+                {
+                    "url": item.get("url", ""),
+                    "label": item.get("label", f"Dataset {i + 1}"),
+                    "short_label": item.get("short_label", f"DS-{i + 1}"),
+                }
+            )
+        else:
+            datasets.append(
+                {"url": str(item), "label": f"Dataset {i + 1}", "short_label": f"DS-{i + 1}"}
+            )
+    if dataset_names and isinstance(dataset_names, list):
+        for i, name in enumerate(dataset_names):
+            if i < len(datasets) and name:
+                datasets[i]["short_label"] = str(name)
+                if datasets[i]["label"] == f"Dataset {i + 1}":
+                    datasets[i]["label"] = str(name)
+    return datasets
+
+
+def _dataset_urls(base_url, datasets) -> list[dict]:
+    """Datasets named in one folder, as ``[{"url", "label", "short_label"}, ...]``.
+
+    Each dataset's DegaFiles are in the folder ``base_url``, under the
+    dataset's name (``f"{base_url}/{name}"``), or where its name replaces
+    ``{dataset}`` in ``base_url``, for datasets kept deeper
+    (``"https://host/cohort/{dataset}/degafiles"``). The names label the
+    datasets.
+
+    Raises:
+        ValueError: If ``base_url`` is not one folder, or no dataset is named.
+    """
+    names = [datasets] if isinstance(datasets, str) else [str(name) for name in datasets]
+    if not names:
+        raise ValueError("datasets is empty: name the datasets in the folder base_url.")
+    if isinstance(base_url, os.PathLike):
+        base_url = os.fspath(base_url)
+    if not isinstance(base_url, str) or not base_url:
+        raise ValueError(
+            "datasets names the datasets in one folder: give that folder as base_url "
+            "(a URL or a path), not a list of datasets."
+        )
+    if "{dataset}" in base_url:
+        urls = [base_url.replace("{dataset}", name) for name in names]
+    else:
+        urls = [f"{base_url.rstrip('/')}/{name.strip('/')}" for name in names]
+    return [
+        {"url": url, "label": name, "short_label": name}
+        for url, name in zip(urls, names, strict=True)
+    ]
+
+
+#: What a Yearbook's portraits show (its ``entity``).
+YEARBOOK_ENTITIES = ("cell", "dataset")
+
+
+def _color_option(color) -> list[str]:
+    """A Yearbook's ``color``, one attribute or several, as a list without repeats."""
+    if color is None:
+        return []
+    if isinstance(color, str):
+        return [color]
+    return list(dict.fromkeys(str(name) for name in color))
+
+
+def _multiverse_option(multiverse) -> tuple[list[str], dict[str, str]]:
+    """A Yearbook's ``multiverse``: its attributes, and each one's title when a
+    dict names them (``{title: attribute}``).
+
+    Raises:
+        ValueError: When two titles name the same attribute.
+    """
+    if isinstance(multiverse, Mapping):
+        names = [str(attr) for attr in multiverse.values()]
+        if len(set(names)) < len(names):
+            raise ValueError("multiverse={title: attribute}: each attribute takes one title.")
+        return names, {str(attr): str(title) for title, attr in multiverse.items()}
+    return _color_option(multiverse), {}
+
+
+def _check_yearbook_entity(entity, colors: list, datasets: list, kwargs: dict) -> None:
+    """Check that a Yearbook's portraits show one thing at a time.
+
+    Raises:
+        ValueError: For an unknown entity, portraits of cells in several colors,
+            several datasets in several colors, or cells chosen for portraits of
+            datasets.
+    """
+    if entity not in YEARBOOK_ENTITIES:
+        raise ValueError(f"entity takes 'cell' or 'dataset', not {entity!r}.")
+    if entity == "cell":
+        if len(colors) > 1:
+            raise ValueError(
+                "Portraits of cells take one color; several attributes make a "
+                "multiverse Yearbook, a portrait each of the whole dataset "
+                "(multiverse=[...], entity='dataset')."
+            )
+        return
+    if len(datasets) > 1 and len(colors) > 1:
+        raise ValueError(
+            "A Yearbook shows several datasets in one color, or one dataset across "
+            "a multiverse of attributes, not both."
+        )
+    chosen = [name for name in ("cells", "selection", "front_end_query") if kwargs.get(name)]
+    if chosen:
+        raise ValueError(
+            f"{', '.join(chosen)} choose portraits of cells (entity='cell'); portraits "
+            "of datasets, and a multiverse Yearbook, show whole datasets."
+        )
+
+
+# Column of the per-cell payloads (cell metadata, UMAP, centroids) holding each
+# row's dataset when one AnnData covers several datasets (see _CellNames). The
+# front end groups the rows by it (js/read_parquet/objects_from_parquet.js).
+_DATASET_INDEX_COLUMN = "__dataset_index__"
+
+
+def _dataset_label(base_urls, position: int) -> str:
+    """A dataset's name as its menu and a Landscape's state give it: its
+    ``base_urls`` entry's ``short_label``, else its ``label``."""
+    entry = base_urls[position] if position < len(base_urls or ()) else {}
+    entry = entry if isinstance(entry, dict) else {}
+    return str(entry.get("short_label") or entry.get("label") or f"DS-{position + 1}")
+
+
+def _dataset_position(base_urls, dataset) -> int:
+    """The position of the dataset an ``apply_state`` ``dataset`` names.
+
+    Args:
+        base_urls: The widget's datasets (``base_urls`` entries).
+        dataset: A position (from 0) or a name: a dataset's ``short_label`` or,
+            where no short name matches, its ``label``.
+
+    Returns:
+        int: The dataset's position in ``base_urls``.
+
+    Raises:
+        ValueError: For a position or a name no dataset has, or a name several share.
+    """
+    entries = [entry if isinstance(entry, dict) else {} for entry in base_urls or ()]
+    count = max(1, len(entries))
+    names = [_dataset_label(entries, position) for position in range(len(entries))]
+    listed = ", ".join(repr(name) for name in names) or "none named"
+    if isinstance(dataset, numbers.Integral) and not isinstance(dataset, bool):
+        if 0 <= dataset < count:
+            return int(dataset)
+        raise ValueError(
+            f"dataset takes 0 to {count - 1}, a dataset's position in base_url, or its "
+            f"name ({listed}); not {dataset}."
+        )
+    if not isinstance(dataset, str) or not dataset:
+        raise ValueError("dataset must be a dataset's name or its position (from 0)")
+    found = [position for position, name in enumerate(names) if name == dataset] or [
+        position for position, entry in enumerate(entries) if entry.get("label") == dataset
+    ]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise ValueError(
+            f"several datasets are named {dataset!r}; give its position in base_url (from 0)"
+        )
+    raise ValueError(f"no dataset is named {dataset!r}; the datasets are: {listed}")
+
+
+def _dataset_names(base_urls, dataset_name: str = "") -> list[list[str]]:
+    """Each dataset's names an obs name prefix may use: a ``base_urls`` entry's
+    ``short_label`` (which ``dataset_names`` sets) and ``label``, and with a single
+    dataset the widget's ``dataset_name``."""
+    names = [
+        [str(entry.get(key) or "") for key in ("short_label", "label")]
+        if isinstance(entry, Mapping)
+        else []
+        for entry in base_urls or ()
+    ]
+    if len(names) <= 1 and dataset_name:
+        names = [[*(names[0] if names else []), str(dataset_name)]]
+    return [list(dict.fromkeys(name for name in each if name)) for each in names]
+
+
+def _match_dataset_prefixes(
+    names: pd.Series, candidates: list[list[str]]
+) -> tuple[np.ndarray, np.ndarray, list[list[str]]]:
+    """Match each name to the dataset whose name, followed by ``_``, starts it.
+
+    Longer dataset names are tried first, so ``"a_b_cell1"`` belongs to a dataset
+    named ``"a_b"`` rather than one named ``"a"``. A name two datasets share
+    matches neither, and a prefix must be followed by a cell name.
+
+    Args:
+        names: The obs names, as strings.
+        candidates: Each dataset's names (:func:`_dataset_names`).
+
+    Returns:
+        Each name's dataset index (-1 for none), the name without its prefix
+        (None for none), and each dataset's prefixes found in the names, the
+        most used first (empty for none).
+    """
+    owner: dict[str, int | None] = {}
+    for index, prefixes in enumerate(candidates):
+        for prefix in prefixes:
+            owner[prefix] = index if owner.get(prefix, index) == index else None
+    by_length: dict[int, dict[str, int]] = {}
+    for prefix, index in owner.items():
+        if index is not None:
+            by_length.setdefault(len(prefix) + 1, {})[f"{prefix}_"] = index
+
+    dataset = np.full(len(names), -1, dtype=np.int64)
+    bare = np.full(len(names), None, dtype=object)
+    used: dict[str, int] = {}  # rows per prefix
+    for length in sorted(by_length, reverse=True):
+        open_rows = np.flatnonzero(dataset < 0)
+        heads = names.iloc[open_rows].str[:length].to_numpy(dtype=object)
+        found = pd.Series(heads).map(by_length[length]).to_numpy()
+        hit = ~pd.isna(found)
+        rests = names.iloc[open_rows[hit]].str[length:].to_numpy(dtype=object)
+        named = rests != ""
+        rows = open_rows[hit][named]
+        dataset[rows] = found[hit][named].astype(np.int64)
+        bare[rows] = rests[named]
+        for head, count in pd.Series(heads[hit][named]).value_counts().items():
+            used[head[:-1]] = used.get(head[:-1], 0) + int(count)
+
+    found: list[list[str]] = [[] for _ in candidates]
+    for prefix, _count in sorted(used.items(), key=lambda item: -item[1]):
+        index = owner[prefix]
+        if index is not None:
+            found[index].append(prefix)
+    return dataset, bare, found
+
+
+class _CellNames:
+    """The cells an AnnData describes, named as its widget's datasets name them.
+
+    With ``cell_name_prefix=True`` each obs name is ``"<dataset>_<cell>"``:
+    ``<cell>`` is the cell's name in its dataset's DegaFiles and ``<dataset>`` is
+    that dataset's name in the widget (a ``dataset_names`` entry, or a
+    ``base_urls`` entry's ``short_label`` or ``label``; with one dataset, also
+    ``dataset_name``). Known dataset names are matched, longest first, rather than
+    cutting at the first ``_``, so dataset names may contain ``_`` and the rows of
+    datasets not shown are left out. With several datasets each row keeps its
+    dataset, since datasets may reuse cell names (IST DegaFiles name their cells
+    ``cell1``, ``cell2``, ... in every section). When no obs name starts with a
+    known dataset name, every name is cut at its first ``_`` as before; with
+    several datasets that warns, since reused cell names then collide.
+
+    Attributes:
+        rows: Positions of the obs rows kept, or None for all of them.
+        names: The kept rows' cell names in their DegaFiles.
+        dataset: The kept rows' dataset indices with several datasets, else None.
+        prefixes: Each dataset's prefix found in the obs names, the most used
+            one (None for none).
+        found: Each dataset's prefixes found in the obs names, the most used
+            first: a dataset's cells may be named by its ``short_label`` and by
+            its ``label``.
+    """
+
+    def __init__(self, obs_names, base_urls=(), dataset_name: str = "", enabled: bool = True):
+        obs_names = pd.Index(obs_names)
+        candidates = _dataset_names(base_urls, dataset_name)
+        self.rows: np.ndarray | None = None
+        self.dataset: np.ndarray | None = None
+        self.prefixes: list[str | None] = [None] * len(candidates)
+        self.found: list[list[str]] = [[] for _ in candidates]
+        self.names = obs_names
+        if not enabled:
+            return
+
+        values = pd.Series(obs_names.astype(str))
+        several = len(candidates) > 1
+        dataset, bare, found = _match_dataset_prefixes(values, candidates)
+        prefixes = [each[0] if each else None for each in found]
+        kept = np.flatnonzero(dataset >= 0)
+        if len(kept):
+            self.rows = kept
+            self.names = pd.Index(bare[kept], name=obs_names.name)
+            self.dataset = dataset[kept].astype(np.int32) if several else None
+            self.prefixes = prefixes
+            self.found = found
+            missing = [index for index, prefix in enumerate(prefixes) if prefix is None]
+            if several and missing:
+                described = "; ".join(
+                    f"dataset {index + 1}: {_quote_prefixes(candidates[index])}"
+                    for index in missing
+                )
+                warnings.warn(
+                    "cell_name_prefix=True: no adata.obs_names start with the name of "
+                    f"{described}, so those cells show no AnnData metadata. Name each "
+                    "dataset as its cells' prefix, e.g. with dataset_names=[...].",
+                    stacklevel=3,
+                )
+            return
+
+        parts = values.str.partition("_")
+        self.names = pd.Index(np.where(parts[1] != "", parts[2], parts[0]), name=obs_names.name)
+        if several and len(values):
+            known = "; ".join(
+                f"dataset {index + 1}: {_quote_prefixes(each)}"
+                for index, each in enumerate(candidates)
+            )
+            warnings.warn(
+                "cell_name_prefix=True: no adata.obs_names start with a dataset's name "
+                f"followed by '_' ({known}; obs names such as {values.iloc[0]!r}), so "
+                "every dataset finds its cells by the text after the first '_', and "
+                "datasets that reuse cell names show each other's metadata. Name each "
+                "dataset as its cells' prefix, e.g. with dataset_names=[...].",
+                stacklevel=3,
+            )
+
+    def frame(self, df: pd.DataFrame) -> pd.DataFrame:
+        """``df`` (one row per obs row, in obs order): the rows kept, indexed by
+        their DegaFiles cell names."""
+        out = df.iloc[self.rows] if self.rows is not None else df.copy(deep=False)
+        out.index = pd.Index(self.names, name=df.index.name)
+        return out
+
+    def with_dataset(self, df: pd.DataFrame) -> pd.DataFrame:
+        """``df`` (the rows kept, in order) with each row's dataset index, when the
+        AnnData covers several datasets: the front end keeps them apart."""
+        if self.dataset is None:
+            return df
+        return df.assign(**{_DATASET_INDEX_COLUMN: self.dataset})
+
+    def counts(self, values: pd.Series) -> pd.Series:
+        """Rows per value of ``values`` (an obs column), counting the rows kept.
+        Every value of the whole column is listed, in its sorted order, so colors
+        stored per category stay aligned."""
+        counts = values.value_counts().sort_index()
+        if self.rows is None:
+            return counts
+        return values.iloc[self.rows].value_counts().reindex(counts.index, fill_value=0)
+
+    def record_prefixes(self, base_urls) -> None:
+        """Note each dataset's prefix in its ``base_urls`` entry
+        (``cell_name_prefix``, and ``cell_name_prefixes`` where its cells use
+        several): the front end keeps the cells a linked widget names by obs name
+        to those of the dataset on screen."""
+        for entry, prefix, found in zip(base_urls or (), self.prefixes, self.found, strict=False):
+            if prefix and isinstance(entry, dict):
+                entry["cell_name_prefix"] = prefix
+                if len(found) > 1:
+                    entry["cell_name_prefixes"] = list(found)
+
+
+def _record_prefix_candidates(base_urls, dataset_name: str = "") -> None:
+    """Without an AnnData to find the datasets' prefixes in, note in each
+    ``base_urls`` entry the names its cells' prefix may be
+    (``cell_name_candidates``, see :func:`_dataset_names`).
+
+    A linked widget may still name cells by obs name (``"<dataset>_<cell>"``, a
+    Clustergram of single cells): the front end then finds a name's dataset by
+    the longest of these names starting it, as :class:`_CellNames` does, rather
+    than cutting the name at its first ``_``.
+    """
+    candidates = _dataset_names(base_urls, dataset_name)
+    for entry, names in zip(base_urls or (), candidates, strict=False):
+        if names and isinstance(entry, dict):
+            entry["cell_name_candidates"] = list(names)
+
+
+def _quote_prefixes(names: list[str]) -> str:
+    """``'a_' or 'b_'``: the prefixes a dataset's names give, for messages."""
+    return " or ".join(repr(f"{name}_") for name in names) or "no name"
+
+
 def _describe_anndata(adata) -> str:
     from celldega.clerk import describe_anndata
 
@@ -151,6 +637,145 @@ def _read_anndata_link(link: str):
             )
         return ad.read_h5ad(link, backed="r")
     raise ValueError(f"an AnnData link must be an .h5ad or .zarr path or URL: {link}")
+
+
+def _png_b64(image, size: int) -> str:
+    """A PIL image, fit within ``size`` pixels, as a base64 PNG."""
+    import base64
+    import io
+
+    image = image.copy()
+    image.thumbnail((size, size))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+#: How a Snapshot's widget is named, from its source (``widget_source``).
+_ATTACHED_WIDGETS = {"Landscape": "landscape", "Clustergram": "clustergram", "Yearbook": "yearbook"}
+
+
+def _snapshot_attachment(snapshot, *, note=None, title=None, size: int = 1024) -> dict:
+    """A Snapshot as Clerk is sent it (see ``Clerk.attach``): its image (fit within
+    ``size``), a thumbnail, the state of each view in it as text, its saved views
+    (to show them again) and its title, note and path."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    from ..clerk.llm import (
+        format_clustergram_state,
+        format_dataset_portraits,
+        format_landscape_state,
+        format_yearbook_state,
+    )
+    from .screenshots import Screenshot, read_png_record
+    from .snapshot_widget import Snapshot
+
+    if isinstance(snapshot, Screenshot):
+        if not snapshot.done or snapshot.error:
+            raise ValueError(snapshot.error or "the Snapshot is still being saved")
+        snapshot = snapshot.path
+    record: dict = {}
+    path = None
+    if isinstance(snapshot, Snapshot):
+        record = dict(snapshot.metadata or {})
+        data = base64.b64decode(snapshot.image)
+        title = snapshot.name if title is None else title
+        note = snapshot.description if note is None else note
+    elif isinstance(snapshot, dict):
+        record = dict(snapshot)
+        if not record.get("_path"):
+            raise ValueError("a snap entry needs its saved file ('_path')")
+        path = Path(record["_path"])
+        data = path.read_bytes()
+    elif isinstance(snapshot, str | Path):
+        path = Path(snapshot).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"No Snapshot at {path}")
+        data = path.read_bytes()
+        record = read_png_record(path) or {}
+    else:
+        raise ValueError("send a Snapshot PNG's path, a Snapshot card or a snap entry")
+    try:
+        with Image.open(io.BytesIO(data)) as png:
+            if png.format != "PNG":
+                raise ValueError
+            png.load()
+            image = png.convert("RGBA") if png.mode not in ("RGB", "RGBA") else png.copy()
+    except Exception:
+        raise ValueError("a Snapshot must be a PNG image") from None
+
+    formatters = {
+        "landscape": format_landscape_state,
+        "clustergram": format_clustergram_state,
+        "yearbook": format_yearbook_state,
+    }
+    widgets, states, views = [], [], {}
+    for panel in record.get("widgets") or []:
+        if not isinstance(panel, dict):
+            continue
+        source = panel.get("source") if isinstance(panel.get("source"), dict) else {}
+        kind = str(source.get("widget") or "")
+        name = _ATTACHED_WIDGETS.get(kind, kind.lower() or "view")
+        widgets.append(name)
+        observed = panel.get("observed_state")
+        saved = panel.get("snapshot") if isinstance(panel.get("snapshot"), dict) else {}
+        # A Yearbook of datasets (also a multiverse Yearbook) is drawn as a
+        # Landscape is: its state and its saved view are a Landscape's.
+        of_datasets = name == "yearbook" and "landscape" in (
+            (observed or {}).get("kind") if isinstance(observed, dict) else None,
+            saved.get("kind"),
+        )
+        try:
+            if of_datasets:
+                browser = saved.get("source") if isinstance(saved.get("source"), dict) else {}
+                options = {**(browser.get("options") or {}), **(source.get("options") or {})}
+                text = "\n".join(
+                    part
+                    for part in (
+                        format_dataset_portraits(options),
+                        format_landscape_state(observed) if observed else "",
+                    )
+                    if part
+                )
+            else:
+                text = formatters[name](observed) if name in formatters and observed else ""
+        except Exception:  # an older or unusual record: the image still goes
+            text = ""
+        if text:
+            states.append((name, text))
+        # Clerk's Yearbook shows portraits of cells: it cannot show this view again.
+        if panel.get("snapshot") and name in _EVIDENCE_VIEW_WIDGETS and not of_datasets:
+            views[name] = panel["snapshot"]
+    # Of several views, each state says whose it is (the first one's too).
+    several = len(widgets) > 1
+    return {
+        "title": str((record.get("title") if title is None else title) or ""),
+        "note": str((record.get("description") if note is None else note) or ""),
+        "widget": " + ".join(dict.fromkeys(widgets)) or "view",
+        "state": "\n".join(
+            f"{name.title()}:\n{text}" if several else text for name, text in states
+        ),
+        "image_b64": _png_b64(image, size),
+        "thumb": _png_b64(image, 200),
+        "path": str(path) if path is not None else "",
+        "snapshots": views,
+    }
+
+
+#: Widgets a sent Snapshot's saved views can be shown again in.
+_EVIDENCE_VIEW_WIDGETS = ("landscape", "clustergram", "yearbook")
+
+
+def _attachment_summary(item: dict) -> dict:
+    """A sent Snapshot as the panel shows it (no full image or state)."""
+    return {
+        key: item[key]
+        for key in ("id", "title", "note", "widget", "thumb", "path", "snapshots")
+        if item.get(key)
+    }
 
 
 def _selection_to_payload(selection) -> dict:
@@ -638,10 +1263,20 @@ class _StateSnapshots(_StateGetter):
         """Submit settings and return after the browser confirms completion.
 
         Like :meth:`wait_for_apply`, not from the notebook cell that sends them.
+
+        The browser is told how long the answer is waited for. A Landscape of
+        several datasets shows newly selected genes once every dataset has loaded
+        them; with little time left it colors the datasets that have, and its
+        answer names the ones still loading (they show the genes when theirs
+        arrive).
         """
         if not isinstance(timeout, int | float) or not np.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be positive and finite")
-        self.apply_state(changes)
+        self._apply_timeout = timeout
+        try:
+            self.apply_state(changes)
+        finally:
+            self._apply_timeout = None
         return await self.wait_for_apply(self.apply_request_id, timeout=timeout)
 
     def restore_snapshot(
@@ -713,9 +1348,19 @@ class _StateSnapshots(_StateGetter):
         self._latest_apply_id = 0
         self.on_msg(self._on_apply_msg)
 
+    # How long the caller waits for the browser's answer, in seconds, while
+    # apply_state_async submits a request (None otherwise).
+    _apply_timeout: float | None = None
+
     def _send_apply_request(self, changes: dict) -> int:
         self._apply_request_id += 1
-        self.send({"event": "apply_state", "id": self._apply_request_id, "changes": changes})
+        message = {"event": "apply_state", "id": self._apply_request_id, "changes": changes}
+        if self._apply_timeout is not None:
+            # A little less than the wait, for the answer's way back: the browser
+            # ends what it waits on (genes loading in several datasets) in time
+            # to show what has loaded and say so.
+            message["timeout_ms"] = max(1, int(self._apply_timeout * 900))
+        self.send(message)
         return self._apply_request_id
 
     def _on_apply_msg(self, _widget, content, _buffers) -> None:
@@ -738,7 +1383,7 @@ class _StateSnapshots(_StateGetter):
 
 
 class _CellAttributes(traitlets.HasTraits):
-    """Mixin: what a spatial widget's cells are shown by (the ▾ beside CELL).
+    """Mixin: what a spatial widget's cells are shown by (the menu under CELL).
 
     Their clusters, another per-cell ``cell_attr`` column, or a label set that
     names the clusters (Landscape and Yearbook).
@@ -749,14 +1394,14 @@ class _CellAttributes(traitlets.HasTraits):
     cell_attr_colors = traitlets.Dict({}).tag(sync=True)
     #: Named labelings of the clusters, ``{name: {"labels": {cluster: label},
     #: "colors": {label: hex}}}``, e.g. Clustergram cell types or Clerk's proposed
-    #: ones (set with :meth:`set_labels`). The ▾ beside CELL shows cells by one.
+    #: ones (set with :meth:`set_labels`). The menu under CELL shows cells by one.
     label_sets = traitlets.Dict({}).tag(sync=True)
     #: What cells are shown by: ``""`` (their clusters), another ``cell_attr``
-    #: column, or a label set's name. The ▾ beside CELL sets it too.
+    #: column, or a label set's name. The menu under CELL sets it too.
     cell_attribute = traitlets.Unicode("").tag(sync=True)
 
     def set_labels(self, name: str, labels: dict | None, colors: dict | None = None) -> None:
-        """Name the clusters, as a label set the ▾ beside CELL can show cells by.
+        """Name the clusters, as a label set the menu under CELL can show cells by.
 
         For example ``landscape.set_labels("cell_type", {"4": "Goblet cells", "7":
         "Goblet cells"})``. Shown by it, each labeled cluster takes its label's color
@@ -799,6 +1444,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     directly; optional ``adata`` supplies metadata, colors, and UMAP positions.
     See the Landscape guide and File Formats documentation for storage layouts.
 
+    A Landscape is one view under one camera, of one dataset or, with ``grid``,
+    of several side by side (a group landscape). A :class:`Yearbook` gives each
+    dataset, or each analysis of one dataset (a multiverse Yearbook), a
+    portrait of its own.
+
     Args:
         ini_x (float): The initial x-coordinate of the view.
         ini_y (float): The initial y-coordinate of the view.
@@ -823,7 +1473,14 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             zarr_url. Can be a single string
             or a list of dicts with 'url' and 'label' keys for multiple datasets.
             Example: [{'url': 'http://...', 'label': 'Dataset1'}, ...]
-            You can also pass a simple list of URL strings.
+            You can also pass a simple list of URL strings. With ``datasets``,
+            the folder that holds the datasets.
+        datasets (list[str], optional): Datasets by name, in the folder
+            ``base_url``: each dataset's DegaFiles are at
+            ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
+            in ``base_url`` (``"https://host/cohort/{dataset}/degafiles"``). The
+            names label the datasets in the dataset menu and in ``grid``, and are the
+            prefixes ``cell_name_prefix`` looks for.
         zarr_url (str or Path, optional): A single-cell AnnData Zarr store to read
             instead of DegaFiles (``technology="Chromium"``, the default with
             ``zarr_url``): an http(s) URL, e.g. on Hugging Face, or a local path
@@ -857,7 +1514,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             ``uns['viewport_signature']`` sets them. Spatial DegaFiles fall back
             to their own ``df_sig.parquet`` for their clusters.
         dataset_names (list, optional): Short names for the datasets to display in
-            the dropdown selector. Should match the length of base_urls.
+            the dataset menu (under the IMG row). Should match the length of base_urls.
             Example: ['Brain', 'Kidney'] for two datasets.
         rotate (float, optional): Degrees to rotate the 2D landscape visualization.
         adata (AnnData, optional): Cell metadata from ``obs``, cluster colors
@@ -869,6 +1526,17 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             composition bars. Default: "leiden".
         cell_attr (list of str, optional): Cell attributes to expose. The
             cluster_attr is always included. Default: ["leiden"].
+        grid (bool or tuple, optional): With several datasets (a list of
+            ``base_url``), lay them out side by side in one view, a group
+            landscape under one camera: zooming in on a dataset, or clicking
+            one of its cells, brings it into focus, and only the dataset in
+            focus loads transcripts and cell boundaries. ``True`` makes the
+            grid as square as fits; ``(rows, cols)`` sets it, e.g. ``(2, 2)``
+            or ``(1, 4)``, and
+            ``None`` in one dimension means as many as needed, e.g.
+            ``(None, 3)``. Not for point-cloud (3D) views. To compare several
+            ``cell_attr`` columns of one dataset, or datasets each in a view of its
+            own, use a :class:`Yearbook`. Default: False.
         landscape_state (str, optional): "spatial", "umap", or "xy", depending
             on the available data. Single-cell data defaults to UMAP when
             supplied, otherwise XY.
@@ -883,9 +1551,16 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         nbhd_edit (bool, optional): Enable neighborhood editing. Default: False.
         dataset_name (str, optional): The name of the dataset to visualize. This
             will show up in the user interface bar.
-        cell_name_prefix (bool, optional): If True, cell names in adata.obs.index
-            are assumed to have a dataset prefix (e.g., "dataset-name_cell-name")
-            that should be trimmed when mapping to DegaFiles. Default: False.
+        cell_name_prefix (bool, optional): If True, ``adata.obs_names`` are
+            ``"<dataset>_<cell>"``: ``<cell>`` is the cell's name in its
+            DegaFiles and ``<dataset>`` is its dataset's name (a
+            ``dataset_names`` entry, a ``base_urls`` entry's ``short_label`` or
+            ``label``, or with one dataset ``dataset_name``). One AnnData can then
+            describe several datasets whose DegaFiles reuse cell names: each
+            dataset in the dataset menu shows its own cells' metadata, UMAP
+            positions and cluster counts. When no obs name starts with a
+            dataset's name and ``_``, names are cut at their first ``_`` instead.
+            Default: False.
         use_adata_3d_centroids (bool, optional): For ``technology="point-cloud"``
             views given an ``adata``, render that AnnData's
             ``obsm["spatial"]``/``obs[z_key]`` centroids instead of the geometry
@@ -915,6 +1590,8 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     """
 
     _esm = _WIDGET_ESM
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "spatial"
     component = traitlets.Unicode("Landscape").tag(sync=True)
 
     technology = traitlets.Unicode("Xenium").tag(sync=True)
@@ -993,6 +1670,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     # obs column driving the cluster color legend/meta_cluster_parquet key field
     cluster_attr = traitlets.Unicode("leiden").tag(sync=True)
 
+    #: ``[rows, cols]`` of the grid of datasets set by ``grid``; empty without
+    #: ``grid``.
+    grid_shape = traitlets.List(trait=traitlets.Int(), default_value=[]).tag(sync=True)
+
     segmentation = traitlets.Unicode("default").tag(sync=True)
 
     # Named alignment variant for point-cloud technology. When set, cell
@@ -1009,6 +1690,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
     #: Keys :meth:`apply_state` understands.
     APPLY_STATE_KEYS = (
+        "dataset",
         "clusters",
         "genes",
         "view",
@@ -1041,7 +1723,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         """
         return self._send_state_request({"max_bars": int(max_bars)})
 
-    def apply_state(self, changes: dict) -> list[str]:
+    def apply_state(self, changes: dict, *, dry_run: bool = False) -> list[str]:
         """Change what the Landscape shows, as its controls would.
 
         Input structure is validated here, so mistakes raise in the calling cell.
@@ -1053,6 +1735,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         Args:
             changes: Any of:
 
+                - ``dataset``: with several datasets, the one to show: its name (as
+                  the dataset menu gives it) or its position in ``base_url``, from
+                  0. Like its dataset menu or, of datasets side by side
+                  (``grid``), like bringing it into focus. It is shown before the
+                  other changes apply; they are then about that dataset.
                 - ``clusters``: cluster names to select / highlight (exactly; ``[]``
                   clears the selection), like clicking cluster bars.
                 - ``genes``: genes to color cells by (up to 20; ``[]`` returns to
@@ -1067,6 +1754,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 - ``xy``: ``{"genes": [x_gene, y_gene], "scale": "linear" | "log1p"}``
                   for the XY expression view (up to two genes).
                 - ``layers``: booleans for image, cells, transcripts, neighborhoods.
+                  At intermediate zoom, where TRX loads transcripts on demand,
+                  ``transcripts`` loads them; ``transcripts_on_demand`` says
+                  so apart from showing the layer (``False`` leaves them unloaded,
+                  as a saved view records).
                 - ``channels``: ``{name: {"visible": bool, "intensity": 0..100}}``.
                 - ``sliders``: cell/nbhd values and ``trx: {"size": ..., "opacity": ...}``.
                 - ``image_source``: ``"primary"`` or ``"he"`` (when available).
@@ -1074,6 +1765,9 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                   clusters), another ``cell_attr`` column, or a label set's name
                   (see :attr:`label_sets`). One that isn't available shows the
                   clusters.
+            dry_run: Check ``changes`` and return what they would do, without
+                changing anything (Clerk checks a whole request this way before
+                applying any of it).
 
         Returns:
             list[str]: What was submitted; not confirmation that the browser applied it.
@@ -1097,6 +1791,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
         browser: dict[str, Any] = {}
         described: list[str] = []
+        if "dataset" in changes:
+            position = _dataset_position(self.base_urls, changes["dataset"])
+            browser["dataset"] = position
+            described.append(f"showed dataset {_dataset_label(self.base_urls, position)}")
         for key in ("layers", "channels", "sliders"):
             if key in changes:
                 _validate_landscape_controls(key, changes[key])
@@ -1169,7 +1867,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             if isinstance(names, str) or not isinstance(names, list | tuple):
                 raise ValueError(f"zoom_to.{key} must be a list of names")
             browser["zoom_to"] = {key: [str(n) for n in names]}
-            described.append(f"zoomed to {key} {', '.join(map(str, names[:10]))}")
+            described.append(
+                f"zoomed to {len(names)} cells"
+                if key == "cells"
+                else f"zoomed to clusters {', '.join(map(str, names[:10]))}"
+            )
         elif "view" in changes:
             view = changes["view"]
             if (
@@ -1202,7 +1904,8 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         if space is not None:
             browser["space"] = space
             described.append(f"switched to the {space} view")
-        self._send_apply_request(browser)
+        if not dry_run:
+            self._send_apply_request(browser)
         return described
 
     def neighborhood_summary(self, max_clusters: int = 8) -> list[dict]:
@@ -1266,8 +1969,9 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         use_adata_3d_centroids = kwargs.get("use_adata_3d_centroids", True)
         z_key = kwargs.pop("z_key", "Z")
         meta_cluster_df = None
-        # cell_attr = kwargs.pop("cell_attr", ["leiden"])
         cell_attr = list(kwargs.pop("cell_attr", ["leiden"]))
+        # (rows, cols), None in a dimension for as many as needed; None if off.
+        grid = _grid_option(kwargs.pop("grid", False))
         # Attribute (obs column) that drives the cluster color legend. Defaults to
         # "leiden" for backward compatibility; set e.g. cluster_attr="cell_type" to
         # color by any categorical attribute.
@@ -1303,52 +2007,18 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         # nbhd_edit can now be True even when nbhd data is provided,
         # allowing users to edit pre-loaded neighborhood polygons
 
-        # Handle base_url which can be a string, list of strings, or list of dicts
-        # Also accept base_urls directly for convenience
+        # base_url can be a string, a list of strings or a list of dicts; base_urls
+        # is accepted too. dataset_names are short names for the dataset menu, and
+        # datasets names the datasets in the folder base_url.
         raw_base_url = kwargs.pop("base_urls", None) or kwargs.get("base_url", "")
-        # Optional dataset_names for short display names in dropdown
-        dataset_names = kwargs.pop("dataset_names", None)
-        base_urls_list = []
-
-        if isinstance(raw_base_url, list):
-            # Convert list to standardized format
-            for i, item in enumerate(raw_base_url):
-                if isinstance(item, dict):
-                    # Already in dict format with 'url' and optionally 'label'
-                    url = item.get("url", "")
-                    label = item.get("label", f"Dataset {i + 1}")
-                    short_label = item.get("short_label", f"DS-{i + 1}")
-                    base_urls_list.append({"url": url, "label": label, "short_label": short_label})
-                else:
-                    # Just a string URL, create a label from the index
-                    base_urls_list.append(
-                        {
-                            "url": str(item),
-                            "label": f"Dataset {i + 1}",
-                            "short_label": f"DS-{i + 1}",
-                        }
-                    )
-
-            # Apply dataset_names if provided (overrides short_label)
-            if dataset_names and isinstance(dataset_names, list):
-                for i, name in enumerate(dataset_names):
-                    if i < len(base_urls_list) and name:
-                        base_urls_list[i]["short_label"] = str(name)
-                        # Also use as label if label is default
-                        if base_urls_list[i]["label"] == f"Dataset {i + 1}":
-                            base_urls_list[i]["label"] = str(name)
-
-            # Set the first URL as the primary base_url
-            if base_urls_list:
-                kwargs["base_url"] = base_urls_list[0]["url"]
-            kwargs["base_urls"] = base_urls_list
-        else:
-            # Single string URL
-            if raw_base_url:
-                base_urls_list = [
-                    {"url": raw_base_url, "label": "Dataset 1", "short_label": "DS-1"}
-                ]
-            kwargs["base_urls"] = base_urls_list
+        named = kwargs.pop("datasets", None)
+        if named is not None:
+            raw_base_url = _dataset_urls(raw_base_url, named)
+        base_urls_list = _base_urls_option(raw_base_url, kwargs.pop("dataset_names", None))
+        if isinstance(raw_base_url, list) and base_urls_list:
+            # The first dataset is the one shown first.
+            kwargs["base_url"] = base_urls_list[0]["url"]
+        kwargs["base_urls"] = base_urls_list
 
         base_path = (kwargs.get("base_url") or "") + "/"
         path_transformation_matrix = base_path + "micron_to_image_transform.csv"
@@ -1404,6 +2074,14 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
 
         # Get cell_name_prefix setting
         cell_name_prefix_setting = kwargs.get("cell_name_prefix", False)
+        # The AnnData-derived rows sent, with each row's dataset when one AnnData
+        # covers several datasets (_CellNames.with_dataset).
+        meta_cell_sent = None
+        umap_sent = None
+
+        if adata is None and cell_name_prefix_setting:
+            # A linked widget may name cells by obs name ("<dataset>_<cell>").
+            _record_prefix_candidates(kwargs.get("base_urls"), kwargs.get("dataset_name") or "")
 
         if adata is not None:
             # Never mutate the caller's AnnData. Derive cell metadata from a
@@ -1417,6 +2095,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             # reordered "cell__slice" form) it silently mismatches every cell,
             # so cluster coloring resolves to "N.A." and point-cloud cells cull.
             obs = adata.obs
+            # With cell_name_prefix, obs names are "<dataset>_<cell>": find each
+            # cell's dataset and DegaFiles name.
+            cell_names = _CellNames(
+                obs.index,
+                kwargs.get("base_urls"),
+                kwargs.get("dataset_name") or "",
+                enabled=cell_name_prefix_setting,
+            )
+            cell_names.record_prefixes(kwargs.get("base_urls"))
 
             if "color" in obs.columns and "color" not in cell_attr:
                 cell_attr.append("color")
@@ -1430,19 +2117,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             if meta_cell_df.index.name is None:
                 meta_cell_df.index.name = "cell_id"
 
-            # If cell_name_prefix is True, trim the prefix from cell names
-            # This allows mapping to DegaFiles which have short names
-            if cell_name_prefix_setting:
-                # Trim prefix before first underscore from index
-                new_index = meta_cell_df.index.map(
-                    lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                )
-                meta_cell_df.index = new_index
-
-            pq_meta_cell = _df_to_bytes(meta_cell_df)
+            # Keyed by DegaFiles cell name (the obs names without their dataset
+            # prefix, with cell_name_prefix); rows of datasets not shown left out.
+            meta_cell_df = cell_names.frame(meta_cell_df)
+            meta_cell_sent = cell_names.with_dataset(meta_cell_df)
 
             if cluster_attr in obs.columns:
-                cluster_counts = obs[cluster_attr].value_counts().sort_index()
+                # Cells per cluster among those shown (the front end recounts
+                # the dataset on screen when the AnnData covers several).
+                cluster_counts = cell_names.counts(obs[cluster_attr])
                 # Use the caller's stored palette if present, else a
                 # deterministic HSV fallback — no scanpy call, so adata is left
                 # untouched.
@@ -1462,18 +2145,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 pq_meta_cluster = _df_to_bytes(meta_cluster_df)
 
             if "X_umap" in adata.obsm:
-                umap_df = pd.DataFrame(adata.obsm["X_umap"], index=obs.index)
-
-                # If cell_name_prefix is True, trim the prefix from cell names
-                if cell_name_prefix_setting:
-                    umap_df.index = umap_df.index.map(
-                        lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                    )
-
+                umap_df = cell_names.frame(pd.DataFrame(adata.obsm["X_umap"], index=obs.index))
                 umap_df = umap_df.reset_index().rename(
                     columns={"index": "cell_id", 0: "umap_0", 1: "umap_1"}
                 )
-                pq_umap = _df_to_bytes(umap_df)
+                umap_sent = cell_names.with_dataset(umap_df)
 
             if use_adata_3d_centroids and "spatial" in adata.obsm:
                 spatial_xy = np.asarray(adata.obsm["spatial"])[:, :2]
@@ -1482,17 +2158,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                     if z_key in adata.obs.columns
                     else np.zeros(adata.n_obs)
                 )
-                centroid_df = pd.DataFrame(
-                    {"x": spatial_xy[:, 0], "y": spatial_xy[:, 1], "z": z_values},
-                    index=adata.obs.index,
-                )
-
-                if cell_name_prefix_setting:
-                    centroid_df.index = centroid_df.index.map(
-                        lambda x: x.split("_", 1)[1] if "_" in str(x) else x
+                centroid_df = cell_names.frame(
+                    pd.DataFrame(
+                        {"x": spatial_xy[:, 0], "y": spatial_xy[:, 1], "z": z_values},
+                        index=adata.obs.index,
                     )
-
-                centroid_df = centroid_df.reset_index().rename(columns={"index": "cell_id"})
+                )
+                centroid_df = cell_names.with_dataset(
+                    centroid_df.reset_index().rename(columns={"index": "cell_id"})
+                )
 
                 # Millions of per-cell centroids don't fit through the widget's
                 # comm channel (it silently fails to open above roughly tens of
@@ -1510,15 +2184,20 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 else:
                     pq_centroids = _df_to_bytes(centroid_df)
 
+        grid_shape = _landscape_grid(
+            grid, kwargs.get("technology", self.technology), len(base_urls_list)
+        )
+
         if isinstance(meta_cell_df, pd.DataFrame):
-            pq_meta_cell = _df_to_bytes(_reset_index_for_parquet(meta_cell_df))
+            sent = meta_cell_df if meta_cell_sent is None else meta_cell_sent
+            pq_meta_cell = _df_to_bytes(_reset_index_for_parquet(sent))
 
         if isinstance(meta_cluster, pd.DataFrame):
             pq_meta_cluster = _df_to_bytes(_reset_index_for_parquet(meta_cluster))
             meta_cluster_df = meta_cluster
 
         if isinstance(umap_df, pd.DataFrame):
-            pq_umap = _df_to_bytes(umap_df)
+            pq_umap = _df_to_bytes(umap_df if umap_sent is None else umap_sent)
 
         if isinstance(meta_nbhd_df, pd.DataFrame):
             pq_meta_nbhd = _df_to_bytes(_reset_index_for_parquet(meta_nbhd_df))
@@ -1540,33 +2219,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         if parquet_traits:
             self.add_traits(**parquet_traits)
 
-        super().__init__(**kwargs)
-
-        self._listen_for_raster()
-        self._listen_for_pics()
-        self._listen_for_state()
-        if pins is not None:
-            self.pins = pins
-
-        self.cell_attr = cell_attr
-        self.cluster_attr = cluster_attr
-        if cell_attr_colors:
-            self.cell_attr_colors = cell_attr_colors
-        self.centroids_url = centroids_url
-
-        # store DataFrames locally without syncing to the frontend
-        self.meta_cell = meta_cell_df
-        self.meta_nbhd = meta_nbhd_df
-        self.nbhd = nbhd_gdf
-        self.nbhd_edit = nbhd_edit
-        self.umap = umap_df
-        self._adata = adata
-        if meta_cluster_df is not None:
-            self.meta_cluster_df = meta_cluster_df
-
         # A frame returned by another Landscape can contain multiple spaces.
         # Convert only native tissue geometry to image pixels; embedding
         # polygons already carry their displayed coordinates and axis metadata.
+        nbhd_geojson = None
+        gates = kwargs.get("gates") or {}
         if nbhd_gdf is not None:
             gdf_viz = nbhd_gdf.copy()
             spaces = [
@@ -1586,15 +2243,49 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 gdf_viz.loc[has_pixels, "geometry"] = gdf_viz.loc[has_pixels, "geometry_pixel"]
                 gdf_viz = gdf_viz.drop(columns="geometry_pixel")
 
-            self.nbhd_geojson = json.loads(gdf_viz.loc[physical].to_json())
+            nbhd_geojson = json.loads(gdf_viz.loc[physical].to_json())
             embedded = json.loads(gdf_viz.loc[~physical].to_json())["features"]
             if embedded:
-                self.gates = {
+                gates = {
                     "type": "FeatureCollection",
-                    "features": [*embedded, *self.gates.get("features", [])],
+                    "features": [*embedded, *gates.get("features", [])],
                 }
-        elif self.nbhd_edit:
-            self.nbhd_geojson = {"type": "FeatureCollection", "features": []}
+        elif nbhd_edit:
+            nbhd_geojson = {"type": "FeatureCollection", "features": []}
+
+        # In the state the widget opens with, not in updates after it: the front
+        # end reads these as it first draws, and may draw before later updates
+        # arrive (JupyterLab with jupyter-server-documents, for one, sends a
+        # cell's outputs apart from its widget messages).
+        kwargs.update(
+            cell_attr=cell_attr,
+            cluster_attr=cluster_attr,
+            grid_shape=grid_shape,
+            centroids_url=centroids_url,
+            nbhd_edit=nbhd_edit,
+        )
+        if cell_attr_colors:
+            kwargs["cell_attr_colors"] = cell_attr_colors
+        if nbhd_geojson is not None:
+            kwargs["nbhd_geojson"] = nbhd_geojson
+        if gates:
+            kwargs["gates"] = gates
+        super().__init__(**kwargs)
+
+        self._listen_for_raster()
+        self._listen_for_pics()
+        self._listen_for_state()
+        if pins is not None:
+            self.pins = pins
+
+        # store DataFrames locally without syncing to the frontend
+        self.meta_cell = meta_cell_df
+        self.meta_nbhd = meta_nbhd_df
+        self.nbhd = nbhd_gdf
+        self.umap = umap_df
+        self._adata = adata
+        if meta_cluster_df is not None:
+            self.meta_cluster_df = meta_cluster_df
 
         # Restore gates supplied at construction after initializing the legacy
         # physical-neighborhood input. Every Landscape exposes the same frame.
@@ -1872,6 +2563,8 @@ class Enrich(_StateGetter, CelldegaWidget):
     width = traitlets.Int(650).tag(sync=True)
     height = traitlets.Int(650).tag(sync=True)
 
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "info"
     component = traitlets.Unicode("Enrich").tag(sync=True)
 
     gene_list = traitlets.List(default_value=[]).tag(sync=True)
@@ -1980,12 +2673,39 @@ class Clerk(CelldegaWidget):
 
     _esm = _WIDGET_ESM
 
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "info"
     component = traitlets.Unicode("Clerk").tag(sync=True)
 
     # Wide by default (0 -> 100% of the container, like Landscape). Clerk is meant to be
     # a standalone wide panel, linked to widgets that live elsewhere in the notebook.
     width = traitlets.Int(0).tag(sync=True)
     height = traitlets.Int(450).tag(sync=True)
+
+    #: ``"conversation"`` (the default panel) or ``"caption"``: one Markdown paragraph
+    #: under a figure, whose links show its genes, clusters and views in the linked
+    #: widgets (see :func:`celldega.viz.caption`).
+    mode = traitlets.Unicode("conversation").tag(sync=True)
+    #: The caption's Markdown (caption mode). Gene names and "cluster N" become
+    #: links; ``[text](view:ID)`` links a view in :attr:`caption_views`.
+    caption = traitlets.Unicode("").tag(sync=True)
+    #: The caption's views, ``{ID: {"caption", "landscape", "clustergram"}}`` with
+    #: the same settings as Clerk's cited views, or ``{ID: {"snapshot": {kind:
+    #: saved view}}}`` for Snapshots.
+    caption_views = traitlets.Dict({}).tag(sync=True)
+    #: Genes the caption names that the panel links (found by Python).
+    caption_genes = traitlets.List(default_value=[]).tag(sync=True)
+
+    @traitlets.validate("mode")
+    def _validate_mode(self, proposal):
+        if proposal["value"] not in ("conversation", "caption"):
+            raise traitlets.TraitError("mode must be 'conversation' or 'caption'")
+        return proposal["value"]
+
+    @traitlets.observe("caption")
+    def _on_caption(self, change) -> None:
+        if getattr(self, "_linked_widgets", None) is not None:
+            self.caption_genes = (self._links_for(change["new"] or "") or {}).get("genes", [])
 
     # Evidence
     gene_list = traitlets.List(default_value=[]).tag(sync=True)
@@ -2011,6 +2731,15 @@ class Clerk(CelldegaWidget):
 
     # JS sets this dict (with a unique ``id``) to trigger a single-shot call.
     request = traitlets.Dict(default_value={}).tag(sync=True)
+
+    #: Snapshots sent to Clerk (SNAP's SEND TO CLERK, or :meth:`attach`) that go
+    #: with the next question, shown above the question box: ``{"id", "title",
+    #: "note", "widget", "thumb", "path"}`` each.
+    attachments = traitlets.List(trait=traitlets.Dict(), default_value=[]).tag(sync=True)
+    #: Most Snapshots one question carries.
+    MAX_ATTACHMENTS = 6
+    #: Longest side, in pixels, of a sent Snapshot's image as Clerk receives it.
+    ATTACHMENT_IMAGE_SIZE = 1024
 
     # Whether the panel fetches its own Enrichr terms for the gene list. Turned off
     # when an Enrich widget is linked: Clerk then reads that panel's results instead.
@@ -2045,7 +2774,10 @@ class Clerk(CelldegaWidget):
     def __init__(self, **kwargs):
         name = kwargs.pop("name", None)
         registry_key = kwargs.pop("registry_key", None)
-        if name is None and registry_key is None:
+        # A new Clerk replaces the notebook's last one (e.g. its cell run again). A
+        # caption is one of many panels under figures: it replaces no Clerk (such as
+        # the sidecar of the figure it describes) and no other caption.
+        if name is None and registry_key is None and kwargs.get("mode") != "caption":
             registry_key = "default"
         # Widgets can be linked straight from the constructor:
         # ``Clerk(landscape=ls, clustergram=cgm, enrich=en)``. Pop them before
@@ -2077,12 +2809,25 @@ class Clerk(CelldegaWidget):
         # One entry per question: steps, screenshots and the state behind them.
         self.record: list[dict] = []
         self._paused: dict | None = None
+        # Problems shown to the scientist that Clerk hasn't been told of yet.
+        self._untold: list[str] = []
         # Labels Clerk put on the Clustergram, per axis, so it never overwrites yours.
         self._clerk_marks: dict[str, dict] = {}
+        # Regions Clerk found (lookup.regions), by name ("R1", ...), with the
+        # Landscape's names of their cells; numbered on across lookups.
+        self._regions: dict[str, dict] = {}
+        self._region_count = 0
+        # The regions a request's Landscape changes name, by setting.
+        self._region_changes: dict[str, str] = {}
+        # Sent Snapshots' images and states (see attach), by attachment id.
+        self._attached: dict[str, dict] = {}
         # A reopened case's saved annotations, and the Clustergram they went on.
         self._case_annotations: dict | None = None
         self._annotated_clustergram = None
         self._saved_view: dict | None = None
+        # What the stacks showed before the first evidence link Back undoes (links
+        # bring forward the widgets they change); Back shows it again.
+        self._saved_stacks: list | None = None
         # Screenshots Clerk saved (paths), newest last.
         self.screenshots: list[str] = []
         # Analysis notebooks Clerk drafted (see run_analysis), newest last.
@@ -2117,6 +2862,9 @@ class Clerk(CelldegaWidget):
             from . import link_clerk
 
             link_clerk(self, capture_on_select=capture_on_select, **link_targets)
+        if self.caption:
+            # Its genes, now that the linked widgets know their gene names.
+            self.caption_genes = (self._links_for(self.caption) or {}).get("genes", [])
         if clerk_files is not None:
             self.open_case(clerk_files)
 
@@ -2214,6 +2962,9 @@ class Clerk(CelldegaWidget):
         if req.get("export"):
             self._export_from_panel(title=str(req.get("report_title") or ""))
             return
+        if req.get("remove_attachment"):
+            self.remove_attachment(str(req["remove_attachment"]))
+            return
         if req.get("save_conversation"):
             self._save_from_panel()
             return
@@ -2285,8 +3036,15 @@ class Clerk(CelldegaWidget):
             "history_chars": self.history_chars,
         }
 
+        # Snapshots the scientist sent go with this question, and show under it.
+        sent = self._take_attachments()
+        if sent:
+            call["attachments"] = sent
+        message = {"role": "user", "content": question}
+        if sent:
+            message["attachments"] = [_attachment_summary(item) for item in sent]
         # Append the user's message so it renders immediately.
-        self.messages = [*self.messages, {"role": "user", "content": question}]
+        self.messages = [*self.messages, message]
         self.error = ""
         self.pending = True
         self._worker = threading.Thread(
@@ -2359,10 +3117,22 @@ class Clerk(CelldegaWidget):
         names = [str(n) for n in (getattr(cgm, "row_names", None) or [])]
         return self._find_names(texts, names, limit)
 
+    @staticmethod
+    def _clustergram_names(cgm, axis: str) -> list[str]:
+        """A linked Clustergram's row or column names, as drawn; before it has drawn
+        (e.g. for a caption made in the same cell, or a notebook run without a
+        browser), those of the matrix it shows."""
+        names = getattr(cgm, f"{axis}_names", None) or []
+        if not names:
+            data = getattr(getattr(cgm, "_matrix", None), "data", None)
+            if isinstance(data, pd.DataFrame):
+                names = data.index if axis == "row" else data.columns
+        return [str(n) for n in names]
+
     def _known_genes(self) -> list[str]:
         """Gene names Clerk can link: the Clustergram's rows, else the Landscape's genes."""
         cgm = self._linked_widgets.get("clustergram")
-        names = [str(n) for n in (getattr(cgm, "row_names", None) or [])]
+        names = self._clustergram_names(cgm, "row")
         if not names:
             landscape = self._linked_widgets.get("landscape")
             adata = getattr(landscape, "_adata", None)
@@ -2373,7 +3143,7 @@ class Clerk(CelldegaWidget):
     def _known_clusters(self) -> list[str]:
         """Cluster names Clerk can link: the Clustergram's columns, else the Landscape's."""
         cgm = self._linked_widgets.get("clustergram")
-        names = [str(n) for n in (getattr(cgm, "col_names", None) or [])]
+        names = self._clustergram_names(cgm, "col")
         if not names:
             landscape = self._linked_widgets.get("landscape")
             meta = getattr(landscape, "meta_cell", None)
@@ -2433,7 +3203,7 @@ class Clerk(CelldegaWidget):
         """Drop brackets Clerk put around gene or cluster names ("[MYH11]").
 
         The panel links those names by itself; in brackets they would show as
-        "[MYH11]". Figure links ("[Fig 1A](view:1A)") and other brackets are kept.
+        "[MYH11]". Figure links ("[Clerk-Fig 1A](view:1A)") and other brackets are kept.
         """
         known = {str(g).upper() for g in genes} | {str(c).upper() for c in self.cluster_names}
         if not known or "[" not in (text or ""):
@@ -2466,6 +3236,76 @@ class Clerk(CelldegaWidget):
                     found.append(name)
         return found[:limit]
 
+    def _summarize_matrices(
+        self,
+        cgm: "Clustergram",
+        result: dict,
+        question: str,
+        extra_rows: Sequence[str],
+        markers: dict | None,
+    ) -> None:
+        """For a Clustergram with several matrices: list them with their descriptions,
+        and summarize those not on screen from their Matrix objects (with any of their
+        rows named in the question or in Clerk's last answer). Marker lookups read the
+        matrix that has ranked markers when the one on screen has none."""
+        from ..clerk.llm import matrix_title
+        from ..clerk.matrices import cluster_markers, has_markers, matrix_state
+
+        matrices = cgm._matrices
+        state = result.get("clustergram_state")
+        # Which matrix the browser reported (the trait may still be switching).
+        shown = (state or {}).get("matrix") or cgm.active_matrix
+
+        def size(matrix, axis):
+            data = getattr(matrix, "data", None)
+            return None if data is None else int(data.shape[axis])
+
+        result["matrices"] = [
+            {
+                "name": name,
+                "description": str(getattr(matrix, "description", "") or ""),
+                "on_screen": name == shown,
+                "rows": size(matrix, 0),
+                "cols": size(matrix, 1),
+            }
+            for name, matrix in matrices.items()
+        ]
+        last_answer = next(
+            (m.get("content", "") for m in reversed(self.messages) if m.get("role") == "assistant"),
+            "",
+        )
+        # Cell types and other labels of the first matrix's columns (e.g. clusters).
+        labels = {
+            str(attribute): {str(k): str(v) for k, v in (spec.get("values") or {}).items()}
+            for attribute, spec in (cgm.manual_cat_dict.get("col") or {}).items()
+            if isinstance(spec, dict)
+        }
+        for name, matrix in matrices.items():
+            if name == shown or getattr(matrix, "data", None) is None:
+                continue
+            rows = [str(row) for row in matrix.data.index]
+            known = set(rows)
+            asked = [
+                *(str(g) for g in extra_rows if str(g) in known),
+                *self._find_names([question, last_answer], rows, 40),
+            ]
+            summary = matrix_state(matrix, name, extra_rows=asked, labels=labels)
+            if summary:
+                result["matrix_states"][name] = summary
+                result["summary"].append(
+                    f"{matrix_title(name)}: {len(rows)} rows x {matrix.data.shape[1]} columns "
+                    "(not on screen)"
+                )
+        if markers and state is not None and not state.get("marker_ranking"):
+            source = next((n for n, m in matrices.items() if has_markers(m)), None)
+            if source:
+                state["cluster_markers"] = cluster_markers(
+                    matrices[source], markers.get("clusters"), int(markers.get("n", 10))
+                )
+                result["notes"].append(
+                    f"The ranked markers come from the matrix '{source}' (not on screen)."
+                )
+
     def _refresh_views(
         self,
         question: str = "",
@@ -2491,8 +3331,13 @@ class Clerk(CelldegaWidget):
             "yearbook_state": None,
             "snapshots": {},
             "clustergram_state": None,
+            # A Clustergram with several matrices: what each is, and summaries of
+            # those not on screen (from their Matrix objects).
+            "matrices": None,
+            "matrix_states": {},
             "enrich_state": None,
             "landscape_state": None,
+            "landscape_available": None,
             "neighborhoods": None,
             "image_fresh": False,
             "notes": [],
@@ -2511,12 +3356,31 @@ class Clerk(CelldegaWidget):
             requests.append((widget, "snapshot_capture_id", send))
             labels.append(name)
 
+        from .compose import is_hidden
+
+        # A widget a stack is hiding has no canvas to capture: say so instead.
+        hidden = [
+            name
+            for name in ("landscape", "clustergram", "yearbook", "enrich")
+            if self._linked_widgets.get(name) is not None and is_hidden(self._linked_widgets[name])
+        ]
+        for name in hidden:
+            result["notes"].append(
+                f"The {name.title()} is hidden (the scientist is looking at another view in "
+                "its place), so its view isn't included this time."
+            )
+            result["summary"].append(f"{name.title()}: hidden")
         landscape = self._linked_widgets.get("landscape")
-        has_landscape = landscape is not None and hasattr(landscape, "request_snapshot")
+        has_landscape = (
+            landscape is not None
+            and hasattr(landscape, "request_snapshot")
+            and "landscape" not in hidden
+        )
         if has_landscape:
-            capture("landscape", landscape)
+            # With the names its setters can be given (see actions_help).
+            capture("landscape", landscape, available=True)
         cgm = self._linked_widgets.get("clustergram")
-        has_cgm = cgm is not None and hasattr(cgm, "request_state")
+        has_cgm = cgm is not None and hasattr(cgm, "request_state") and "clustergram" not in hidden
         if has_cgm:
             last_answer = next(
                 (
@@ -2540,19 +3404,26 @@ class Clerk(CelldegaWidget):
                 requests.append((cgm, "state_capture_id", lambda: cgm.request_state(**options)))
                 labels.append("clustergram")
         yearbook = self._linked_widgets.get("yearbook")
-        has_yearbook = yearbook is not None and hasattr(yearbook, "request_snapshot")
+        has_yearbook = (
+            yearbook is not None
+            and hasattr(yearbook, "request_snapshot")
+            and "yearbook" not in hidden
+        )
         if has_yearbook:
             capture("yearbook", yearbook)
         enrich = self._linked_widgets.get("enrich")
+        # Enrich's results are state, not pixels: read even when hidden.
         has_enrich = enrich is not None and hasattr(enrich, "request_state")
         if has_enrich:
             requests.append((enrich, "state_capture_id", enrich.request_state))
             labels.append("enrich")
+        result["hidden"] = hidden
         if not requests:
-            result["notes"].append(
-                "No Landscape, Clustergram or Enrich panel is linked to Clerk; only the "
-                "text evidence below is available."
-            )
+            if not hidden:
+                result["notes"].append(
+                    "No Landscape, Clustergram or Enrich panel is linked to Clerk; only the "
+                    "text evidence below is available."
+                )
             return result
 
         answered = dict(zip(labels, self._request_and_wait(requests), strict=True))
@@ -2579,7 +3450,13 @@ class Clerk(CelldegaWidget):
                 )
                 result["summary"].append("Landscape: no new screenshot")
             if answered.get("landscape"):
-                result["landscape_state"] = deepcopy(captured["landscape"]["observed_state"])
+                state = deepcopy(captured["landscape"]["observed_state"])
+                # What the Landscape offers is guidance for Clerk's requests, not
+                # part of what it shows: kept apart, so it isn't saved or compared
+                # with every view.
+                (captured["landscape"].get("observed_state") or {}).pop("available", None)
+                result["landscape_available"] = state.pop("available", None)
+                result["landscape_state"] = state
             if hasattr(landscape, "neighborhood_summary"):
                 try:
                     neighborhoods = landscape.neighborhood_summary()
@@ -2617,6 +3494,8 @@ class Clerk(CelldegaWidget):
                     "may not be displayed, or the page needs reloading after an update)."
                 )
                 result["summary"].append("Clustergram: no snapshot")
+        if has_cgm and getattr(cgm, "_matrices", None):
+            self._summarize_matrices(cgm, result, question, extra_rows, markers)
         if has_yearbook:
             if "yearbook" in captured:
                 shot = captured["yearbook"]
@@ -2687,7 +3566,7 @@ class Clerk(CelldegaWidget):
         sent again (``unchanged``: "Landscape", "Clustergram", ...) get no preview."""
         from .snapshots import restore_spec
 
-        skip = {str(name).split(" ")[0].lower() for name in unchanged}
+        skip = {_summary_view(name).lower() for name in unchanged}
         landscape_thumb = self.image_thumb_b64 if image_fresh and "landscape" not in skip else ""
         clustergram_thumb = "" if "clustergram" in skip else clustergram_thumb
         yearbook_thumb = "" if "yearbook" in skip else yearbook_thumb
@@ -2804,7 +3683,7 @@ class Clerk(CelldegaWidget):
     # Recorded cell types label the linked Clustergram's columns (its manual
     # category, the same one the scientist edits, so the scientist's own labels win)
     # and mark the marker genes Clerk relied on (rows) with the same label. A linked
-    # Landscape shows that category too (the ▾ beside its CELL). True labels right
+    # Landscape shows that category too (the menu under its CELL). True labels right
     # away; "ask" offers it as a button under the recorded types; False never labels.
     label_clustergram: "bool | Literal['ask']" = True
     # Attributes used when the Clustergram has no manual category set up on an axis.
@@ -3342,7 +4221,7 @@ class Clerk(CelldegaWidget):
 
     def _share_cell_types(self) -> None:
         """Offer the proposed cell types to a linked Landscape and Yearbook when no
-        Clustergram is linked, as a label set (the ▾ beside their CELL can show
+        Clustergram is linked, as a label set (the menu under their CELL can show
         cells by them).
 
         With a Clustergram they go into its manual column category instead (see
@@ -3495,6 +4374,89 @@ class Clerk(CelldegaWidget):
 
     # -- The case record: what was asked, what Clerk did, and how to reproduce it --
 
+    def attach(self, snapshot, note: str | None = None, *, title: str | None = None) -> str:
+        """Send a Snapshot to Clerk with your next question.
+
+        Clerk receives its image, your note and the state of the view when it was
+        taken, so you can show it several views (from different moments, or other
+        widgets) and then ask about them together. The SNAP button of a widget
+        linked to Clerk does this with SEND TO CLERK. Sent Snapshots wait above the
+        question box (its x button removes one) and go with the next question, which shows
+        them; at most :attr:`MAX_ATTACHMENTS` at a time.
+
+        Args:
+            snapshot: A Snapshot PNG's path (a plain PNG works too), a ``Snapshot``
+                card, a finished ``widget.snapshot(...)``, or an entry of a widget's
+                ``snap`` collection.
+            note: What you are showing (default: the Snapshot's description).
+            title: Its name (default: the Snapshot's title).
+
+        Returns:
+            str: The attachment's id (see :meth:`remove_attachment`).
+
+        Raises:
+            ValueError: When it isn't a PNG, or :attr:`MAX_ATTACHMENTS` are waiting.
+
+        Example::
+
+            clerk.attach("clerk_files/screenshots/border.png", "the border I mean")
+            # then ask in the panel: "How do these two regions differ?"
+        """
+        if len(self.attachments) >= self.MAX_ATTACHMENTS:
+            raise ValueError(
+                f"{self.MAX_ATTACHMENTS} Snapshots are waiting for the next question; "
+                "ask, or remove one"
+            )
+        item = _snapshot_attachment(
+            snapshot, note=note, title=title, size=self.ATTACHMENT_IMAGE_SIZE
+        )
+        item["id"] = uuid.uuid4().hex[:12]
+        self._attached[item["id"]] = item
+        self.attachments = [*self.attachments, _attachment_summary(item)]
+        return item["id"]
+
+    def attach_from_browser(self, widget, content: dict) -> Path:
+        """Save a Snapshot a linked widget's SNAP button sent to Clerk, in Clerk's
+        screenshot folder (and the widget's ``snap`` collection), then
+        :meth:`attach` it.
+
+        Args:
+            widget: The widget whose SNAP button sent it (a Landscape, Clustergram
+                or Yearbook linked to this Clerk).
+            content: The button's message: the Snapshot, with its title and note.
+
+        Returns:
+            Path: The saved Snapshot PNG.
+
+        Raises:
+            ValueError: When :attr:`MAX_ATTACHMENTS` are waiting, or it can't be saved.
+        """
+        from .screenshots import save_from_browser
+
+        if len(self.attachments) >= self.MAX_ATTACHMENTS:
+            raise ValueError(
+                f"{self.MAX_ATTACHMENTS} Snapshots are waiting in Clerk; ask, or remove one"
+            )
+        target = save_from_browser(widget, content, folder=self._screenshot_folder())
+        self.attach(target)
+        return target
+
+    def remove_attachment(self, attachment_id: str) -> None:
+        """Take a sent Snapshot back before the next question (its file stays)."""
+        self._attached.pop(attachment_id, None)
+        self.attachments = [a for a in self.attachments if a.get("id") != attachment_id]
+
+    def _take_attachments(self) -> list[dict]:
+        """The sent Snapshots, for the question being asked; the tray empties."""
+        taken = [self._attached.pop(a.get("id"), None) for a in self.attachments]
+        self._attached.clear()
+        self.attachments = []
+        return [item for item in taken if item is not None]
+
+    def _screenshot_folder(self) -> Path:
+        """Where Clerk keeps screenshots: its own, and Snapshots sent to it."""
+        return Path(self.screenshot_dir or Path(self.output_dir) / "screenshots")
+
     def _start_record(self, question: str, call: dict, question_index: int, summary) -> None:
         """Open the record for a new question (see :meth:`export`)."""
         self.record.append(
@@ -3516,9 +4478,15 @@ class Clerk(CelldegaWidget):
         if self.record:
             self.record[-1]["steps"].append({"kind": kind, "text": text, **extra})
 
+    def _view_sources(self) -> dict:
+        """Where each linked view's data comes from (see ``widget_source``; a
+        Clustergram with several matrices lists each one)."""
+        from .screenshots import widget_source
+
+        return {name: widget_source(widget) for name, widget in self._linked_widgets.items()}
+
     def _log_capture(self, views: dict, label: str) -> None:
         """Keep observed evidence separately from the subset of settings we can replay."""
-        from .screenshots import widget_source
         from .snapshots import restore_spec
 
         if not self.record:
@@ -3536,7 +4504,9 @@ class Clerk(CelldegaWidget):
                 if views.get(key) is not None
             }
         )
-        sources = {name: widget_source(widget) for name, widget in self._linked_widgets.items()}
+        if views.get("matrix_states"):
+            observations["matrix_states"] = deepcopy(views["matrix_states"])
+        sources = self._view_sources()
         landscape = _landscape_reproduction(views.get("landscape_state"))
         clustergram = _clustergram_reproduction(views.get("clustergram_state"))
         image = self.image_b64 if views.get("image_fresh") else ""
@@ -3590,24 +4560,43 @@ class Clerk(CelldegaWidget):
     _MAX_ENRICHR_REQUESTS = 4
     _MAX_PUBMED_QUERIES = 3
 
-    def _apply_actions(self, actions: dict) -> tuple[list[str], dict]:
-        """Validate a ``celldega-actions`` request and apply its view changes.
+    def _apply_actions(self, actions: dict, seen: dict | None = None) -> tuple[list[str], dict]:
+        """Check a whole ``celldega-actions`` request, then apply its view changes.
+
+        Every part is checked before anything changes, so a request with a part
+        Clerk can't do changes nothing. What only the browser knows (whether a
+        Landscape has a gene, say) is checked there once the request is sent: see
+        :meth:`_wait_for_landscape_apply`, which reports what did change.
 
         ``lookup`` is read-only and nothing in it changes what the scientist sees:
         ``genes`` (rows added to the next Clustergram snapshot), ``markers`` (ranked
         markers per cluster, ``{"clusters": [...], "n": 25}``), ``enrichr`` (a spec or
         list of specs, each ``{"genes": [...]}`` or ``{"cluster": "4", "n": 25}``,
-        plus optional ``libraries``) and ``pubmed`` (a query or list of queries).
-        ``clustergram`` settings go to ``Clustergram.apply_state`` (its legacy
-        ``lookup_genes`` key is read as ``lookup.genes``).
+        plus optional ``libraries``), ``pubmed`` (a query or list of queries) and
+        ``regions`` (where cells chosen by a query gather in the tissue: see
+        :meth:`_find_regions`). ``clustergram`` settings go to
+        ``Clustergram.apply_state`` (its legacy ``lookup_genes`` key is read as
+        ``lookup.genes``, and ``dendrogram_group`` selects a dendrogram group by the
+        name Clerk was shown it under). A Landscape's ``zoom_to`` and
+        ``selected_cells`` may name a region found earlier (``{"region": "R1"}``).
+
+        Args:
+            actions: The request.
+            seen: The evidence Clerk was last sent (a question's ``call``), which
+                names in the request refer to: its dendrogram groups, and the
+                Landscape's clusters as the browser listed them.
 
         Returns:
-            tuple: ``(changes, reads)``; ``changes`` describes view changes made,
-            ``reads`` holds the validated lookups (run after the views are re-read).
+            tuple: ``(changes, reads)``; ``changes`` describes the view changes
+            submitted, ``reads`` holds the validated lookups (run after the views are
+            re-read).
 
         Raises:
-            ValueError: For something Clerk can't do, or an invalid request.
+            ValueError: For something Clerk can't do, or an invalid request. Nothing
+                has changed.
         """
+        if not isinstance(actions, dict):
+            raise ValueError("the request must be an object of actions")
         unknown = sorted(
             set(actions) - {"clustergram", "landscape", "lookup", "snapshot", "yearbook"}
         )
@@ -3616,10 +4605,9 @@ class Clerk(CelldegaWidget):
                 f"unknown action(s) {unknown}; use 'lookup', 'clustergram', 'landscape', "
                 "'yearbook' and/or 'snapshot'"
             )
-        # Validated (and any selection run) before anything changes.
-        yearbook_change = (
-            self._yearbook_change(actions["yearbook"]) if "yearbook" in actions else None
-        )
+        for name in ("clustergram", "landscape"):
+            if actions.get(name) is not None and not isinstance(actions[name], dict):
+                raise ValueError(f"'{name}' must be an object of settings")
         snapshot = actions.get("snapshot")
         if snapshot is not None and not isinstance(snapshot, dict):
             raise ValueError("'snapshot' must be like {'title': ..., 'description': ...}")
@@ -3641,6 +4629,19 @@ class Clerk(CelldegaWidget):
                 raise ValueError(f"{what} must be a list of names")
             return [str(v) for v in value][: self._MAX_LOOKUP_GENES]
 
+        def _count(value, what):
+            if value is None:
+                return 25
+            try:
+                if isinstance(value, bool) or not float(value).is_integer():
+                    raise ValueError
+                count = int(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"{what} must be a whole number") from None
+            if count <= 0:
+                raise ValueError(f"{what} must be positive")
+            return count
+
         reads: dict[str, Any] = {
             "genes": _names(settings.pop("lookup_genes", None), "lookup_genes")
             + _names(lookup.get("genes"), "lookup.genes"),
@@ -3657,9 +4658,11 @@ class Clerk(CelldegaWidget):
                 "clusters": None
                 if markers.get("clusters") is None
                 else _names(markers["clusters"], "markers.clusters"),
-                "n": int(markers.get("n", 25)),
+                "n": _count(markers.get("n"), "lookup.markers.n"),
             }
         enrichr = lookup.get("enrichr")
+        if enrichr is not None and not isinstance(enrichr, dict | list | tuple):
+            raise ValueError("lookup.enrichr must be a spec or a list of specs")
         for spec in ([enrichr] if isinstance(enrichr, dict) else enrichr or [])[
             : self._MAX_ENRICHR_REQUESTS
         ]:
@@ -3669,13 +4672,24 @@ class Clerk(CelldegaWidget):
                 {
                     "genes": _names(spec.get("genes"), "enrichr.genes"),
                     "cluster": None if spec.get("cluster") is None else str(spec["cluster"]),
-                    "n": int(spec.get("n", 25)),
+                    "n": _count(spec.get("n"), "lookup.enrichr.n"),
                     "libraries": _names(spec.get("libraries"), "enrichr.libraries") or None,
                 }
             )
         pubmed = lookup.get("pubmed")
+        if pubmed is not None and not isinstance(pubmed, str | list | tuple):
+            raise ValueError("lookup.pubmed must be a query or a list of queries")
         queries = [pubmed] if isinstance(pubmed, str) else list(pubmed or [])
         reads["pubmed"] = [str(q) for q in queries if str(q).strip()][: self._MAX_PUBMED_QUERIES]
+        regions = lookup.get("regions")
+        if regions is not None and not isinstance(regions, dict | list | tuple):
+            raise ValueError("lookup.regions must be a spec or a list of specs")
+        region_specs = [regions] if isinstance(regions, dict) else list(regions or [])
+        # Found now, so a query Clerk can't run is refused with the request; named
+        # (and kept for later requests) when the results are sent.
+        reads["regions"] = [
+            self._find_regions(spec) for spec in region_specs[: self._MAX_REGION_LOOKUPS]
+        ]
 
         cgm = self._linked_widgets.get("clustergram")
         needs_cgm = (
@@ -3686,27 +4700,233 @@ class Clerk(CelldegaWidget):
         )
         if needs_cgm and (cgm is None or not hasattr(cgm, "apply_state")):
             raise ValueError("no Clustergram is linked")
-        # Validate both widgets' changes before applying either.
+        # Only the settings Clerk is offered (see celldega.clerk.settings): the
+        # widgets take others, e.g. to reopen a saved view, that aren't Clerk's.
+        from ..clerk.settings import ACTION_KEYS
+
+        for name, given in (("clustergram", settings), ("landscape", landscape_settings or {})):
+            other = sorted(set(given) - set(ACTION_KEYS[name]))
+            if other:
+                raise ValueError(
+                    f"unknown {name.title()} setting(s) {other}; "
+                    f"its settings are {list(ACTION_KEYS[name])}"
+                )
+        if "dendrogram_group" in settings:
+            settings = self._select_dendrogram_group(settings, seen)
+        labels = self._check_scientist_labels(cgm, settings)
+        self._region_changes = {}
         if landscape_settings:
-            unknown_keys = sorted(set(landscape_settings) - set(landscape.APPLY_STATE_KEYS))
-            if unknown_keys:
-                raise ValueError(f"unknown Landscape setting(s): {unknown_keys}")
-        before_cgm = getattr(cgm, "_apply_request_id", 0)
-        changes = [f"the Clustergram: {c}" for c in (cgm.apply_state(settings) if settings else [])]
-        self._pending_clustergram_apply = (
-            cgm._apply_request_id if getattr(cgm, "_apply_request_id", 0) != before_cgm else None
+            landscape_settings, self._region_changes = self._resolve_regions(
+                landscape_settings, seen
+            )
+        # Dry runs: every widget's changes are checked before any is applied. The
+        # Yearbook comes last, as checking a cell selection runs it.
+        if settings:
+            cgm.apply_state(settings, dry_run=True)
+        if landscape_settings:
+            landscape.apply_state(landscape_settings, dry_run=True)
+            self._check_landscape_clusters(landscape, landscape_settings, seen)
+        yearbook_change = (
+            self._yearbook_change(actions["yearbook"]) if "yearbook" in actions else None
         )
-        self._pending_landscape_apply = None
-        if landscape_settings:
-            before = getattr(landscape, "_apply_request_id", 0)
-            changes += [f"the Landscape: {c}" for c in landscape.apply_state(landscape_settings)]
-            if getattr(landscape, "_apply_request_id", 0) != before:
-                self._pending_landscape_apply = landscape._apply_request_id
+
+        from .compose import bring_forward
+
+        submitted: dict[str, list[str]] = {}
+        self._pending_clustergram_apply = self._pending_landscape_apply = None
+        for name, widget, changes in (
+            ("clustergram", cgm, settings),
+            ("landscape", landscape, landscape_settings),
+        ):
+            if not changes:
+                continue
+            before = getattr(widget, "_apply_request_id", 0)
+            submitted[name] = self._name_region_changes(name, widget.apply_state(changes))
+            if getattr(widget, "_apply_request_id", 0) != before:
+                setattr(self, f"_pending_{name}_apply", widget._apply_request_id)
+            bring_forward(widget)
+        for axis, marks in labels.items():
+            # Clerk's labels now, so later requests may change them (never yours).
+            self._clerk_marks[axis] = marks
         if yearbook_change is not None:
             apply, description = yearbook_change
             apply()
-            changes.append(f"the Yearbook: {description}")
-        return changes, reads
+            submitted["yearbook"] = [description]
+            bring_forward(self._linked_widgets.get("yearbook"))
+        self._submitted = submitted
+        return self._describe_changes(submitted), reads
+
+    def _check_scientist_labels(self, cgm, settings: dict) -> dict[str, dict]:
+        """Refuse Clustergram label changes that would change or clear a label the
+        scientist set (one Clerk didn't put there: see :meth:`_label_axis`).
+
+        ``categories`` may label names that have no label, or a label of Clerk's;
+        with ``replace`` the scientist's labels must be given unchanged. An
+        ``annotations`` axis replaces every label on it, so it must keep the
+        scientist's labels as they are, and clearing an axis (``None``) is refused
+        while it holds any.
+
+        Returns:
+            dict: Per axis changed, Clerk's labels on it once the change is made.
+
+        Raises:
+            ValueError: Naming the scientist's labels that would change.
+        """
+        # (axis, attribute labeled, values, whether the axis's other labels go)
+        changes: list[tuple[str, str | None, dict, bool]] = []
+        categories = settings.get("categories")
+        if isinstance(categories, dict) and isinstance(categories.get("values"), dict):
+            axis = str(categories.get("axis") or "col")
+            attribute = categories.get("attribute")
+            if not attribute:
+                try:
+                    attribute = cgm._category_target(axis, None)[1]
+                except (AttributeError, ValueError):
+                    attribute = None  # the dry run says why
+            changes.append((axis, attribute, categories["values"], bool(categories.get("replace"))))
+        annotations = settings.get("annotations")
+        if isinstance(annotations, dict):
+            for axis, spec in annotations.items():
+                if spec is None:
+                    changes.append((str(axis), None, {}, True))
+                elif isinstance(spec, dict) and isinstance(spec.get("values"), dict):
+                    changes.append((str(axis), spec.get("attribute"), spec["values"], True))
+        if not changes:
+            return {}
+        current = (getattr(cgm, "manual_cat_dict", None) or {}) if cgm is not None else {}
+        marks: dict[str, dict] = {}
+        for axis, attribute, values, replace in changes:
+            mine = dict(self._clerk_marks.get(axis) or {})
+            given = {str(k): (None if v in (None, "") else str(v)) for k, v in values.items()}
+            # categories replace labels of one attribute; annotations an axis's all.
+            whole_axis = replace and "annotations" in settings
+            theirs: dict[str, str] = {}
+            changed = []
+            for name, spec in (current.get(axis) or {}).items():
+                if name != attribute and not whole_axis:
+                    continue
+                for cell, label in ((spec or {}).get("values") or {}).items():
+                    if not label or label == mine.get(cell):
+                        continue
+                    cell, label = str(cell), str(label)
+                    if name == attribute:
+                        theirs[cell] = label
+                    kept = name == attribute and given.get(cell, None if replace else label)
+                    if kept != label:
+                        changed.append(f"{cell} ({label})")
+            if changed:
+                raise ValueError(
+                    f"the scientist labeled {axis} {', '.join(changed[:10])}"
+                    + (f" (+{len(changed) - 10} more)" if len(changed) > 10 else "")
+                    + "; those labels stay as they are: label other names, or keep them"
+                )
+            labeled = {cell: label for cell, label in given.items() if cell not in theirs}
+            if not replace:
+                labeled = {**mine, **labeled}
+            marks[axis] = {cell: label for cell, label in labeled.items() if label}
+        return marks
+
+    @staticmethod
+    def _describe_changes(by_widget: dict[str, list[str]]) -> list[str]:
+        """View changes as the conversation lists them: ``the Landscape: ...``."""
+        return [
+            f"the {name.title()}: {change}"
+            for name in ("clustergram", "landscape", "yearbook")
+            for change in by_widget.get(name) or []
+        ]
+
+    @staticmethod
+    def _select_dendrogram_group(settings: dict, seen: dict | None) -> dict:
+        """Clustergram settings with ``dendrogram_group`` (``{"axis", "name"}``, a
+        group as Clerk was shown it) turned into the cut it was seen at and a
+        selection of that group, as for a cited view."""
+        from ..clerk.llm import resolve_dendrogram_groups
+
+        # Refused as any other malformed setting (a ValueError), so Clerk is told.
+        for key in ("selection", "dendrogram"):
+            if settings.get(key) is not None and not isinstance(settings[key], dict):
+                raise ValueError(f"{key} must be an object")
+        if "dendrogram" in (settings.get("selection") or {}):
+            raise ValueError("use dendrogram_group or selection.dendrogram, not both")
+        resolved, problems = resolve_dendrogram_groups(
+            {"request": {"clustergram": settings}},
+            (seen or {}).get("clustergram_state"),
+            (seen or {}).get("matrix_states"),
+        )
+        if problems:
+            raise ValueError(
+                problems[0].removeprefix("view request: ")
+                + "; name a dendrogram group listed for the Clustergram"
+            )
+        return dict(resolved["request"]["clustergram"])
+
+    #: Most names an error lists (e.g. the clusters a Landscape has).
+    _MAX_NAMES_IN_ERROR = 60
+
+    def _landscape_categories(self, landscape, attribute: str, seen: dict | None) -> list[str]:
+        """The Landscape's cluster names (or another cell attribute's categories)
+        when they are known for certain, else ``[]``.
+
+        From the Landscape's own per-cell table, or the complete list its browser
+        sent with the state Clerk last saw. A Clustergram's columns are no guide:
+        it may show only some clusters, or something else.
+        """
+        meta = getattr(landscape, "meta_cell", None)
+        base = getattr(landscape, "cluster_attr", "leiden")
+        if attribute == base:
+            attribute = ""  # the clusters' own attribute means the clusters
+        column = attribute or base
+        if isinstance(meta, pd.DataFrame) and column in meta:
+            return [str(name) for name in pd.unique(meta[column].dropna())]
+        clusters = ((seen or {}).get("landscape_available") or {}).get("clusters") or {}
+        if (
+            not isinstance(clusters, dict)
+            or clusters.get("truncated")
+            # The list is of what cells were shown by when Clerk last looked.
+            or str(clusters.get("attribute") or "") != attribute
+        ):
+            return []
+        return [str(name) for name in clusters.get("names") or []]
+
+    def _check_landscape_clusters(self, landscape, settings: dict, seen: dict | None) -> None:
+        """Refuse Landscape cluster names it doesn't have, where they are known
+        (its browser highlights nothing for a name it doesn't know, without an
+        error)."""
+        zoom_to = settings.get("zoom_to")
+        named = [
+            *(settings.get("clusters") or []),
+            *((zoom_to.get("clusters") or []) if isinstance(zoom_to, dict) else []),
+        ]
+        if not named:
+            return
+        attribute = str(settings.get("cell_attribute") or "")
+        known = self._landscape_categories(landscape, attribute, seen)
+        if not known:
+            return
+        unknown = [name for name in dict.fromkeys(map(str, named)) if name not in set(known)]
+        if not unknown:
+            return
+        listed = ", ".join(known[: self._MAX_NAMES_IN_ERROR])
+        more = len(known) - self._MAX_NAMES_IN_ERROR
+        what = f"categories of {attribute}" if attribute else "clusters"
+        # Names of what its cells are shown by now, sent without "cell_attribute"
+        # (so read as clusters): say how to name them.
+        shown = ((seen or {}).get("landscape_available") or {}).get("clusters")
+        shown = shown if isinstance(shown, dict) else {}
+        shown_by = str(shown.get("attribute") or "")
+        hint = ""
+        if (
+            not attribute
+            and shown_by
+            and set(unknown) & {str(name) for name in shown.get("names") or []}
+        ):
+            hint = f' (to name categories of {shown_by}, add "cell_attribute": "{shown_by}")'
+        raise ValueError(
+            f"the Landscape has no cluster {', '.join(unknown[:10])}; its {what} are: "
+            + listed
+            + (f", +{more} more" if more > 0 else "")
+            + hint
+        )
 
     #: Most Yearbook portraits Clerk may ask for at once.
     _MAX_YEARBOOK_CELLS = 200
@@ -3737,6 +4957,352 @@ class Clerk(CelldegaWidget):
             return _describe_anndata(self._selection_adata())
         except Exception as exc:  # a broken link must not stop the question
             return f"(not available: {exc})" if self.adata is not None else ""
+
+    def _can_find_regions(self) -> bool:
+        """Whether the AnnData Clerk selects from has cell positions (``obsm["spatial"]``)."""
+        try:
+            adata = self._selection_adata()
+        except Exception:
+            return False
+        return adata is not None and "spatial" in (getattr(adata, "obsm", None) or {})
+
+    # Caps on region lookups: specs per request, regions listed per lookup and
+    # kept for later requests, and the cell names a zoom or selection sends (a
+    # zoom frames a region as well from an even sample of its cells).
+    _MAX_REGION_LOOKUPS = 3
+    _MAX_REGIONS_LISTED = 8
+    _MAX_REGIONS_KEPT = 200
+    _MAX_REGION_ZOOM_CELLS = 2000
+    _MAX_REGION_SELECTION = 20_000
+    _REGION_KEYS = frozenset({"query", "min_cells", "radius", "by", "n"})
+
+    def _find_regions(self, spec) -> dict:
+        """Run one ``lookup.regions`` spec: where the cells a query chooses gather.
+
+        ``{"query": {...}, "min_cells": 20, "radius": r, "by": "<obs column>",
+        "n": 8}``. The query (:mod:`celldega.select`, in its ``to_dict`` form, so
+        nothing Clerk writes runs as code) chooses cells of the AnnData Clerk selects
+        from (see :meth:`_selection_adata`), which needs cell positions in
+        ``obsm["spatial"]``; :func:`celldega.nbhd.find_regions` groups those within
+        ``radius`` of each other (default three times the typical cell spacing) into
+        regions of at least ``min_cells`` (default 10), and ``by`` (default the
+        Landscape's clusters) is counted inside each. With an AnnData covering
+        several of a Landscape's datasets (``cell_name_prefix``), each dataset's
+        cells are grouped apart, since their positions share one frame.
+
+        Returns:
+            dict: The spec as read, the regions (a GeoDataFrame per dataset), the
+            number of cells matched and in all, and each region's cells named as
+            the Landscape names them; named and kept by :meth:`_run_lookups`.
+
+        Raises:
+            ValueError: For an invalid spec, a query that fails, or no AnnData with
+                cell positions.
+        """
+        from celldega.nbhd import cell_spacing, find_regions
+        from celldega.select import Selector, query_from_dict
+
+        if not isinstance(spec, dict) or not spec.get("query"):
+            raise ValueError("each lookup.regions needs a 'query' choosing the cells")
+        unknown = sorted(set(spec) - self._REGION_KEYS)
+        if unknown:
+            raise ValueError(
+                f"unknown lookup.regions setting(s) {unknown}; use query, min_cells, "
+                "radius, by and n"
+            )
+        try:
+            adata = self._selection_adata()
+        except Exception as exc:
+            raise ValueError(f"couldn't read the AnnData ({exc})") from None
+        if adata is None:
+            raise ValueError(
+                "no AnnData to find regions in (pass Clerk(adata=...) or link a Landscape "
+                "made with one)"
+            )
+        if "spatial" not in (getattr(adata, "obsm", None) or {}):
+            raise ValueError("the AnnData has no cell positions (obsm['spatial'])")
+
+        def _number(key, default, kind):
+            value = spec.get(key)
+            if value is None:
+                return default
+            try:
+                if isinstance(value, bool):
+                    raise ValueError
+                number = kind(value)
+                if not math.isfinite(number) or number <= 0 or number != float(value):
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise ValueError(f"lookup.regions.{key} must be a positive number") from None
+            return number
+
+        min_cells = _number("min_cells", 10, int)
+        radius = _number("radius", None, float)
+        listed = min(_number("n", self._MAX_REGIONS_LISTED, int), self._MAX_REGIONS_LISTED)
+        by = spec.get("by")
+        if by is not None and str(by) not in adata.obs:
+            raise ValueError(f"lookup.regions.by: the AnnData has no obs column {by!r}")
+        by = str(by) if by is not None else self._region_groupby(adata)
+        try:
+            query = query_from_dict(spec["query"])
+            ids = pd.Index(Selector(adata).select(query=query, sampler="all").ids).astype(str)
+        except (KeyError, TypeError, ValueError) as exc:
+            message = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+            raise ValueError(f"the regions query failed: {message}") from None
+
+        # Each dataset's cells, named as the Landscape names them.
+        obs_names = pd.Index(adata.obs_names).astype(str)
+        landscape = self._linked_widgets.get("landscape")
+        datasets = [(None, "", np.arange(len(obs_names)), obs_names)]
+        if landscape is not None and getattr(landscape, "cell_name_prefix", False):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                names = _CellNames(
+                    obs_names,
+                    getattr(landscape, "base_urls", None) or (),
+                    getattr(landscape, "dataset_name", "") or "",
+                )
+            rows = names.rows if names.rows is not None else np.arange(len(obs_names))
+            browser = np.asarray(names.names, dtype=object)
+            if names.dataset is None:
+                datasets = [(None, "", rows, browser)]
+            else:
+                labels = _dataset_names(getattr(landscape, "base_urls", None) or ())
+                datasets = [
+                    (
+                        int(index),
+                        (labels[index][0] if index < len(labels) and labels[index] else "")
+                        or f"dataset {index + 1}",
+                        rows[names.dataset == index],
+                        browser[names.dataset == index],
+                    )
+                    for index in np.unique(names.dataset)
+                ]
+        matched = obs_names.isin(ids)
+        found = []
+        for index, label, rows, browser in datasets:
+            part = adata if index is None and len(rows) == len(obs_names) else adata[rows]
+            chosen = obs_names[rows][matched[rows]]
+            spacing = cell_spacing(part)
+            frame = find_regions(
+                part,
+                list(chosen),
+                radius=radius or 3 * spacing or 1.0,  # (a single cell: any radius)
+                min_cells=min_cells,
+                # Only the regions listed are named and kept (_name_regions); the
+                # frame's attrs still count all of them.
+                max_regions=listed,
+                groupby=by,
+            )
+            to_browser = dict(zip(obs_names[rows], map(str, browser), strict=True))
+            found.append(
+                {
+                    "dataset": index,
+                    "label": label,
+                    "spacing": spacing,
+                    "regions": frame,
+                    "cells": [[to_browser[c] for c in cells] for cells in frame["cells"]],
+                }
+            )
+        return {
+            "query": spec["query"],
+            "min_cells": min_cells,
+            "listed": listed,
+            "by": by,
+            "matched": int(matched.sum()),
+            "total": len(obs_names),
+            "found": found,
+        }
+
+    def _region_groupby(self, adata) -> str | None:
+        """The ``obs`` column a region's composition counts by default: the
+        Landscape's clusters, else ``leiden``, else the first categorical column."""
+        landscape = self._linked_widgets.get("landscape")
+        for name in (getattr(landscape, "cluster_attr", None), "leiden"):
+            if name and name in adata.obs:
+                return str(name)
+        for name in adata.obs.columns:
+            if isinstance(adata.obs[name].dtype, pd.CategoricalDtype):
+                return str(name)
+        return None
+
+    def _name_regions(self, result: dict) -> str:
+        """Number a region lookup's regions on from earlier lookups, keep them for
+        Landscape requests (``{"region": "R1"}``), and describe them for Clerk."""
+        from ..clerk.llm import format_regions
+
+        listed = []
+        for part in result["found"]:
+            frame = part["regions"]
+            for position in range(min(len(frame), result["listed"])):
+                self._region_count += 1
+                name = f"R{self._region_count}"
+                row = frame.iloc[position]
+                self._regions[name] = {
+                    "cells": part["cells"][position],
+                    "dataset": part["label"],
+                    "dataset_index": part["dataset"],
+                }
+                listed.append(
+                    {
+                        "name": name,
+                        "dataset": part["label"],
+                        **{
+                            key: row[key]
+                            for key in (
+                                "n_cells",
+                                "n_inside",
+                                "x",
+                                "y",
+                                "width",
+                                "height",
+                                "area",
+                                "elongation",
+                            )
+                        },
+                        "composition": row.get("composition") or {},
+                    }
+                )
+        while len(self._regions) > self._MAX_REGIONS_KEPT:
+            self._regions.pop(next(iter(self._regions)))
+        frames = [part["regions"] for part in result["found"]]
+        return format_regions(
+            query=result["query"],
+            regions=listed,
+            matched=result["matched"],
+            total=result["total"],
+            radius=[frame.attrs.get("radius") for frame in frames],
+            spacing=[part["spacing"] for part in result["found"]],
+            min_cells=result["min_cells"],
+            found=sum(int(frame.attrs.get("n_regions") or 0) for frame in frames),
+            by=result["by"],
+        )
+
+    def _region(self, name) -> dict:
+        """A region found earlier, by name."""
+        name = str(name).strip()
+        region = self._regions.get(name)
+        if region is not None:
+            return region
+        if not self._regions:
+            raise ValueError(f"no region {name!r}: look up regions first (lookup.regions)")
+        known = list(self._regions)[-self._MAX_NAMES_IN_ERROR :]
+        raise ValueError(f"no region {name!r}; the regions found are: {', '.join(known)}")
+
+    def _check_region_dataset(self, name, seen: dict | None) -> None:
+        """Refuse a region of a dataset the Landscape isn't showing.
+
+        A Landscape of several datasets finds cells by name in the dataset it shows
+        (the one in focus, of datasets side by side), and datasets may reuse cell
+        names, so the request would frame or select other cells.
+
+        Args:
+            name: The region's name.
+            seen: The views Clerk last saw; its Landscape state names the dataset
+                shown. Nothing is checked without one.
+
+        Raises:
+            ValueError: When the region is in another dataset.
+        """
+        region = self._region(name)
+        shown = ((seen or {}).get("landscape_state") or {}).get("dataset")
+        index = region.get("dataset_index")
+        if index is None or not isinstance(shown, dict) or shown.get("index") is None:
+            return
+        if int(shown["index"]) != int(index):
+            raise ValueError(
+                f"region {str(name).strip()} is in dataset {region['dataset']}, and the "
+                f"Landscape shows dataset {shown.get('name')}; it can be shown once the "
+                f"scientist brings {region['dataset']} into view (the Landscape's dataset "
+                "menu, or zooming in on that dataset)"
+            )
+
+    def _region_zoom(self, name) -> dict:
+        """``zoom_to`` for a region: its cells, or an even sample of them."""
+        cells = self._region(name)["cells"]
+        step = max(1, math.ceil(len(cells) / self._MAX_REGION_ZOOM_CELLS))
+        return {"cells": list(cells[::step])}
+
+    def _resolve_regions(
+        self, settings: dict, seen: dict | None = None
+    ) -> tuple[dict, dict[str, str]]:
+        """Landscape settings with each ``{"region": name}`` (``zoom_to``,
+        ``selected_cells``) replaced by the region's cells.
+
+        Args:
+            settings: The Landscape settings Clerk asked for.
+            seen: The views Clerk last saw: a region of a dataset the Landscape
+                isn't showing is refused (see :meth:`_check_region_dataset`).
+
+        Returns:
+            tuple: ``(settings, named)``; ``named`` maps each setting to its region.
+
+        Raises:
+            ValueError: For a region that isn't known, is in another dataset, or
+                has more cells than a selection holds.
+        """
+        out, named = dict(settings), {}
+        for key in ("zoom_to", "selected_cells"):
+            value = out.get(key)
+            if not isinstance(value, dict) or "region" not in value:
+                continue
+            if len(value) != 1:
+                raise ValueError(f'{key} takes {{"region": "<name>"}} alone')
+            name = str(value["region"]).strip()
+            self._check_region_dataset(name, seen)
+            if key == "zoom_to":
+                out[key] = self._region_zoom(name)
+            else:
+                cells = self._region(name)["cells"]
+                if len(cells) > self._MAX_REGION_SELECTION:
+                    raise ValueError(
+                        f"region {name} has {len(cells)} cells, more than a selection "
+                        f"holds ({self._MAX_REGION_SELECTION}); zoom to it instead"
+                    )
+                out[key] = list(cells)
+            named[key] = name
+        return out, named
+
+    def _name_region_changes(self, widget: str, changes: list[str]) -> list[str]:
+        """A Landscape's changes as the conversation reads them, naming the regions
+        the request named rather than counting their cells."""
+        named = self._region_changes if widget == "landscape" else {}
+        if not named:
+            return list(changes)
+        out = []
+        for change in changes:
+            if "zoom_to" in named and re.fullmatch(r"zoomed to \d+ cells", change):
+                change = f"zoomed to region {named['zoom_to']}"
+            elif "selected_cells" in named and change == "updated selected cells":
+                change = f"selected the cells of region {named['selected_cells']}"
+            out.append(change)
+        return out
+
+    def _resolve_view_regions(self, views: dict | None) -> tuple[dict | None, list[str]]:
+        """Cited views with each ``zoom_to`` region replaced by its cells, so the
+        link works once the region is forgotten; unknown regions are dropped and
+        reported."""
+        if not views:
+            return views, []
+        problems, resolved = [], {}
+        for view_id, view in views.items():
+            settings = (view or {}).get("landscape")
+            target = settings.get("zoom_to") if isinstance(settings, dict) else None
+            if not isinstance(target, dict) or "region" not in target:
+                resolved[view_id] = view
+                continue
+            settings = dict(settings)
+            try:
+                settings["zoom_to"] = self._region_zoom(target["region"])
+            except ValueError as exc:
+                settings.pop("zoom_to")
+                problems.append(f"view {view_id}: {exc}")
+            view = {**view, "landscape": settings}
+            if not settings:
+                view.pop("landscape")
+            if view:
+                resolved[view_id] = view
+        return resolved or None, problems
 
     def _yearbook_change(self, spec) -> tuple:
         """Validate a ``yearbook`` action; return ``(apply, description)``.
@@ -3904,7 +5470,7 @@ class Clerk(CelldegaWidget):
             return
         try:
             target = write_screenshot(
-                self.screenshot_dir or Path(self.output_dir) / "screenshots",
+                self._screenshot_folder(),
                 shots,
                 description=str(spec.get("description") or ""),
                 title=str(spec.get("title") or ""),
@@ -3918,26 +5484,70 @@ class Clerk(CelldegaWidget):
         self._append({"role": "action", "content": f"Saved a screenshot: {target}"})
         self._log_step("screenshot", str(target), description=str(spec.get("description") or ""))
 
-    def _wait_for_landscape_apply(self) -> None:
-        """Wait for view changes to finish before claiming success or capturing evidence."""
+    def _wait_for_landscape_apply(self) -> list[str]:
+        """Wait for view changes to finish before claiming success or capturing evidence.
+
+        Every widget is heard out before a failure is raised, so the failure is
+        reported with what the others did change.
+
+        Returns:
+            list[str]: The view changes made, in each browser's own words where it
+            reported them (it may say that a setting isn't available here, or
+            leave out one that was already so), else as submitted.
+
+        Raises:
+            _ActionRefusedError: A browser reported an error, or didn't answer in time.
+                ``applied`` lists the changes the other widgets made.
+        """
+        submitted = dict(getattr(self, "_submitted", None) or {})
+        self._submitted = {}
+        waiting = []
         for name in ("clustergram", "landscape"):
             pending = getattr(self, f"_pending_{name}_apply", None)
             widget = self._linked_widgets.get(name)
-            if pending is None or widget is None:
-                continue
-            answered = self._request_and_wait(
-                [(widget, "apply_capture_id", lambda rid=pending: rid)]
-            )[0]
             setattr(self, f"_pending_{name}_apply", None)
-            if not answered:
-                raise ValueError(
+            if pending is not None and widget is not None:
+                waiting.append((name, widget, pending))
+        answered = (
+            self._request_and_wait(
+                [
+                    (widget, "apply_capture_id", lambda rid=pending: rid)
+                    for _, widget, pending in waiting
+                ]
+            )
+            if waiting
+            else []
+        )
+        problems = []
+        for (name, widget, pending), heard in zip(waiting, answered, strict=True):
+            if not heard:
+                problems.append(
                     f"{name.title()} did not confirm the view change before the timeout"
                 )
+                submitted.pop(name, None)
+                continue
             reply = widget._apply_replies[pending]
             if reply["event"] == "apply_error":
-                raise ValueError(
+                problems.append(
                     f"{name.title()} view change failed: {reply.get('error') or 'apply_state failed'}"
                 )
+                submitted.pop(name, None)
+                continue
+            done = reply.get("done")
+            if isinstance(done, list) and done:
+                done = [str(change) for change in done]
+                # Python switches a Clustergram's matrix itself, so its browser
+                # may already show it and not list the switch.
+                switched = [
+                    change
+                    for change in submitted.get(name) or []
+                    if change.startswith("matrix -> ") and change not in done
+                ]
+                submitted[name] = self._name_region_changes(name, [*switched, *done])
+        changes = self._describe_changes(submitted)
+        if problems:
+            raise _ActionRefusedError("; ".join(problems), applied=changes)
+        return changes
 
     @staticmethod
     def _describe_reads(reads: dict) -> list[str]:
@@ -3964,6 +5574,11 @@ class Clerk(CelldegaWidget):
             libraries = ", ".join(spec["libraries"] or ["default libraries"])
             out.append(f"Ran Enrichr ({libraries}) on {source}")
         out.extend(f"Searched PubMed: {query!r}" for query in reads.get("pubmed") or [])
+        for result in reads.get("regions") or []:
+            count = sum(
+                int(part["regions"].attrs.get("n_regions") or 0) for part in result["found"]
+            )
+            out.append(f"Looked for regions of {result['matched']} matching cells: found {count}")
         if reads.get("snapshot") is not None:
             out.append("Took a screenshot")
         return out
@@ -4025,16 +5640,27 @@ class Clerk(CelldegaWidget):
                 results.append(lookups.format_pubmed(query, lookups.pubmed(query)))
             except Exception as exc:
                 results.append(f"PubMed search {query!r} failed: {exc}")
+        results.extend(self._name_regions(result) for result in reads.get("regions") or [])
         return results
 
     def _use_views(self, call: dict, views: dict) -> None:
         call["clustergram_state"] = views["clustergram_state"]
+        call["matrix_states"] = dict(views.get("matrix_states") or {}) or None
+        call["matrices"] = views.get("matrices")
         call["enrich_state"] = views["enrich_state"]
         call["yearbook_state"] = views.get("yearbook_state")
         call["landscape_state"] = views.get("landscape_state")
+        # Kept from the last reply while the Landscape is hidden or doesn't answer.
+        call["landscape_available"] = views.get("landscape_available") or call.get(
+            "landscape_available"
+        )
         call["neighborhoods"] = views.get("neighborhoods")
         call["notes"] = list(views["notes"])
-        call["image_b64"] = self.image_b64 or None
+        # An earlier screenshot of a Landscape now hidden would mislead.
+        hidden = "landscape" in (views.get("hidden") or ())
+        call["image_b64"] = None if hidden else (self.image_b64 or None)
+        # The Yearbook's portraits, when it is shown (a hidden Yearbook isn't captured).
+        call["yearbook_image_b64"] = views.get("yearbook_image") or None
 
     def _answer(self, question, call):
         """Answer one question (worker thread), following any actions Clerk asks for."""
@@ -4043,6 +5669,9 @@ class Clerk(CelldegaWidget):
         try:
             views = self._refresh_views(question)
             self._use_views(call, views)
+            # What the panel told the scientist after Clerk's last reply (a request
+            # it couldn't carry out, say), which Clerk has not heard.
+            call["notes"] += self._take_untold()
             # Where a notebook Clerk drafts should load its data from.
             sources = self._analysis_sources()
             if sources:
@@ -4053,11 +5682,18 @@ class Clerk(CelldegaWidget):
             landscape = self._linked_widgets.get("landscape")
             yearbook = self._linked_widgets.get("yearbook")
             has_yearbook = yearbook is not None and hasattr(yearbook, "front_end_query")
+            has_landscape = landscape is not None and hasattr(landscape, "apply_state")
+            # The AnnData's cells can be chosen for the Yearbook, and found in the
+            # tissue for the Landscape (regions) when it has their positions.
+            regions = has_landscape and self._can_find_regions()
             call["actions_help"] = clerk.actions_help(
                 clustergram=cgm is not None and hasattr(cgm, "apply_state"),
-                landscape=landscape is not None and hasattr(landscape, "apply_state"),
+                landscape=has_landscape,
                 yearbook=has_yearbook,
-                anndata=self._describe_selectable() if has_yearbook else "",
+                anndata=self._describe_selectable() if has_yearbook or regions else "",
+                regions=regions,
+                matrices=getattr(cgm, "matrix_names", None) or (),
+                available=self._available_names(call),
             )
             # Continuing the conversation's session, Clerk is sent only what changed.
             conversation = self._take_conversation(call)
@@ -4066,7 +5702,7 @@ class Clerk(CelldegaWidget):
             )
             summary = [
                 f"{line} (unchanged)"
-                if any(line.startswith(name.split(" ")[0]) for name in unchanged)
+                if _summary_view(line) in {_summary_view(name) for name in unchanged}
                 else line
                 for line in views["summary"]
             ]
@@ -4103,6 +5739,14 @@ class Clerk(CelldegaWidget):
                 call["enrichr_terms"] = call["enrichr_terms"][: self.ENRICHMENT_PROMPT_TERMS]
             question_index = len(self.messages) - 1
             self._start_record(question, call, question_index, summary)
+            for item in call.get("attachments") or []:
+                self._log_step(
+                    "attachment",
+                    item.get("title") or Path(item.get("path") or "snapshot").stem,
+                    path=item.get("path") or "",
+                    description=item.get("note") or "",
+                    widget=item.get("widget") or "",
+                )
             self._log_capture(views, "When asked")
             # Follow-up rounds resume the question's CLI session and send only what is
             # new, so the evidence already sent is read from the API's cache; so do
@@ -4178,6 +5822,25 @@ class Clerk(CelldegaWidget):
     #: in one, since each question adds to what every later call re-reads.
     max_session_questions = 10
 
+    def _available_names(self, call: dict) -> dict:
+        """The names Clerk's requests may use, for its guide (see ``actions_help``):
+        what the Landscape's browser offers, with its clusters from Python where
+        Python has them all, and the Clustergram's columns."""
+        landscape = self._linked_widgets.get("landscape")
+        listed = dict(call.get("landscape_available") or {})
+        attribute = str((listed.get("clusters") or {}).get("attribute") or "")
+        names = self._landscape_categories(landscape, attribute, None)
+        if names:
+            from ..clerk.llm import _natural_key
+
+            names = sorted(names, key=_natural_key)
+            listed["clusters"] = {"attribute": attribute, "names": names, "total": len(names)}
+        cgm = self._linked_widgets.get("clustergram")
+        return {
+            "landscape": listed,
+            "clustergram": {"columns": self._clustergram_names(cgm, "col")},
+        }
+
     def _take_conversation(self, call: dict) -> dict | None:
         """The conversation's session, if this question can continue it (else closed)."""
         conversation, self._conversation = self._conversation, None
@@ -4224,6 +5887,7 @@ class Clerk(CelldegaWidget):
             return clerk.next_question(
                 session,
                 question,
+                attachments=call.get("attachments"),
                 since=_format_history(between, max_questions=50, max_chars=6000),
                 unchanged=_unchanged_views(sent, call),
                 model=call.get("model") or "",
@@ -4274,10 +5938,20 @@ class Clerk(CelldegaWidget):
         self.error = message
         self.messages = [*self.messages, {"role": "error", "content": message}]
 
-    def _continue(self, question, call, changed: dict, found: list[str], notes: list[str]):
+    def _continue(
+        self,
+        question,
+        call,
+        changed: dict,
+        found: list[str],
+        notes: list[str],
+        correction: str = "",
+    ):
         """The next round: resume the question's session with only what's new.
 
-        Falls back to a fresh call with all the evidence if the session can't be resumed.
+        ``correction`` reports a request that was not carried out (see
+        :meth:`_correct`). Falls back to a fresh call with all the evidence if the
+        session can't be resumed.
         """
         from .. import clerk
 
@@ -4288,6 +5962,7 @@ class Clerk(CelldegaWidget):
                     session,
                     notes=notes,
                     lookups=found,
+                    correction=correction,
                     model=call.get("model") or "",
                     effort=call.get("effort") or "",
                     timeout=call.get("timeout") or clerk.DEFAULT_TIMEOUT,
@@ -4311,6 +5986,7 @@ class Clerk(CelldegaWidget):
             answer, max_rounds=self.max_action_rounds, pending_actions=pending_actions
         )
         response = None
+        reread = False
         while True:
             try:
                 event = workflow.send(response)
@@ -4323,8 +5999,10 @@ class Clerk(CelldegaWidget):
 
                 text = event["text"]
                 views, problems = resolve_dendrogram_groups(
-                    event["views"], call.get("clustergram_state")
+                    event["views"], call.get("clustergram_state"), call.get("matrix_states")
                 )
+                views, more = self._resolve_view_regions(views)
+                problems += more
                 if problems:
                     self._append(
                         {
@@ -4345,6 +6023,8 @@ class Clerk(CelldegaWidget):
                 self._draft_notebook(event["notebook"], question)
             elif kind == "error":
                 self._append({"role": "error", "content": event["text"]})
+                # Clerk hasn't been told: its next message carries it.
+                self._untold.append(event["text"])
                 if not self.pending:
                     self._log_step("error", event["text"])
             elif kind == "pause":
@@ -4362,12 +6042,26 @@ class Clerk(CelldegaWidget):
                     }
                 )
             elif kind == "apply":
+                # A request refused when checked changed nothing; one a browser
+                # refused may have changed part of a view, so the views are re-read
+                # before Clerk is told (see _correct).
+                reread = False
                 try:
-                    changes, reads = self._apply_actions(event["actions"])
-                    self._wait_for_landscape_apply()
+                    _submitted, reads = self._apply_actions(event["actions"], seen=call)
+                    reread = True
+                    changes = self._wait_for_landscape_apply()
                     response = {"changes": changes, "reads": reads}
                 except ValueError as exc:
-                    response = {"error": str(exc)}
+                    applied = list(getattr(exc, "applied", None) or [])
+                    if applied:
+                        # Part of the request went through: the conversation says so.
+                        label = "Changed " + "; ".join(applied)
+                        self._append({"role": "action", "content": label, **self._links_for(label)})
+                        self._log_step("action", label, actions=event["actions"])
+                        call.setdefault("done", []).append(label[0].lower() + label[1:])
+                    response = {"error": str(exc), "applied": applied}
+            elif kind == "correct":
+                response = self._correct(question, call, question_index, event, reread)
             elif kind == "observe":
                 changes, reads = event["changes"], event["reads"]
                 did = (["Changed " + "; ".join(changes)] if changes else []) + self._describe_reads(
@@ -4404,17 +6098,96 @@ class Clerk(CelldegaWidget):
                 self._use_views(call, views)
                 call["lookups"] = _keep_recent([*(call.get("lookups") or []), *found])
                 call.setdefault("done", []).extend(d[0].lower() + d[1:] for d in did)
-                note = (
-                    "For this question you have so far: " + "; ".join(call["done"]) + ". The "
-                    "evidence and lookup results reflect this. Continue answering the "
-                    "scientist's question without repeating what you already said or "
-                    "requesting any of these again."
-                )
+                note = self._done_note(call)
                 call["notes"].append(note)
+                untold = self._take_untold()
+                call["notes"] += untold
                 call["history"] = [
                     dict(m) for i, m in enumerate(self.messages) if i != question_index
                 ]
-                response = self._continue(question, call, changed, found, [*views["notes"], note])
+                response = self._continue(
+                    question, call, changed, found, [*views["notes"], note, *untold]
+                )
+
+    @staticmethod
+    def _done_note(call: dict) -> str:
+        """What Clerk has done for the question so far, as a note for its next round."""
+        return (
+            "For this question you have so far: " + "; ".join(call["done"]) + ". The "
+            "evidence and lookup results reflect this. Continue answering the "
+            "scientist's question without repeating what you already said or "
+            "requesting any of these again."
+        )
+
+    def _take_untold(self) -> list[str]:
+        """Problems the panel showed the scientist that Clerk hasn't been told of
+        (a malformed block, a request it repeated), as one note for its next
+        message; then they count as told."""
+        untold, self._untold = self._untold, []
+        if not untold:
+            return []
+        return [
+            "The panel reported to the scientist, about your earlier reply: " + " | ".join(untold)
+        ]
+
+    def _correct(self, question, call, question_index, event, reread: bool) -> str | None:
+        """Tell Clerk that a request was not carried out, and return its next reply.
+
+        Clerk is told what went wrong and what did change, so it can send a
+        corrected request or say what couldn't be done, rather than the turn
+        ending with a view it believes it changed. When a browser refused the
+        request (``reread``), the views are read again and those that differ from
+        what Clerk last saw are sent too: a refused change may be partly made.
+
+        Args:
+            question: The scientist's question.
+            call: The question's call settings and the evidence Clerk has seen.
+            question_index: The question's place in :attr:`messages`.
+            event: The engine's ``correct`` request: ``actions``, ``error`` and
+                ``applied`` (changes other widgets made for the same request).
+            reread: Whether the request reached a browser.
+
+        Returns:
+            str | None: Clerk's reply.
+        """
+        applied = list(event.get("applied") or [])
+        error = str(event["error"])
+        # The engine has shown this one, and the correction tells Clerk.
+        self._untold = [text for text in self._untold if text != f"Couldn't do that: {error}"]
+        correction = f"Not carried out: {error.rstrip('.')}."
+        if applied:
+            correction += " Carried out from the same request: " + "; ".join(applied) + "."
+        changed: dict = {}
+        notes: list[str] = []
+        if reread:
+            views = self._refresh_views(question)
+            self._log_capture(views, "After a request that was not carried out")
+            changed = _changed_views(call, views, self.image_b64)
+            self._use_views(call, views)  # the notes start again from the views'
+            notes = list(views["notes"])
+            correction += (
+                " A view named in the error may be partly changed: the views are as "
+                "described in this message, or as you last saw them."
+            )
+            if call.get("done"):
+                call["notes"].append(self._done_note(call))
+                notes.append(call["notes"][-1])
+        elif not applied:
+            correction += " Nothing was changed."
+        if (event.get("actions") or {}).get("lookup"):
+            # A request is carried out whole or refused whole: its lookups' results
+            # were never sent, and Clerk must not take them as run.
+            correction += (
+                " The lookups in the same request were not run either: ask for them "
+                "again, in a request of their own when a change depends on what they find."
+            )
+        untold = self._take_untold()
+        notes += untold
+        # For a call that starts over with all the evidence (see _continue).
+        call["notes"] = [*(call.get("notes") or []), *untold, correction]
+        call["history"] = [dict(m) for i, m in enumerate(self.messages) if i != question_index]
+        self._log_step("correction", correction, actions=event.get("actions"))
+        return self._continue(question, call, changed, [], notes, correction=correction)
 
     def export(
         self,
@@ -4537,10 +6310,24 @@ class Clerk(CelldegaWidget):
     def _follow_evidence(
         self, show, *args, changes: Sequence[str] = (), **kwargs
     ) -> concurrent.futures.Future:
-        """Save the views ``changes`` names (for Back), then run ``show``."""
+        """Show the widgets ``changes`` names, save their views (for Back), then run
+        ``show``. A stack may be showing another widget in a changed one's place
+        (e.g. the Yearbook where a gene link changes the Landscape): the link
+        brings the changed one forward, and Back shows what the stacks showed."""
 
         def task():
+            from .compose import bring_forward, remember_shown, show_again
+
+            shown = remember_shown(self._linked_widgets.values())
+            if self._saved_view is None:
+                self._saved_stacks = shown  # before the first link Back undoes
+            # In restore order: where a Landscape and a Yearbook share a stack and a
+            # link changes both, the Landscape (restored last) stays in front.
+            for name in self._EVIDENCE_WIDGETS:
+                if name in changes:
+                    bring_forward(self._linked_widgets.get(name))
             if not self._save_view(changes):
+                show_again(shown)  # the link isn't followed
                 self._append({"role": "error", "content": self.error})
                 return
             show(*args, **kwargs)
@@ -4551,11 +6338,13 @@ class Clerk(CelldegaWidget):
         """Remember the views an evidence link will change, so Back can restore them.
 
         Only those views are saved: a linked widget the link leaves alone (e.g. a
-        Yearbook that isn't displayed) never blocks it. A view is saved once, before
-        the first link that changes it, until Back. Returns False (with ``error``
-        set) when a view the link would change can't be saved; the link then
-        isn't followed, so nothing is lost.
+        Yearbook that isn't displayed) never blocks it, nor does one a stack hides
+        (e.g. a Landscape behind the Yearbook the link shows), which has no canvas
+        to save. A view is saved once, before the first link that changes it, until
+        Back. Returns False (with ``error`` set) when a view the link would change
+        can't be saved; the link then isn't followed, so nothing is lost.
         """
+        from .compose import is_hidden
         from .snapshots import restore_spec
 
         names = set(changes)
@@ -4569,6 +6358,7 @@ class Clerk(CelldegaWidget):
             if name in names
             and name not in saved["snapshots"]
             and hasattr(self._linked_widgets.get(name), "request_snapshot")
+            and not is_hidden(self._linked_widgets[name])
         ]
         if not todo:
             return True
@@ -4613,11 +6403,20 @@ class Clerk(CelldegaWidget):
         return True
 
     def _restore_captured_widget(self, name: str, snapshot: dict) -> None:
-        """Restore one identified capture and wait for its exact browser reply."""
+        """Restore one identified capture and wait for its exact browser reply.
+
+        The widget comes forward first (a widget a stack hides has no canvas). The
+        view restores into the widget as it is now, as the kernel-free links do: a
+        canvas of another size (e.g. a narrower Landscape) shows the same place,
+        and a Yearbook of another portrait grid the same cells, paged for its grid.
+        """
+        from .compose import bring_forward
+
         widget = self._linked_widgets.get(name)
         if not hasattr(widget, "restore_snapshot"):
             raise ValueError(f"no {name.title()} is linked")
-        rid = widget.restore_snapshot(snapshot)
+        bring_forward(widget)
+        rid = widget.restore_snapshot(snapshot, allow_resize=True)
         answered = self._request_and_wait([(widget, "apply_capture_id", lambda: rid)])[0]
         reply = widget._apply_replies.get(rid, {})
         if not answered or reply.get("event") == "apply_error":
@@ -4665,6 +6464,10 @@ class Clerk(CelldegaWidget):
                 self.error = f"Couldn't fully restore your view: {name}: {exc}"
                 self._append({"role": "error", "content": self.error})
                 return  # keep the saved view available to retry
+        from .compose import show_again
+
+        show_again(self._saved_stacks or [])
+        self._saved_stacks = None
         self._saved_view = None
         self.can_restore = False
         self.error = ""
@@ -4724,7 +6527,7 @@ class Clerk(CelldegaWidget):
             self.error = f"Couldn't show clusters: {exc}"
 
     def _apply_view(self, view) -> None:
-        """Show a view Clerk cited (``[Fig 1A](view:1A)``) in the linked widgets."""
+        """Show a view Clerk cited (``[Clerk-Fig 1A](view:1A)``) in the linked widgets."""
         from ..clerk.llm import RESOLVED_VIEW_KEYS, VIEW_KEYS
 
         if not isinstance(view, dict):
@@ -4791,7 +6594,6 @@ class Clerk(CelldegaWidget):
         Returns:
             Path: The file written.
         """
-        from .screenshots import widget_source
 
         location = Path(path) if path else Path(self.output_dir) / "conversations"
         if location.suffix.lower() == ".json":
@@ -4833,7 +6635,7 @@ class Clerk(CelldegaWidget):
             "cluster_labels": dict(self.cluster_labels),
             # The Clustergram's cell types and other manual labels (Clerk's and yours).
             "annotations": self._annotations(),
-            "sources": {name: widget_source(w) for name, w in self._linked_widgets.items()},
+            "sources": self._view_sources(),
             "messages": [dict(m) for m in self.messages],
             "record": record,
             "findings": [dict(f) for f in self.findings],
@@ -4930,6 +6732,8 @@ class Clerk(CelldegaWidget):
                 holding ``conversations/conversation.json``, reads it online.
                 To also pin its views on the Landscape, use :meth:`open_case`.
 
+        The saved context, model and effort apply where this Clerk has none of its own.
+
         Returns:
             dict: What was saved: ``title``, ``saved``, ``celldega``, ``context_info``
             and ``sources`` (the data the original widgets showed).
@@ -4983,6 +6787,7 @@ class Clerk(CelldegaWidget):
             self._paused = None
         # The loaded conversation reaches Clerk as text with the next question.
         self._end_conversation()
+        self._untold = []
         self.record = list(saved.get("record") or [])
         self.findings = list(saved.get("findings") or [])
         self._annotated_clustergram = None
@@ -5001,6 +6806,11 @@ class Clerk(CelldegaWidget):
             self.cluster_names = list(saved["cluster_names"])
         if saved.get("cluster_labels") and not self.cluster_labels:
             self.cluster_labels = dict(saved["cluster_labels"])
+        # The model and effort it was asked with, for the next question (unless this
+        # Clerk was given its own).
+        for key in ("model", "effort"):
+            if saved.get(key) and not getattr(self, key):
+                setattr(self, key, str(saved[key]))
         self._last_enrichment = None
         self.error = ""
         messages = [dict(m) for m in saved["messages"] if isinstance(m, dict)]
@@ -5138,6 +6948,7 @@ class Clerk(CelldegaWidget):
                 enrichr_terms=kwargs.pop("enrichr_terms", None) or [],
                 info=kwargs.pop("info", None) or self.context_info,
                 image_b64=kwargs.pop("image_b64", None) or self.image_b64 or None,
+                yearbook_image_b64=kwargs.pop("yearbook_image_b64", None),
                 model=kwargs.pop("model", None) or self.model,
                 effort=kwargs.pop("effort", None) or self.effort,
                 timeout=kwargs.pop("timeout", None) or self.timeout,
@@ -5158,9 +6969,30 @@ def _is_screenshot_record(path: Path) -> bool:
         return False
 
 
+class _ActionRefusedError(ValueError):
+    """A view change a browser did not carry out, with what did change.
+
+    Args:
+        message: What went wrong.
+        applied: The changes other widgets made for the same request.
+    """
+
+    def __init__(self, message: str, applied: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.applied = [str(change) for change in applied]
+
+
 #: A question's call fields that are Clerk's own bookkeeping, not ``clerk.ask`` options.
 _CLERK_CALL_ONLY = frozenset(
-    {"done", "enrichr_library", "enrichr_short_id", "session_questions", "usage_from", "failed"}
+    {
+        "done",
+        "enrichr_library",
+        "enrichr_short_id",
+        "session_questions",
+        "usage_from",
+        "failed",
+        "landscape_available",
+    }
 )
 
 _ENRICHR_SHORT_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
@@ -5242,14 +7074,47 @@ def _case_file(path: Path) -> Path:
     raise FileNotFoundError(f"No saved Clerk case at {path}")
 
 
+def _summary_view(text) -> str:
+    """The view a summary line or view name is about: ``Clustergram matrix 'name'``
+    for a matrix not on screen, else the first word (``Landscape view`` ->
+    ``Landscape``)."""
+    text = str(text)
+    prefix = "Clustergram matrix '"
+    if text.startswith(prefix):
+        end = text.find("'", len(prefix))
+        if end > 0:
+            return text[: end + 1]
+    return text.split(" ")[0].rstrip(":")
+
+
+def _matrix_changes(sent: dict | None, call: dict | None) -> tuple[list, dict]:
+    """Summaries of matrices not on screen (``matrix_states``) as Clerk was last
+    sent them (titles) and those that differ (``{name: state}``)."""
+    from ..clerk.llm import matrix_title
+
+    before = (sent or {}).get("matrix_states") or {}
+    unchanged, changed = [], {}
+    for name, state in ((call or {}).get("matrix_states") or {}).items():
+        if not state:
+            continue
+        if state == before.get(name):
+            unchanged.append(matrix_title(name))
+        else:
+            changed[name] = state
+    return unchanged, changed
+
+
 # What a question sent Clerk, compared with the next question's (see _views_since).
 _SENT_KEYS = (
     "clustergram_state",
+    "matrix_states",
+    "matrices",
     "landscape_state",
     "neighborhoods",
     "enrich_state",
     "yearbook_state",
     "image_b64",
+    "yearbook_image_b64",
     "gene_list",
     "enrichr_terms",
     "info",
@@ -5270,7 +7135,7 @@ def _unchanged_views(sent: dict, call: dict) -> list[str]:
         if key == "landscape_state" and call.get("neighborhoods") != sent.get("neighborhoods"):
             continue
         out.append(name)
-    return out
+    return out + _matrix_changes(sent, call)[0]
 
 
 def _views_since(sent: dict, call: dict) -> dict:
@@ -5288,10 +7153,20 @@ def _views_since(sent: dict, call: dict) -> dict:
     for key, name in VIEW_NAMES.items():
         if call.get(key) and name not in unchanged:
             out[key] = call[key]
+    named = _matrix_changes(sent, call)[1]
+    if named:
+        out["matrix_states"] = named
+    if call.get("matrices") and call.get("matrices") != sent.get("matrices"):
+        out["matrices"] = call["matrices"]
     if "landscape_state" in out and call.get("neighborhoods"):
         out["neighborhoods"] = call["neighborhoods"]
     if call.get("image_b64") and ("landscape_state" in out or not sent.get("image_b64")):
         out["image_b64"] = call["image_b64"]
+    # Likewise the Yearbook's portraits only with a changed Yearbook.
+    if call.get("yearbook_image_b64") and (
+        "yearbook_state" in out or not sent.get("yearbook_image_b64")
+    ):
+        out["yearbook_image_b64"] = call["yearbook_image_b64"]
     for key in ("gene_list", "enrichr_terms", "actions_help"):
         if call.get(key) and call.get(key) != sent.get(key):
             out[key] = call[key]
@@ -5313,8 +7188,15 @@ def _changed_views(call: dict, views: dict, image_b64: str) -> dict:
         )
         if views.get(key) and views.get(key) != call.get(key)
     }
+    named = _matrix_changes(call, views)[1]
+    if named:
+        changed["matrix_states"] = named
     if views.get("image_fresh") and image_b64 and image_b64 != call.get("image_b64"):
         changed["image_b64"] = image_b64
+    # The Yearbook's portraits go with its state (a re-capture of the same cells can
+    # differ by a few pixels).
+    if "yearbook_state" in changed and views.get("yearbook_image"):
+        changed["yearbook_image_b64"] = views["yearbook_image"]
     return changed
 
 
@@ -5334,8 +7216,25 @@ def _keep_recent(results: list[str], limit: int = MAX_LOOKUP_CHARS) -> list[str]
     return kept[::-1]
 
 
-def _validate_replay_controls(widget, changes):
+def _validate_replay_controls(widget, changes, *, row_names=None, col_names=None):
+    """Validate a Clustergram's dendrogram, annotation and selection changes.
+
+    Selections name rows and columns of the matrix the changes are for
+    (``row_names``/``col_names``; without them, the first matrix's, where manual
+    annotations are always kept).
+    """
     axes = {"row", "col"}
+
+    def check_names(axis, names):
+        known = row_names if axis == "row" else col_names
+        if known is None:
+            widget._check_category_names(axis, dict.fromkeys(names))
+            return
+        known = set(map(str, known))
+        unknown = [str(name) for name in names if known and str(name) not in known]
+        if unknown:
+            raise ValueError(f"not {axis} names of this Clustergram: {unknown[:10]}")
+
     if "categories" in changes and "annotations" in changes:
         raise ValueError("Use categories or annotations, not both")
     for key in ("dendrogram", "annotations"):
@@ -5390,7 +7289,7 @@ def _validate_replay_controls(widget, changes):
             ):
                 raise ValueError(f"selection.{key} must be a list of unique names")
             if key in ("rows", "cols"):
-                widget._check_category_names(key[:-1], dict.fromkeys(value))
+                check_names(key[:-1], value)
         group = selection.get("dendrogram")
         if group is not None:
             # A group at the current cut: by its members, or by the name the
@@ -5415,11 +7314,59 @@ def _validate_replay_controls(widget, changes):
                     raise ValueError(
                         "selection.dendrogram requires axis and unique members (or name)"
                     )
-                widget._check_category_names(group["axis"], dict.fromkeys(group["members"]))
+                check_names(group["axis"], group["members"])
 
 
-def _validate_clustergram_controls(widget, changes: dict) -> dict:
-    _validate_replay_controls(widget, changes)
+def _named_matrices(matrices: Mapping) -> dict[str, Any]:
+    """``{name: Matrix}`` for a Clustergram with several matrices, checked."""
+    if not matrices:
+        raise ValueError("matrix={...} needs at least one Matrix")
+    named: dict[str, Any] = {}
+    for key, matrix in matrices.items():
+        name = str(key).strip()
+        if not name:
+            raise ValueError("each matrix needs a name")
+        if name in named:
+            raise ValueError(f"two matrices are named {name!r}")
+        if not hasattr(matrix, "export_viz_parquet"):
+            raise TypeError(f"matrix {name!r} is not a celldega.clust.Matrix")
+        named[name] = matrix
+    return named
+
+
+def _matrix_entry(name: str, matrix: Any, payload: dict) -> dict:
+    """One matrix of a Clustergram with several, as the browser reads it: its name,
+    description and default display, plus the data :meth:`Matrix.export_viz_parquet`
+    exports (bytes, sent as binary buffers)."""
+
+    def entity_json(value, default):
+        value = value if value is not None else default
+        return json.dumps(value) if isinstance(value, dict) else str(value)
+
+    return {
+        "name": name,
+        "description": str(getattr(matrix, "description", "") or ""),
+        "viz_mode": "dotplot" if payload.get("dot_mat") else "heatmap",
+        "meta": payload.get("meta", {}),
+        "row_entity": entity_json(payload.get("row_entity"), {"entity": "gene", "attr": "name"}),
+        "col_entity": entity_json(payload.get("col_entity"), {"entity": "cell", "attr": "leiden"}),
+        **{
+            key: payload.get(key, b"") or b""
+            for key in ("mat", "dot_mat", "row_nodes", "col_nodes", "row_linkage", "col_linkage")
+        },
+    }
+
+
+def _validate_clustergram_controls(
+    widget, changes: dict, *, row_names: Sequence[str] | None = None, col_names=None
+) -> dict:
+    """Validate a Clustergram's navigation changes against the names of the matrix
+    they apply to (``row_names``/``col_names``; the widget's own by default)."""
+    _validate_replay_controls(widget, changes, row_names=row_names, col_names=col_names)
+    if row_names is None:
+        row_names = widget.row_names
+    if col_names is None:
+        col_names = widget.col_names
     out = {
         key: deepcopy(changes[key])
         for key in ("order", "crop", "view", "dendrogram", "annotations", "selection")
@@ -5440,7 +7387,7 @@ def _validate_clustergram_controls(widget, changes: dict) -> dict:
                 continue
             if not isinstance(spec, list) or not spec or len(set(map(str, spec))) != len(spec):
                 raise ValueError(f"{key}.{axis} must be a nonempty list of unique names")
-            known = list(map(str, widget.row_names if axis == "row" else widget.col_names))
+            known = list(map(str, row_names if axis == "row" else col_names))
             if known and (
                 set(map(str, spec)) - set(known) or (key == "order" and len(spec) != len(known))
             ):
@@ -5480,10 +7427,19 @@ def _validate_landscape_controls(key: str, value: dict) -> None:
         )
 
     if key == "layers":
-        if set(value) - {"image", "cells", "transcripts", "neighborhoods"} or any(
-            not isinstance(v, bool) for v in value.values()
-        ):
-            raise ValueError("layers accepts image/cells/transcripts/neighborhoods booleans")
+        if set(value) - {
+            "image",
+            "cells",
+            "transcripts",
+            "neighborhoods",
+            "transcripts_on_demand",
+        } or any(not isinstance(v, bool) for v in value.values()):
+            raise ValueError(
+                "layers accepts image/cells/transcripts/neighborhoods (and "
+                "transcripts_on_demand) booleans"
+            )
+        if value.get("transcripts_on_demand") and value.get("transcripts") is False:
+            raise ValueError("transcripts_on_demand needs transcripts shown")
     elif key == "channels":
         for settings in value.values():
             if (
@@ -5763,17 +7719,74 @@ def _composition_matrix_inputs(
 
 class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, CelldegaWidget):
     """
-    A widget for visualizing cell portraits in a yearbook-style grid layout.
+    Parallel views in a grid: portraits of cells, or of whole datasets.
 
-    This widget creates a grid of cell "portraits" - zoomed-in views centered on
-    selected cells. All portraits share synchronized zoom state but display different
-    spatial regions. The control panel works similarly to Landscape, showing gene
-    and cell bars based on visible content.
+    Where a :class:`Landscape` is one view under one camera, a Yearbook is a
+    page of portraits, a view each. What they show is the Yearbook's
+    ``entity``:
+
+    - ``"cell"`` (the default): portraits of cells, zoomed-in views centered on
+      the cells of ``cells``, ``selection`` or ``front_end_query``, paged by
+      the grid. The portraits share their zoom but show different places. With
+      several datasets (and ``entity="cell"``), the cells come from one dataset
+      at a time, chosen in the dataset menu under IMG or by ``dataset_index``.
+    - ``"dataset"``: portraits of whole datasets. A **multiverse Yearbook**
+      (``multiverse=[...]``) shows one dataset across a multiverse of analysis
+      approaches, a portrait per cell attribute, such as clusterings at several
+      resolutions or the domains of several methods. Several datasets
+      (``base_url``) make a portrait each, such as the sections of a cohort.
+      The portraits share one camera: pan or zoom one and they all follow,
+      each on its own dataset. A dataset portrait works like a Landscape, and
+      links to a Clustergram as one does
+      (:func:`celldega.viz.spatial_clustergram`).
+
+    A Yearbook shows one of them at a time: several datasets in one color, or
+    one dataset across a multiverse of attributes.
+
+    The control panel works similarly to Landscape, showing gene and cell bars
+    based on visible content.
 
     Args:
-        base_url (str): The base URL for the dataset.
+        base_url (str or list): The dataset's DegaFiles URL. A list of URLs, or
+            of ``{"url", "label"}`` dicts, makes a portrait per dataset
+            (``entity="dataset"``), titled by its label, or with
+            ``entity="cell"`` portraits of cells from one dataset at a time.
+            With ``datasets``, the folder that holds the datasets.
+        datasets (list[str], optional): Datasets by name, in the folder
+            ``base_url``: each dataset's DegaFiles are at
+            ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
+            in ``base_url``. Several make a portrait each, titled by its name.
+        entity (str, optional): What each portrait shows: ``"cell"`` or
+            ``"dataset"``. Default: ``"dataset"`` with several datasets or with
+            ``multiverse``, else ``"cell"``.
+        multiverse (list[str] or dict, optional): The cell attributes
+            (``adata.obs`` columns) of a multiverse Yearbook: one dataset, a
+            portrait per attribute, each the result of a different algorithm or
+            parameter setting. Each portrait is titled by its attribute and
+            number of categories, and hovering a cell lists its category in
+            every portrait. A dict, ``{title: attribute}``, titles the portraits,
+            e.g. ``{"Leiden 0.5": "leiden_0.5"}``. Categories of different
+            attributes are unrelated unless their colors are matched first
+            (:func:`celldega.set.match_colors` writes
+            ``adata.uns[f"{attr}_colors"]``). Transcripts and cell boundaries
+            are drawn in every portrait, so the portraits share half the tiles
+            one Landscape loads at a time (50): three portraits load them under
+            8 tiles in view each, further in than a Landscape does. Not with
+            ``cells``, ``selection`` or ``front_end_query``, which choose
+            portraits of cells.
+        color (str or list[str], optional): The cell attribute (``adata.obs``
+            column) the cells are colored by. A list of several is a
+            ``multiverse``. Default: ``cluster_attr``.
+        dataset_index (int, optional): With portraits of cells from several
+            datasets, the position in ``base_url`` of the dataset shown.
+            Assign another to switch datasets from Python. ``selected_cells``
+            then holds the marks of the dataset shown. Default: 0.
+        dataset_names (list[str], optional): Short names for the datasets of a
+            ``base_url`` list.
         cells (list, optional): List of cell identifiers to display as portraits.
             If not provided and no query is given, random cells will be selected.
+            With several datasets and ``cell_name_prefix``, obs names of any
+            dataset: each dataset shows its own cells of the list.
         selected_cells (list[str], optional): IDs checked in the portrait grid.
             Independent of the portrait candidates in ``cells`` and the input
             ``selection``. Checked IDs persist across page and query changes.
@@ -5817,7 +7830,19 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         height (int): Widget height in pixels.
         segmentation (str): Segmentation version to use. Default is "default".
         adata (AnnData, optional): AnnData object for cell metadata.
-        cell_attr (list): List of cell attributes to extract from adata.
+        cluster_attr (str, optional): The cell attribute whose categories are the
+            clusters: the legend, the cell bars and a linked Clustergram's columns.
+            Default: the first ``color``, else ``"leiden"``.
+        cell_attr (list): List of cell attributes to extract from adata. Default:
+            the ``color`` attributes, else ``["leiden"]``; ``color`` and
+            ``cluster_attr`` are always included.
+        cell_name_prefix (bool, optional): ``adata.obs_names`` are
+            ``"<dataset>_<cell>"``, so one AnnData can describe several datasets
+            whose cells share names (see :class:`Landscape`). Default: False.
+
+    With ``entity="dataset"``, ``rows`` and ``cols`` default to a grid as square
+    as fits the portraits, and one given alone gets as many of the other as
+    needed. The portraits are not paged: the grid must have room for them all.
 
     Example::
 
@@ -5847,14 +7872,66 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             cols=2,
             portrait_size_um=100,
         )
+
+        # A multiverse Yearbook: one dataset, a portrait per clustering
+        yb = Yearbook(
+            base_url="https://path-to-dataset",
+            adata=adata,
+            multiverse=["leiden_0.5", "leiden_1", "leiden_2"],
+        )
+
+        # Portraits of cells from a cohort, one section at a time (the dataset
+        # menu under IMG, or yb.dataset_index = 1)
+        yb = Yearbook(
+            base_url=cohort_url,
+            datasets=["section_1", "section_2", "section_3"],
+            entity="cell",
+            front_end_query={"gene": "EPCAM"},
+        )
+
+        # Several datasets in one color: a portrait per section, each in a
+        # folder of cohort_url named after it
+        yb = Yearbook(
+            base_url=cohort_url,
+            datasets=["section_1", "section_2", "section_3"],
+            adata=adata,
+            color="cell_type",
+            cell_name_prefix=True,
+        )
     """
 
     _esm = _WIDGET_ESM
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "spatial"
     component = traitlets.Unicode("Yearbook").tag(sync=True)
 
     base_url = traitlets.Unicode("").tag(sync=True)
+    #: The datasets, ``[{"url", "label", "short_label"}, ...]``. Several make a
+    #: portrait each (``entity="dataset"``), or portraits of cells from one at a
+    #: time (``entity="cell"``, see ``dataset_index``).
+    base_urls = traitlets.List(trait=traitlets.Dict(), default_value=[]).tag(sync=True)
     token = traitlets.Unicode("").tag(sync=True)
     creds = traitlets.Dict({}).tag(sync=True)
+
+    #: What each portrait shows: ``"cell"`` or ``"dataset"`` (read-only after
+    #: construction: the two draw differently).
+    entity = traitlets.Enum(YEARBOOK_ENTITIES, default_value="cell").tag(sync=True)
+    #: The cell attributes the cells are colored by: a portrait each when there are
+    #: several (a multiverse Yearbook: ``entity="dataset"``, one dataset).
+    color = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
+    #: Titles for the portraits of a multiverse Yearbook, by attribute
+    #: (``multiverse={title: attribute}``).
+    color_labels = traitlets.Dict({}).tag(sync=True)
+    #: The dataset shown, by its position in ``base_urls``, when portraits of
+    #: cells come from several datasets (one at a time; also chosen in the
+    #: dataset menu under IMG). Assign another to switch.
+    dataset_index = traitlets.Int(0).tag(sync=True)
+
+    # Portraits of datasets link as a Landscape does (spatial_clustergram): a
+    # Clustergram click, the clusters highlighted, a gene focused in Enrich.
+    update_trigger = traitlets.Dict().tag(sync=True)
+    selected_clusters = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
+    focused_gene = traitlets.Unicode("").tag(sync=True)
 
     # Cell list to display as portraits
     cells = traitlets.List(trait=traitlets.Unicode(), default_value=[]).tag(sync=True)
@@ -5930,6 +8007,8 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             kwargs["num_cols"] = kwargs.pop("cols")
         elif "cols" in kwargs:
             kwargs.pop("cols")  # Remove duplicate
+        # The grid asked for: portraits of datasets fill in what is not given.
+        shape = (kwargs.get("num_rows"), kwargs.get("num_cols"))
 
         # `query` was renamed to `front_end_query` to disambiguate the stateless
         # browser query from Python-side cell selections.
@@ -5943,6 +8022,35 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
                 kwargs["front_end_query"] = kwargs.pop("query")
             else:
                 kwargs.pop("query")
+
+        raw_base_url = kwargs.pop("base_urls", None) or kwargs.get("base_url", "")
+        named = kwargs.pop("datasets", None)
+        if named is not None:
+            raw_base_url = _dataset_urls(raw_base_url, named)
+        datasets = _base_urls_option(raw_base_url, kwargs.pop("dataset_names", None))
+        if datasets:
+            kwargs["base_url"] = datasets[0]["url"]
+        kwargs["base_urls"] = datasets
+        multiverse = kwargs.pop("multiverse", None)
+        entity = kwargs.pop("entity", None)
+        if multiverse is not None:
+            if kwargs.get("color") is not None:
+                raise ValueError(
+                    "Pass multiverse or color, not both: multiverse names the "
+                    "attributes shown, a portrait each."
+                )
+            kwargs["color"], kwargs["color_labels"] = _multiverse_option(multiverse)
+            # One attribute is still a portrait of the whole dataset.
+            entity = entity or "dataset"
+        colors = _color_option(kwargs.pop("color", None))
+        if entity is None:
+            entity = "dataset" if len(datasets) > 1 or len(colors) > 1 else "cell"
+        _check_yearbook_entity(entity, colors, datasets, kwargs)
+        if not 0 <= kwargs.get("dataset_index", 0) < max(1, len(datasets)):
+            raise ValueError(
+                f"dataset_index takes 0 to {max(1, len(datasets)) - 1}, the position "
+                "of a dataset in base_url."
+            )
 
         selection = kwargs.pop("selection", None)
         if selection is not None:
@@ -5964,15 +8072,55 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         meta_cell_df = kwargs.pop("meta_cell", None)
         meta_cluster = kwargs.pop("meta_cluster", None)
         meta_cluster_df = None
-        cell_attr = list(kwargs.pop("cell_attr", ["leiden"]))
-        # Attribute (obs column) driving the cluster legend; default "leiden".
-        cluster_attr = kwargs.pop("cluster_attr", "leiden")
-        if cluster_attr not in cell_attr:
-            cell_attr.append(cluster_attr)
+
+        if adata is not None:
+            known = list(adata.obs.columns)
+        elif isinstance(meta_cell_df, pd.DataFrame):
+            known = list(meta_cell_df.columns)
+        else:
+            known = None
+        given = "color" if multiverse is None else "multiverse"
+        if colors and known is not None:
+            missing = [name for name in colors if name not in known]
+            colors = [name for name in colors if name in known]
+            if not colors:
+                raise ValueError(
+                    f"Yearbook({given}=...) colors cells by adata.obs (or meta_cell) "
+                    f"columns: {missing} not found."
+                )
+            if missing:
+                warnings.warn(
+                    f"Yearbook: {given} {missing} not found in adata.obs; showing the others.",
+                    stacklevel=2,
+                )
+
+        # Attribute (obs column) driving the cluster legend: the first color,
+        # else "leiden".
+        cluster_attr = kwargs.pop("cluster_attr", None) or (colors[0] if colors else "leiden")
+        cell_attr = kwargs.pop("cell_attr", None)
+        cell_attr = list(colors or ["leiden"]) if cell_attr is None else list(cell_attr)
+        for name in [*colors, cluster_attr]:
+            if name not in cell_attr:
+                cell_attr.append(name)
         cell_attr_colors: dict = {}
+
+        if entity == "dataset":
+            portraits = len(datasets) if len(datasets) > 1 else max(1, len(colors))
+            for n in shape:
+                if n is not None and not (
+                    isinstance(n, numbers.Integral) and not isinstance(n, bool) and n > 0
+                ):
+                    raise ValueError(f"rows and cols take positive integers, not {n!r}.")
+            kwargs["num_rows"], kwargs["num_cols"] = _grid_shape(
+                shape, portraits, "portraits", name="(rows, cols)"
+            )
+        kwargs["entity"] = entity
+        kwargs["color"] = colors
 
         # Get cell_name_prefix setting (same as Landscape)
         cell_name_prefix_setting = kwargs.get("cell_name_prefix", False)
+        # The AnnData's rows sent, with each row's dataset when it covers several.
+        meta_cell_sent = None
 
         def _df_to_bytes(df):
             import io
@@ -6000,19 +8148,25 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             if meta_cell_df.index.name is None:
                 meta_cell_df.index.name = "cell_id"
 
-            # If cell_name_prefix is True, trim the prefix from cell names
-            # This allows mapping to DegaFiles which have short names
-            if cell_name_prefix_setting:
-                # Trim prefix before first underscore from index
-                new_index = meta_cell_df.index.map(
-                    lambda x: x.split("_", 1)[1] if "_" in str(x) else x
-                )
-                meta_cell_df.index = new_index
-
-            pq_meta_cell = _df_to_bytes(meta_cell_df)
+            # Keyed by DegaFiles cell name. With cell_name_prefix, obs names are
+            # "<dataset>_<cell>": portraits of cells from one dataset keep its rows
+            # (prefix dataset_name); several datasets (portraits of datasets, or
+            # of cells from one dataset at a time) find each row's dataset as a
+            # Landscape does.
+            several = entity == "dataset" or len(datasets) > 1
+            cell_names = _CellNames(
+                obs.index,
+                datasets if several else (),
+                kwargs.get("dataset_name") or "",
+                enabled=cell_name_prefix_setting,
+            )
+            if several:
+                cell_names.record_prefixes(datasets)
+            meta_cell_df = cell_names.frame(meta_cell_df)
+            meta_cell_sent = cell_names.with_dataset(meta_cell_df)
 
             if cluster_attr in obs.columns:
-                cluster_counts = obs[cluster_attr].value_counts().sort_index()
+                cluster_counts = cell_names.counts(obs[cluster_attr])
                 colors = adata.uns.get(f"{cluster_attr}_colors")
 
                 # backup color definition (deterministic HSV; no scanpy call)
@@ -6031,7 +8185,8 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
                 pq_meta_cluster = _df_to_bytes(meta_cluster_df)
 
         if isinstance(meta_cell_df, pd.DataFrame):
-            pq_meta_cell = _df_to_bytes(meta_cell_df.reset_index())
+            sent = meta_cell_df if meta_cell_sent is None else meta_cell_sent
+            pq_meta_cell = _df_to_bytes(sent.reset_index())
 
         if isinstance(meta_cluster, pd.DataFrame):
             pq_meta_cluster = _df_to_bytes(meta_cluster.reset_index())
@@ -6047,11 +8202,11 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         if parquet_traits:
             self.add_traits(**parquet_traits)
 
-        super().__init__(**kwargs)
-
-        self.cluster_attr = cluster_attr
+        # In the state the widget opens with (see Landscape.__init__).
+        kwargs.update(cell_attr=cell_attr, cluster_attr=cluster_attr)
         if cell_attr_colors:
-            self.cell_attr_colors = cell_attr_colors
+            kwargs["cell_attr_colors"] = cell_attr_colors
+        super().__init__(**kwargs)
 
         # store DataFrames locally without syncing to the frontend
         self.meta_cell = meta_cell_df
@@ -6061,6 +8216,17 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
         self._listen_for_raster()
         self._listen_for_state()
         self._listen_for_pics()
+
+    @traitlets.validate("dataset_index")
+    def _valid_dataset_index(self, proposal):
+        """The dataset shown is one of ``base_urls``."""
+        value = proposal["value"]
+        count = max(1, len(self.base_urls))
+        if not 0 <= value < count:
+            raise traitlets.TraitError(
+                f"dataset_index takes 0 to {count - 1}, the position of a dataset in base_url."
+            )
+        return value
 
     def get_selected_cells(self, adata=None):
         """Return checked IDs, or a copied AnnData subset in its original row order."""
@@ -6127,13 +8293,44 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
     Python access to the same matrix
         If constructed with ``matrix=``, use :meth:`matrix_dataframe` for the underlying
         ``pandas.DataFrame``.
+
+    Several matrices
+        Pass ``matrix={"Gene expression": expression, "Neighborhood enrichment":
+        enrichment}`` to show different matrices about the same objects (for
+        example clusters by genes, and clusters by clusters) in one Clustergram.
+        A small dropdown switches between them in the browser, with no kernel
+        needed, and each matrix keeps its own zoom, order and marker level. Set
+        :attr:`active_matrix` (or ``apply_state({"matrix": name})``) to switch from
+        Python. Each Matrix's ``description`` shows when hovering its name, and
+        Clerk reads it. Manual categories (e.g. cell types of clusters) follow the
+        objects across matrices: labels of the first matrix's clusters also show
+        on any other axis of clusters, and :attr:`manual_cat` stays in the first
+        matrix's rows and columns.
+
+        Example::
+
+            cgm = dega.viz.Clustergram(
+                matrix={"Gene expression": expression, "Neighborhood enrichment": enrichment},
+                manual_col_cat="cell_type",
+            )
+            cgm.active_matrix = "Neighborhood enrichment"
     """
 
     _esm = _WIDGET_ESM
     _registry_namespace = "matrix"
 
+    #: One entry per matrix when the Clustergram holds several (``matrix={name:
+    #: Matrix}``): its name, description and data, as sent to the browser, which
+    #: switches between them without the kernel. Empty for a single matrix.
+    matrices = traitlets.List(default_value=[]).tag(sync=True)
+    #: The matrix on screen, by name, when there are several (``""`` otherwise).
+    #: Set it to switch, as the dropdown does.
+    active_matrix = traitlets.Unicode("").tag(sync=True)
+
     # --- core traits used by JS -------------------------------------------------
     value = traitlets.Int(0).tag(sync=True)
+    #: What it shows; a Stack holds one kind (see celldega.viz.compose).
+    view_kind = "data"
     component = traitlets.Unicode("Matrix").tag(sync=True)
 
     network = traitlets.Dict({}).tag(sync=True)
@@ -6238,6 +8435,7 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
 
     #: Keys :meth:`apply_state` understands (the setter half of the Clustergram's API).
     APPLY_STATE_KEYS = (
+        "matrix",
         "marker_level",
         "mode",
         "size",
@@ -6251,7 +8449,7 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         "crop",
     )
 
-    def apply_state(self, changes: dict) -> list[str]:
+    def apply_state(self, changes: dict, *, dry_run: bool = False) -> list[str]:
         """Change what the Clustergram shows, as its controls would.
 
         Input structure is validated here, so mistakes raise in the calling cell.
@@ -6263,6 +8461,9 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         Args:
             changes: Any of:
 
+                - ``matrix``: for a Clustergram with several matrices, the one to
+                  show (by name), switched to before the other changes apply; they
+                  then refer to that matrix's rows and columns.
                 - ``marker_level``: marker genes per cluster (the DIM slider), snapped
                   to the nearest precomputed level, or ``"all"`` for every row.
                 - ``mode``: ``"heatmap"`` or ``"dotplot"``.
@@ -6287,6 +8488,8 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
                 - ``crop``: ``{"row": [...names], "col": None}``; None clears an axis.
                 - ``order``: per axis, a named order (``"clust"``, ``"rank"``,
                   ``"rankvar"``, ``"ini"``, ``"alpha"``) or every name in display order.
+            dry_run: Check ``changes`` and return what they would do, without
+                changing anything (not even the matrix shown).
 
         Returns:
             list[str]: What was submitted, e.g. ``"DIM -> 10 markers per cluster"``;
@@ -6303,8 +8506,14 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
                 f"Unknown Clustergram setting(s): {unknown}; supported: {list(self.APPLY_STATE_KEYS)}"
             )
 
-        navigation = _validate_clustergram_controls(self, changes)
+        target = self._target_matrix(changes.get("matrix"))
+        target_rows, target_cols = self._matrix_axis_names(target)
+        navigation = _validate_clustergram_controls(
+            self, changes, row_names=target_rows, col_names=target_cols
+        )
         updates: list[tuple[str, Any, str]] = []
+        if "matrix" in changes and target != self.active_matrix:
+            updates.append(("active_matrix", target, f"matrix -> {target}"))
         if "marker_level" in changes:
             level = changes["marker_level"]
             if level is None or str(level).lower() == "all":
@@ -6331,7 +8540,7 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
             updates.append(("dot_size_encoded", size == "prop", f"dot size -> {size.upper()}"))
         if "focus_gene" in changes:
             gene = str(changes["focus_gene"] or "")
-            if gene and self.row_names and gene not in self.row_names:
+            if gene and target_rows and gene not in target_rows:
                 raise ValueError(f"{gene!r} is not a row of this Clustergram")
             updates.append(("focused_gene", gene, f"zoomed to {gene}" if gene else "cleared focus"))
 
@@ -6357,6 +8566,12 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
             browser["categories"] = {**categories, "attribute": category_attribute}
             described.append(f"submitted {category_axis} categories ({category_attribute})")
         described.extend(f"updated {key}" for key in navigation)
+        if dry_run:
+            return described
+        if target != self.active_matrix:
+            # Switch here too, so Python (to_cluster, Clerk) follows at once; the
+            # browser switches before applying the other changes.
+            self.active_matrix = target
         self._send_apply_request(browser)
         return described
 
@@ -6384,7 +8599,9 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         )
 
     def _check_category_names(self, axis: str, values: dict) -> None:
-        known = self.col_names if axis == "col" else self.row_names
+        # Manual categories are kept in the first matrix's rows and columns.
+        rows, cols = self._matrix_axis_names(self._primary_matrix_name())
+        known = cols if axis == "col" else rows
         unknown = [str(name) for name in values if known and str(name) not in known]
         if unknown:
             raise ValueError(f"not {axis} names of this Clustergram: {unknown[:10]}")
@@ -6633,7 +8850,12 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         parquet_data : dict, optional
             Pre-exported parquet payload from your matrix object.
         matrix : object, optional
-            If provided and has .export_viz_parquet(), we'll call that.
+            If provided and has .export_viz_parquet(), we'll call that. Or
+            ``{name: Matrix}``: several matrices about the same objects, switched
+            with a dropdown (the first is shown unless ``active_matrix`` names
+            another).
+        active_matrix : str, optional
+            With several matrices, the one shown first.
         network : dict, optional
             Deprecated path, kept only for backwards-compatibility.
         """
@@ -6653,12 +8875,36 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
 
         # Store matrix reference for later use (e.g., multi-gene expression calculations)
         self._matrix = None
+        # Several matrices (matrix={name: Matrix}): name -> Matrix, in dropdown order.
+        # Set before the traits so validating active_matrix can read it.
+        self._matrices: dict[str, Any] = {}
+        initial_matrix = kwargs.pop("active_matrix", None)
+        entries: list[dict] = []
 
         if pq_data is None:
             matrix = kwargs.pop("matrix", None)
+            if isinstance(matrix, Mapping):
+                named = _named_matrices(matrix)
+                if len(named) == 1:
+                    matrix = next(iter(named.values()))
+                else:
+                    active = str(initial_matrix) if initial_matrix else next(iter(named))
+                    if active not in named:
+                        raise ValueError(
+                            f"active_matrix {active!r} is not one of the matrices: {list(named)}"
+                        )
+                    self._matrices = named
+                    payloads = {key: m.export_viz_parquet() for key, m in named.items()}
+                    entries = [_matrix_entry(key, named[key], payloads[key]) for key in named]
+                    matrix = named[active]
+                    pq_data = payloads[active]
+                    initial_matrix = active
+            if initial_matrix and not entries:
+                raise ValueError("active_matrix needs several matrices: matrix={name: Matrix}")
             if matrix is not None:
                 self._matrix = matrix  # Store reference for multi-gene calculations
-                pq_data = matrix.export_viz_parquet()
+                if pq_data is None:
+                    pq_data = matrix.export_viz_parquet()
             elif "network" not in kwargs:
                 raise ValueError(
                     "You must pass either `network`, `parquet_data`, or `matrix` (for fallback). "
@@ -6680,23 +8926,28 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
             row_entity_json = json.dumps(row_entity) if isinstance(row_entity, dict) else row_entity
             col_entity_json = json.dumps(col_entity) if isinstance(col_entity, dict) else col_entity
 
+            # With several matrices the browser reads each one's data from
+            # `matrices`, so the data traits stay empty rather than hold a copy.
+            data = {} if entries else pq_data
             parquet_traits = {
-                "mat_parquet": traitlets.Bytes(pq_data.get("mat", b"")).tag(sync=True),
+                "mat_parquet": traitlets.Bytes(data.get("mat", b"")).tag(sync=True),
                 # Optional secondary matrix for dot-plot size encoding (may be empty)
-                "dot_mat_parquet": traitlets.Bytes(pq_data.get("dot_mat", b"")).tag(sync=True),
-                "row_nodes_parquet": traitlets.Bytes(pq_data.get("row_nodes", b"")).tag(sync=True),
-                "col_nodes_parquet": traitlets.Bytes(pq_data.get("col_nodes", b"")).tag(sync=True),
-                "row_linkage_parquet": traitlets.Bytes(pq_data.get("row_linkage", b"")).tag(
-                    sync=True
-                ),
-                "col_linkage_parquet": traitlets.Bytes(pq_data.get("col_linkage", b"")).tag(
-                    sync=True
-                ),
+                "dot_mat_parquet": traitlets.Bytes(data.get("dot_mat", b"")).tag(sync=True),
+                "row_nodes_parquet": traitlets.Bytes(data.get("row_nodes", b"")).tag(sync=True),
+                "col_nodes_parquet": traitlets.Bytes(data.get("col_nodes", b"")).tag(sync=True),
+                "row_linkage_parquet": traitlets.Bytes(data.get("row_linkage", b"")).tag(sync=True),
+                "col_linkage_parquet": traitlets.Bytes(data.get("col_linkage", b"")).tag(sync=True),
                 # Entity info as JSON strings
                 "row_entity": traitlets.Unicode(row_entity_json).tag(sync=True),
                 "col_entity": traitlets.Unicode(col_entity_json).tag(sync=True),
             }
             self.add_traits(**parquet_traits)
+
+        if entries:
+            kwargs["matrices"] = entries
+            kwargs["active_matrix"] = initial_matrix
+            # One registry key for the set, so it replaces only an identical set.
+            name = "|".join(str((entry["meta"] or {}).get("name", "")) for entry in entries)
 
         if explicit_registry_key is not None:
             name = explicit_registry_key
@@ -6704,6 +8955,21 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
             name = explicit_name
         kwargs["manual_row_cat"] = manual_row_flag
         kwargs["manual_col_cat"] = manual_col_flag
+
+        # A simple manual_cat_config from the flags, unless the caller passed one.
+        # In the state the widget opens with (see Landscape.__init__): the front
+        # end reads it once, as it first draws.
+        config = {"row": None, "col": None}
+        for axis, flag in (("row", manual_row_flag), ("col", manual_col_flag)):
+            # The trait's name, not the flag: ``True`` means the default name
+            # (``manual_cat``), not an attribute called "True".
+            attribute = getattr(type(self), f"manual_{axis}_cat").validate(self, flag)
+            if flag and attribute:
+                config[axis] = {"attribute": attribute, "preferred": [], "locked": True}
+        if (config["row"] is not None or config["col"] is not None) and kwargs.get(
+            "manual_cat_config", "{}"
+        ) in ("", "{}"):
+            kwargs["manual_cat_config"] = json.dumps(config)
 
         # If a dot-size matrix came through and the caller didn't pick a mode,
         # default to the dot-plot encoding so the extra channel is shown.
@@ -6717,40 +8983,97 @@ class Clustergram(Screenshots, _RasterCapture, _StateSnapshots, CelldegaWidget):
         self._listen_for_pics()
         self.on_msg(self._on_categories_msg)
 
-        # ------------------------------------------------------------------
-        # Initialize a simple manual_cat_config from the flags, if the user
-        # didn't pass anything explicit.
-        # ------------------------------------------------------------------
-        config = {"row": None, "col": None}
-
-        # The traits' names, not the flags: ``True`` means the default name
-        # (``manual_cat``), not an attribute called "True".
-        if manual_row_flag and self.manual_row_cat:
-            config["row"] = {
-                "attribute": self.manual_row_cat,
-                "preferred": [],
-                "locked": True,
-            }
-
-        if manual_col_flag and self.manual_col_cat:
-            config["col"] = {
-                "attribute": self.manual_col_cat,
-                "preferred": [],
-                "locked": True,
-            }
-
-        # Only overwrite if it's still the default "{}" / empty
-        if (config["row"] is not None or config["col"] is not None) and (
-            not self.manual_cat_config or self.manual_cat_config == "{}"
-        ):
-            self.manual_cat_config = json.dumps(config)
-
-        # Seed category_colors from network_meta if available
-        base_colors = dict(self.network_meta.get("global_cat_colors", {}))
+        # Seed category_colors from network_meta (every matrix's, with several)
+        base_colors = {}
+        for entry in self.matrices:
+            base_colors.update((entry.get("meta") or {}).get("global_cat_colors", {}))
+        base_colors.update(self.network_meta.get("global_cat_colors", {}))
         if getattr(self, "category_colors", None):
             base_colors.update(self.category_colors)
         self._category_colors = base_colors
         self.category_colors = deepcopy(self._category_colors)
+
+    # ------------------------------------------------------------------
+    # Several matrices (matrix={name: Matrix})
+    # ------------------------------------------------------------------
+    @property
+    def matrix_names(self) -> list[str]:
+        """The names of this Clustergram's matrices, in dropdown order (empty for one)."""
+        return list(self._matrices)
+
+    def get_matrix(self, name: str | None = None):
+        """The :class:`~celldega.clust.Matrix` shown under ``name``, by default the one
+        on screen (``None`` for a Clustergram built from parquet data or a network)."""
+        if name in (None, ""):
+            return self._matrix
+        return self._matrices[self._target_matrix(name)]
+
+    @traitlets.validate("active_matrix")
+    def _validate_active_matrix(self, proposal):
+        value = str(proposal["value"] or "")
+        names = list(getattr(self, "_matrices", None) or {})
+        if not names:
+            if value:
+                raise traitlets.TraitError("this Clustergram has one matrix")
+            return ""
+        if value not in names:
+            raise traitlets.TraitError(f"unknown matrix {value!r}; choose one of {names}")
+        return value
+
+    @traitlets.observe("active_matrix")
+    def _on_active_matrix(self, change) -> None:
+        """Follow the matrix on screen: its Matrix, entities and metadata."""
+        matrices = getattr(self, "_matrices", None) or {}
+        if change["new"] not in matrices:
+            return
+        # row_names and col_names are still those of the matrix the browser drew
+        # last, until it has drawn this one (see _matrix_axis_names).
+        self._axis_names_drawn = False
+        self._matrix = matrices[change["new"]]
+        entry = next((e for e in self.matrices if e.get("name") == change["new"]), None)
+        if entry is None:
+            return
+        for key in ("row_entity", "col_entity"):
+            if self.has_trait(key) and getattr(self, key) != entry[key]:
+                setattr(self, key, entry[key])
+        self.network_meta = entry.get("meta") or {}
+
+    @traitlets.observe("row_names", "col_names")
+    def _on_axis_names(self, change) -> None:
+        """The browser drew a matrix and reported its row and column names."""
+        self._axis_names_drawn = True
+
+    def _primary_matrix_name(self) -> str:
+        """The first matrix: manual categories are kept in its rows and columns."""
+        return next(iter(self._matrices), "")
+
+    def _target_matrix(self, name: Any) -> str:
+        """The matrix a change refers to: ``name``, or the one on screen."""
+        if name in (None, ""):
+            return self.active_matrix
+        name = str(name)
+        if not self._matrices:
+            raise ValueError("this Clustergram has one matrix; 'matrix' applies to several")
+        if name not in self._matrices:
+            raise ValueError(f"unknown matrix {name!r}; choose one of {list(self._matrices)}")
+        return name
+
+    def _matrix_axis_names(self, name: str) -> tuple[list[str], list[str]]:
+        """Row and column names of a matrix: from the browser for the one on screen
+        (or a single matrix), else from its Matrix.
+
+        After a switch (``active_matrix``) the browser's names are the last
+        matrix's until it has drawn the new one, so the new one's come from its
+        Matrix meanwhile: changes applied right after a switch are checked
+        against the matrix they are for.
+        """
+        drawn = getattr(self, "_axis_names_drawn", True)
+        if not self._matrices or (name == self.active_matrix and drawn):
+            return list(map(str, self.row_names)), list(map(str, self.col_names))
+        data = getattr(self._matrices[name], "data", None)
+        if data is None:
+            return [], []
+        return list(map(str, data.index)), list(map(str, data.columns))
 
     def to_cluster(
         self,

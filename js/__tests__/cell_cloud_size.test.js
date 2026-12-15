@@ -34,6 +34,13 @@ const controls = new Function(`
     cellNames: state.cats.cell_names_array, isClusterMode: true, clusterFilter: []
   });
   const update_cell_color_buffer = () => new Uint8Array(8);
+  // No panels (array) in a point cloud.
+  const view_size = (_viz_state, width, height) => ({ width, height });
+  const panel_index = () => -1;
+  const show_panel_attribute = () => false;
+  // The TRX slider's sizes (ui/trx_handle.js), read as sliders.js loads.
+  const TRX_FULL_SIZE = 200;
+  const TRX_SIZE_HEADROOM = 3;
   ${stripImports(readSource('deck-gl/layers/CellCloudLayer.js'))}
   ${stripImports(readSource('global_variables/image_info.js'))}
   ${stripImports(readSource('deck-gl/layers/cell_layer.js'))}
@@ -233,8 +240,9 @@ describe('CellCloud cell diameter and slider', () => {
         el: document.createElement('div'),
         model: { get: (name) => (name === 'cell_size' ? size : undefined) },
       });
-      // cell_size precedes the optional single_cell_source argument.
-      expect(landscape.mock.calls[0].at(-2)).toBe(size ?? 10);
+      // cell_size precedes the optional single_cell_source and
+      // cells_by_dataset arguments.
+      expect(landscape.mock.calls[0].at(-3)).toBe(size ?? 10);
     }
   );
 });

@@ -17,6 +17,16 @@ export const png_panel = (
   const saved = entry?.snapshot;
   if (saved?.schema !== 'celldega.view' || saved.version !== 2)
     throw new Error('Unsupported saved-view schema/version');
+  // A Yearbook of datasets saves a Landscape's view (kind 'landscape') with a
+  // Yearbook's source: constructing a Landscape from it would show another
+  // visualization than the one saved.
+  if (
+    saved.kind === 'yearbook' ||
+    (entry?.source?.widget ?? saved.source?.widget) === 'Yearbook'
+  )
+    throw new Error(
+      'This PNG is of a Yearbook, which a web page cannot reopen yet; reopen it in Python with dega.viz.from_png'
+    );
   if (
     !['landscape', 'clustergram'].includes(saved.kind) ||
     !object(saved.state) ||

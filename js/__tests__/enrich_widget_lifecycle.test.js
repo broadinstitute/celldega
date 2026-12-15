@@ -151,6 +151,30 @@ describe('Enrich widget lifecycle', () => {
     expect(el.childElementCount).toBe(0);
   });
 
+  test('a width of 0 fills its column; a width in pixels keeps it', async () => {
+    const widths = async (width) => {
+      const el = document.createElement('div');
+      const cleanup = await render_enrich({
+        model: makeModel({ width }).model,
+        el,
+      });
+      const container = el.firstChild;
+      const parts = [...container.querySelectorAll('div')].map(
+        (part) => part.style.width
+      );
+      cleanup();
+      return { container: container.style.width, parts };
+    };
+
+    const filled = await widths(0);
+    expect(filled.container).toBe('calc(100% - 5px)');
+    expect(filled.parts.filter(Boolean).every((w) => w === '100%')).toBe(true);
+
+    const fixed = await widths(320);
+    expect(fixed.container).toBe('315px');
+    expect(fixed.parts.filter(Boolean).every((w) => w === '315px')).toBe(true);
+  });
+
   test('cleanup stops an in-flight submission before enrichment starts', async () => {
     let resolveSubmission;
     postGeneList.mockReturnValue(

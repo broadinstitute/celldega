@@ -12,12 +12,10 @@ from tests.unit.test_viz.test_clerk_lookups import _clerk
 
 
 try:
-    from ipywidgets import HBox, VBox
-
     from celldega import clerk as clerk_llm, viz
     from celldega.clerk import lookups
     from celldega.clust import Matrix
-    from celldega.viz import Clerk, Clustergram, Enrich, Landscape
+    from celldega.viz import Clerk, Clustergram, Column, Enrich, Landscape, Row, Stack
 except Exception as e:  # pragma: no cover - skip if deps missing
     pytest.skip(f"celldega modules unavailable: {e}", allow_module_level=True)
 
@@ -39,18 +37,25 @@ def test_sidecar_clerk_ends_the_row_linked_to_every_view():
     landscape, cgm = _views()
     enrich = Enrich(width=250, height=700)
     row = viz.spatial_clustergram(landscape, cgm, enrich=enrich, clerk=True, height="640px")
-    assert isinstance(row, HBox)
-    *views, clerk = row.children
-    assert views == [landscape, cgm, enrich] and isinstance(clerk, Clerk)
+    assert isinstance(row, Row)
+    *views, information = row.children
+    assert views == [landscape, cgm]
+    # Clerk and the Enrich beside it share one place: CLERK | ENRICH.
+    assert isinstance(information, Stack) and information.labels == ["Clerk", "Enrich"]
+    clerk, shared = information.children
+    assert shared is enrich and isinstance(clerk, Clerk)
     # A narrow column the row's height, like Enrich.
     # Clerk fills the room the row leaves, within a narrow column's bounds...
     assert clerk.width == 0 and clerk.height == 640
-    assert (clerk.layout.min_width, clerk.layout.max_width) == ("240px", "300px")
+    assert (clerk.layout.min_width, clerk.layout.max_width) == ("240px", "480px")
+    assert clerk.layout.flex == "1 1 240px" and clerk.layout.width is None
+    assert information.layout.flex == "1 1 240px"
     # ...the views keep their widths, and a row too wide for the notebook scrolls.
     assert landscape.layout.width == "600px"
     assert landscape.layout.flex == cgm.layout.flex == enrich.layout.flex == "0 0 auto"
     assert (row.layout.width, row.layout.overflow) == ("100%", "auto hidden")
     assert row.layout.padding == "0 0 14px 0"  # room for the scrollbar under the views
+    assert row.own_css == {"width": "100%", "overflow": "auto hidden", "padding": "0 0 14px 0"}
     assert clerk._linked_widgets == {"landscape": landscape, "clustergram": cgm, "enrich": enrich}
     assert clerk.fetch_enrichr is False  # it reads the Enrich panel instead
 
@@ -59,8 +64,9 @@ def test_wide_clerk_goes_full_width_under_the_row():
     landscape, cgm = _views()
     clerk = Clerk(width=500, height=520)
     layout = viz.spatial_clustergram(landscape, cgm, clerk=clerk, clerk_layout="wide")
-    assert isinstance(layout, VBox)
+    assert isinstance(layout, Column)
     row, below = layout.children
+    assert isinstance(row, Row)
     assert list(row.children) == [landscape, cgm] and below is clerk
     assert clerk.width == 0 and clerk.height == 520
     with pytest.raises(ValueError, match="clerk_layout"):
@@ -81,6 +87,43 @@ def test_a_sidecar_keeps_a_width_the_caller_set():
     clerk = Clerk(width=300)
     viz.spatial_clustergram(landscape, cgm, clerk=clerk)
     assert clerk.width == 300 and clerk.layout.flex == "0 0 auto"
+
+
+def test_enrich_beside_a_sidecar_clerk_takes_its_width():
+    """So the stack of the two keeps one width whichever is shown."""
+
+    def enrich_of(**kwargs):
+        landscape, cgm = _views()
+        row = viz.spatial_clustergram(landscape, cgm, enrich=True, **kwargs)
+        return next(w for w in row.widgets if isinstance(w, Enrich))
+
+    # Beside a Clerk filling the room the row leaves, Enrich fills it too.
+    filling = enrich_of(clerk=True)
+    assert filling.width == 0
+    assert filling.layout.flex == "1 1 240px"
+    assert (filling.layout.min_width, filling.layout.max_width) == ("240px", "480px")
+    assert enrich_of(clerk=Clerk(width=300)).width == 300
+    assert enrich_of().width == 250  # no Clerk: as before
+    fixed = enrich_of(clerk=True, enrich_kwargs={"width": 280})
+    assert fixed.width == 280 and fixed.layout.flex == "0 0 auto"
+
+
+def test_an_enrich_too_wide_for_the_sidecar_stays_in_the_row():
+    """A stack with a Clerk filling the room is 480 px at most."""
+    landscape, cgm = _views()
+    enrich = Enrich(gene_list=[])  # the 650 px default
+    row = viz.spatial_clustergram(landscape, cgm, enrich=enrich, clerk=True)
+    *views, clerk = row.children
+    assert views == [landscape, cgm, enrich] and isinstance(clerk, Clerk)
+    assert enrich.width == 650 and enrich.layout.flex == "0 0 auto"
+    assert clerk._linked_widgets["enrich"] is enrich
+
+    # Beside a Clerk of a set width, the stack is as wide as the widget shown.
+    landscape, cgm = _views()
+    enrich = Enrich(gene_list=[])
+    row = viz.spatial_clustergram(landscape, cgm, enrich=enrich, clerk=Clerk(width=300))
+    assert isinstance(row.children[-1], Stack)
+    assert row.children[-1].layout.flex == "0 0 auto"
 
 
 def _enrichr_question(monkeypatch, results):

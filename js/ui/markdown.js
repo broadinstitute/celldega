@@ -21,9 +21,14 @@ export const escape_html = (text) =>
     .replace(/'/g, '&#39;');
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
-// In-app links to a view Clerk cited, e.g. [Fig 1A](view:1A); the panel decides
-// what clicking one does.
+// In-app links to a view Clerk cited, e.g. [Clerk-Fig 1A](view:1A); the panel
+// decides what clicking one does.
 const VIEW_URL = /^view:([A-Za-z0-9_.-]{1,32})$/;
+// What Clerk calls the views it cites. Conversations saved before 0.30.0 say
+// "Fig 1A", which reads as one of the scientist's own figures; they show the
+// current label. Other link text (a phrase Clerk wrapped) is kept.
+export const VIEW_LABEL = 'Clerk-Fig';
+const OLD_VIEW_LABEL = /^Fig(?:ure)?\.?\s*([A-Za-z0-9_.-]{1,32})$/;
 
 /** Inline Markdown on one piece of text: escape first, then add markup. */
 export const render_inline = (text) => {
@@ -38,7 +43,9 @@ export const render_inline = (text) => {
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
       const view = VIEW_URL.exec(url);
       if (view) {
-        return `<a class="clerk-view" href="#" data-view="${view[1]}">${label}</a>`;
+        const old = OLD_VIEW_LABEL.exec(label);
+        const shown = old ? `${VIEW_LABEL} ${old[1]}` : label;
+        return `<a class="clerk-view" href="#" data-view="${view[1]}">${shown}</a>`;
       }
       return SAFE_URL.test(url)
         ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`

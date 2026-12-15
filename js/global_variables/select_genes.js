@@ -57,10 +57,52 @@ export const is_current_gene_load = (cats, applied, cat) =>
   Boolean(applied) && cats.cat === cat;
 
 /**
+ * Put the selection back to what the cells show, after selected genes'
+ * expression could not be loaded (see update_cell_exp_array: nothing of them
+ * is drawn). That is the genes whose expression the cells hold, when they are
+ * shown by it; else cluster colors, with the clusters selected before. A
+ * selection that changed nothing yet (cluster colors still) is left alone.
+ *
+ * @param {object} viz_state
+ * @returns {string[]|null} The genes shown again ([] for cluster colors), or
+ *   null when there was nothing to put back.
+ */
+export const revert_gene_selection = (viz_state) => {
+  const { cats, obs_store } = viz_state;
+  if (!cats.cat || cats.cat === 'cluster') return null;
+  const held = cats.cell_exp_raw ? (cats.cell_exp_genes ?? []).map(String) : [];
+  const drawn = (cats.selected_cats ?? []).map(String);
+  const shown =
+    held.length > 0 &&
+    held.length === drawn.length &&
+    held.every((gene, index) => gene === drawn[index])
+      ? held
+      : [];
+  const known = new Set(viz_state.genes?.gene_names ?? []);
+  set_gene_comparison(viz_state.genes, shown, {
+    filter: Boolean(viz_state.genes?.comparison?.filter),
+  });
+  viz_state.genes.gene_subset = { genes: shown, total: shown.length };
+  update_cat(cats, gene_selection_cat(shown));
+  force_set_selected_genes(viz_state.genes, shown, obs_store);
+  // Also what redraws the cells: a selection in progress marked them stale.
+  force_set_selected_cats(
+    cats,
+    shown.length ? shown : drawn.filter((name) => !known.has(name)),
+    obs_store
+  );
+  return shown;
+};
+
+/**
  * Show `genes` in a Landscape or Yearbook: the transcripts of every listed
  * gene, and cells colored by their summed expression. An empty list returns
  * to cluster coloring. Two or more genes are compared: their transcripts get
  * distinct colors, and the gene bars become their key (see gene_comparison.js).
+ *
+ * Genes whose expression cannot be loaded are not shown: the selection goes
+ * back to what the cells show (`cats.on_expression_error`, a Landscape's
+ * revert_gene_selection), and `cats.exp_error` says why.
  *
  * @param {object} viz_state
  * @param {string[]} genes

@@ -16,30 +16,34 @@
 
 /**
  * Distinct colors for up to 20 genes (the selection cap), most distinct first.
- * The first few avoid the fluorescence channels' red, green and blue, so the
- * transcripts stand out on the image.
+ * Each was chosen as the color farthest (in OKLab, in normal and in simulated
+ * red-green-deficient vision) from every color before it, among colors bright
+ * enough to show on a dark fluorescence image and away from the image
+ * channels' red, green, blue and white. Any two of the first ten are at least
+ * 17 apart in normal vision and 10 in deficient vision (Delta E x 100); past
+ * ten the colors are closer, so the gene bars, as the key, tell them apart.
  */
 export const COMPARISON_COLORS = [
   [255, 225, 25],
   [240, 50, 230],
   [66, 212, 244],
   [245, 130, 49],
-  [191, 239, 69],
-  [250, 190, 212],
-  [255, 250, 200],
-  [220, 190, 255],
-  [170, 255, 195],
-  [230, 25, 75],
-  [60, 180, 75],
-  [67, 99, 216],
-  [145, 30, 180],
-  [70, 153, 144],
-  [255, 216, 177],
-  [154, 99, 36],
-  [128, 128, 0],
-  [128, 0, 0],
-  [0, 0, 117],
-  [169, 169, 169],
+  [75, 180, 120],
+  [105, 135, 255],
+  [255, 135, 180],
+  [165, 90, 120],
+  [105, 255, 180],
+  [120, 120, 0],
+  [165, 60, 195],
+  [195, 195, 120],
+  [60, 135, 165],
+  [195, 150, 255],
+  [240, 0, 150],
+  [150, 0, 255],
+  [165, 210, 15],
+  [180, 120, 90],
+  [0, 180, 0],
+  [255, 180, 180],
 ];
 
 /**

@@ -157,6 +157,53 @@ export const writeCellColor = (context, index, colors, offset) => {
   setColor(colors, offset, 255, 0, 0, cats.cell_exp_array?.[index]);
 };
 
+/**
+ * Cell colors for one of a Yearbook's portraits by attribute (`panels`, see
+ * viz/yearbook_panels.js): the
+ * cells the selection shows (selected clusters of the attribute shown, or
+ * highlighted cells), in the panel's own colors. Comparing panels then shows how
+ * each panel's attribute labels the same cells. A selection spanning the
+ * panels' attributes gives each panel its own `selected` categories instead.
+ *
+ * @param {object} viz_state
+ * @param {Array<string>} panel_cats - Each cell's category in the panel.
+ * @param {Object<string, number[]>} panel_colors - The panel's colors.
+ * @param {number} count - Cells to color (the cell layer's length).
+ * @param {Set<string>|null} [selected] - The panel's own selected categories
+ *   (see panel_selections in viz/yearbook_panels.js), or null.
+ * @returns {Uint8Array|null} Colors, or null with genes selected (and no cells
+ *   highlighted): every panel then shows expression, as the single view does.
+ */
+export const panel_cell_colors = (
+  viz_state,
+  panel_cats,
+  panel_colors,
+  count,
+  selected = null
+) => {
+  const context = getVizCellColorContext(viz_state);
+  if (!context.isClusterMode && !context.hasHighlights) return null;
+
+  const colors = new Uint8Array(count * CELL_COLOR_SIZE);
+  for (let i = 0; i < count; i++) {
+    const offset = i * CELL_COLOR_SIZE;
+    const category = String(panel_cats[i]);
+    const color = panel_colors[category];
+    const outside = selected
+      ? !selected.has(category)
+      : isOutsideSelection(context, i);
+    if (outside) {
+      // A faint backdrop in UMAP (for cells the panel colors), else hidden.
+      if (context.dimUnselected && Array.isArray(color)) {
+        setColor(colors, offset, ...DIMMED_CELL_COLOR);
+      }
+    } else if (Array.isArray(color)) {
+      setColor(colors, offset, color[0], color[1], color[2], 255);
+    }
+  }
+  return colors;
+};
+
 const getAccessorIndex = (object, accessorInfo) => {
   if (Number.isInteger(accessorInfo?.index)) {
     return accessorInfo.index;

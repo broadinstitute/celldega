@@ -6,6 +6,11 @@ ask where a cell type sits in the tissue, which cells express a gene, and which
 cells neighbor each other. The same cells can also be shown in a
 low dimensional embedding, such as a UMAP.
 
+A Landscape is one view, under one camera, of one dataset or of several side by
+side (a group landscape). A [Yearbook](../yearbook.md) gives each dataset, or
+each analysis of one dataset (a multiverse Yearbook), a portrait of its own; see
+[Group landscapes and multiverse Yearbooks](../index.md#group-landscapes-and-portraits).
+
 Spatial Landscapes read [DegaFiles](../../getting-started/file_formats.md#degafiles),
 loading the image, cell, and transcript tiles needed for the current view. This
 page covers the spatial view. [UMAP and XY](umap-xy.md) covers embeddings and
@@ -17,10 +22,18 @@ using tissue regions and gates.
   <div id="preview-landscape"></div>
 </div>
 
-*Interactive preview: an Atera whole-transcriptome kidney section. Scroll to zoom
-into glomeruli, tubules, and individual transcripts; drag to pan; and click a
-cluster or gene. Open a [larger view](../../gallery/gallery_atera_kidney.md) in the
-Gallery.*
+*Interactive preview: an Atera whole-transcriptome kidney section. Press the
+**play button** for a guided demo of about two and a half minutes: from the whole
+tissue down to transcripts and cell boundaries, the cloud of transcripts in a
+cell and a transcript's tooltip, the bar charts of the current viewport,
+selecting cell clusters and genes, a search for several genes, and a glomerulus,
+a blood vessel and a tubule. While it plays the Landscape takes no input of your
+own. **Pause** holds the demo and gives you the Landscape to explore where it
+stopped (hover, zoom, pan, select); **Resume** puts the view back and goes on
+from there, and **×** stops the demo. After the demo, a small **Replay** button
+at the lower right plays it again. Or explore it yourself: scroll to zoom, drag
+to pan, and click a cell cluster or gene. Open a
+[larger view](../../gallery/gallery_atera_kidney.md) in the Gallery.*
 
 ## Reading a Landscape
 
@@ -38,7 +51,7 @@ are what is in view.*
 
 | | Control | What it does |
 | --- | --- | --- |
-| 1 | View and image | **SPATIAL**, **UMAP**, and **XY** switch views; **IMG** shows or hides the image; each channel button toggles a channel, and its slider sets the channel's brightness. |
+| 1 | View and image | The view menu (here **SPATIAL**) switches between the tissue, a **UMAP**, and an **XY** view of two genes, when the data have them. The image menu (**IMG**) shows or hides the image, and **SNAP** saves a [Snapshot](../index.md#snapshots). Each channel button toggles a channel, and its slider sets the channel's brightness. |
 | 2 | **CELL** | Shows or hides cells; the slider sets their size. The bars rank clusters by the number of cells in view. |
 | 3 | **TRX** | Transcripts and gene expression. Its button and slider depend on the zoom; see [Genes and transcripts](#genes-and-transcripts). The bars rank genes. |
 | 4 | Gene search | Color cells by one or more genes. The box below describes the selected gene. |
@@ -139,7 +152,10 @@ The **TRX** button and slider are an example of semantic zoom:
 Zoomed out, a selected gene colors cells, and the slider sets how strongly; the
 gene box shows the expression that reaches full color, such as
 `Full opacity at ≥ 145`. Close up, the same selection shows only those genes'
-transcripts, each colored by gene, and the slider sets their size.
+transcripts, each colored by gene, and the slider sets their size. Selecting a
+gene makes its transcripts larger than they start (the slider slides a third
+of the way along), so that a few genes' transcripts show in a view of many
+cells; drag the slider further to make them up to three times as large again.
 
 [![Kidney section colored by NPHS2 and EMCN expression, zoomed out](../../assets/img/visualizations/landscape/genes_zoomed_out.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/genes_zoomed_out.webp)
 
@@ -279,9 +295,10 @@ walks through the same steps from a Scanpy analysis.
 
 ## Multiple datasets
 
-Pass a list of DegaFiles URLs to switch between datasets in one Landscape. A
-dropdown after **IMG** lists them, and switching keeps the selected clusters,
-genes, and view where possible:
+Pass a list of DegaFiles URLs to switch between datasets in one Landscape. The
+dataset shown is named under the **IMG** row, above the image channels, with a
+▾: click it to list the datasets. Switching keeps the selected clusters, genes,
+and view where possible:
 
 ```python
 landscape = dega.viz.Landscape(
@@ -291,6 +308,73 @@ landscape = dega.viz.Landscape(
 ```
 
 Each item can also be a dictionary with `url`, `label`, and `short_label`.
+
+[![A Landscape of a colorectal cancer section with its dataset menu, numbered 1, under the IMG row](../../assets/img/visualizations/landscape/dataset_menu.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/dataset_menu.webp)
+
+*Three colorectal cancer sections in one Landscape: the dataset menu (1) names
+the section shown, P1, and lists the others.*
+
+Datasets kept in one folder can be given by name instead: `base_url` is the
+folder, and each dataset's DegaFiles are in the folder named after it. The
+names label the datasets. For DegaFiles kept deeper, `{dataset}` in `base_url`
+marks where each name goes:
+
+```python
+landscape = dega.viz.Landscape(
+    base_url="https://host/cohort",  # https://host/cohort/sample_a, ...
+    datasets=["sample_a", "sample_b"],
+)
+landscape = dega.viz.Landscape(
+    base_url="https://host/cohort/{dataset}/degafiles",
+    datasets=["sample_a", "sample_b"],
+)
+```
+
+### Several datasets in one view
+
+To see the datasets together, lay them out side by side with `grid`: a group
+landscape, under one camera. Zoom in on a dataset, or click one of its cells, to
+bring it into focus. Only the dataset in focus loads transcripts and cell
+boundaries, and a group landscape has no dataset menu. `grid=True` makes the
+grid as square as fits; `grid=(rows, cols)` sets it, with `None` for as many as
+needed, such as `(None, 3)`. Here one AnnData covering every dataset colors them
+all by one result; its obs names start with each dataset's name:
+
+```python
+landscape = dega.viz.Landscape(
+    base_url=cohort_url,
+    datasets=["section_1", "section_2", "section_3"],
+    adata=adata,
+    cluster_attr="cell_type",
+    cell_name_prefix=True,
+    grid=True,
+)
+```
+
+[![Three colorectal cancer sections side by side in one Landscape, colored by CEACAM5](../../assets/img/visualizations/landscape/group_landscape.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/group_landscape.webp)
+
+*A group landscape of the three sections (`grid=(1, 3)`), with every section's
+cells colored by CEACAM5 expression.*
+
+Selected genes color every dataset on one scale. Full opacity is set by the
+largest expression in any of the datasets (for several genes, the largest
+per-cell sum), so equal expression looks the same in each dataset, whichever is
+in focus, and the **TRX** slider rescales them all. Newly selected genes load
+in every dataset at once, with a loading mark over each dataset while its own
+expression loads. The datasets take the genes together once the last one has
+loaded, and keep the colors they had until then, so the scale is the same from
+the first frame. With one AnnData covering the datasets, another cell
+attribute's categories keep one color across the datasets, including
+categories the dataset in focus lacks; the bars count the dataset in focus.
+
+A [Snapshot](../index.md#snapshots) of a group landscape records its grid and
+the dataset in focus, and `dega.viz.from_png` reopens the datasets side by side
+on that dataset. From Python, `landscape.apply_state({"dataset": "section_2"})`
+brings a dataset into focus by its name or its position (from 0); with a dataset
+menu it picks that dataset.
+
+To give each dataset a view of its own instead, with the cameras in step, use a
+Yearbook's [portraits of datasets](../yearbook.md#portraits-of-datasets).
 
 ## Linking to other visualizations
 
@@ -363,7 +447,7 @@ alignment="sample_he_imagealignment.csv")`, then reload the Landscape. See
 For constructor arguments and methods, see the
 [Viz API](../../python/viz/api.md#landscape-data-sources-and-controls). For
 web pages without Python, see the
-[JavaScript API](../../javascript/api.md#visualizations-without-python-landscape-clustergram-and-link_models).
+[JavaScript API](../../javascript/api.md#visualizations-without-python-landscape-clustergram-enrich-and-link_models).
 
 ## Source code
 
@@ -381,6 +465,10 @@ from the [Atera kidney tutorial](../../examples/tutorial_notebooks/Atera_Kidney_
 the Xenium pancreas DegaFiles and AnnData from the
 [Scanpy–Squidpy pancreas tutorial](../../examples/tutorial_notebooks/Scanpy-Squidpy_Xenium_Pancreas.ipynb),
 the Visium HD colorectal cancer DegaFiles from the
-[Visium HD CRC tutorial](../../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich.ipynb), and the [Tabula Sapiens atlas](../../gallery/gallery_tabula_sapiens.md)
-(Tabula Sapiens Consortium, via CZ CELLxGENE Discover, CC BY 4.0). They were captured with Celldega 0.28.0 using
+[Visium HD CRC tutorial](../../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich.ipynb), the Xenium colorectal cancer DegaFiles of three patients
+([P1](https://github.com/broadinstitute/celldega_Xenium_V1_Human_Colon_Cancer_P1_CRC_Add_on_FFPE_outs),
+[P2](https://github.com/broadinstitute/celldega_Xenium_V1_Human_Colon_Cancer_P2_CRC_Add_on_FFPE_outs),
+[P5](https://github.com/broadinstitute/celldega_Xenium_V1_Human_Colon_Cancer_P5_CRC_Add_on_FFPE_outs)),
+and the [Tabula Sapiens atlas](../../gallery/gallery_tabula_sapiens.md)
+(Tabula Sapiens Consortium, via CZ CELLxGENE Discover, CC BY 4.0). They were captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

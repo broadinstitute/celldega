@@ -8,7 +8,7 @@ from scipy import sparse
 from shapely.geometry import Point
 
 from celldega.collection import CelldegaCollection
-from celldega.dataset import DatasetCollection
+from celldega.dataset import DatasetCollection, calc_population, calc_signature
 from celldega.nbhd import NeighborhoodCollection
 
 
@@ -119,7 +119,7 @@ def test_calc_dataset_by_pop_attaches_population_modality():
     adata.obs["cell_type"] = ["T", "B", "B", "B"]
 
     dataset = DatasetCollection(adata, dataset_col="sample_id", obs_columns=["condition"])
-    result = dataset.calc_population(adata, category="cell_type", output="counts")
+    result = calc_population(dataset, adata, category="cell_type", output="counts")
     population = dataset.mod["population"]
 
     assert result is None
@@ -132,14 +132,15 @@ def test_calc_dataset_by_pop_attaches_population_modality():
     proportion_dataset = DatasetCollection(
         adata, dataset_col="sample_id", obs_columns=["condition"]
     )
-    assert proportion_dataset.calc_population(adata, category="cell_type") is None
+    assert calc_population(proportion_dataset, adata, category="cell_type") is None
     population_proportion = proportion_dataset.mod["population"]
     assert population_proportion.uns["output"] == "proportion"
     np.testing.assert_allclose(population_proportion.X, np.array([[0.5, 0.5], [1.0, 0.0]]))
 
     named_dataset = DatasetCollection(adata, dataset_col="sample_id", obs_columns=["condition"])
     assert (
-        named_dataset.calc_population(
+        calc_population(
+            named_dataset,
             adata,
             category="cell_type",
             modality_name="cell_type_population",
@@ -169,7 +170,8 @@ def test_calc_dataset_signature_attaches_gene_modality():
     adata.obs["cell_type"] = ["CD8 T", "B", "CD8 T", "CD8 T", "B", "B"]
 
     dataset = DatasetCollection(adata, dataset_col="sample_id", obs_columns=["condition"])
-    result = dataset.calc_signature(
+    result = calc_signature(
+        dataset,
         adata,
         category="cell_type",
         value="CD8 T",
@@ -201,7 +203,8 @@ def test_calc_dataset_signature_adds_nan_rows_when_category_value_is_absent():
 
     dataset = DatasetCollection(adata, dataset_col="sample_id")
 
-    result = dataset.calc_signature(
+    result = calc_signature(
+        dataset,
         adata,
         category="cell_type",
         value="CD8 T",
@@ -227,7 +230,8 @@ def test_calc_dataset_signature_can_raise_when_category_value_is_absent():
         ValueError,
         match=r"No cells found where adata\.obs\['cell_type'\] == 'CD8 T'",
     ):
-        dataset.calc_signature(
+        calc_signature(
+            dataset,
             adata,
             category="cell_type",
             value="CD8 T",
@@ -245,7 +249,8 @@ def test_calc_dataset_signature_adds_nan_rows_when_no_dataset_passes_min_cells()
 
     dataset = DatasetCollection(adata, dataset_col="sample_id")
 
-    result = dataset.calc_signature(
+    result = calc_signature(
+        dataset,
         adata,
         category="cell_type",
         value="CD8 T",
@@ -267,7 +272,8 @@ def test_calc_dataset_signature_can_raise_when_dataset_is_below_min_cells():
     dataset = DatasetCollection(adata, dataset_col="sample_id")
 
     with pytest.raises(ValueError, match="Some datasets have fewer than 2 cells"):
-        dataset.calc_signature(
+        calc_signature(
+            dataset,
             adata,
             category="cell_type",
             value="CD8 T",
@@ -286,7 +292,7 @@ def test_dataset_write_read_round_trips_mudata(tmp_path):
     adata.obs["cell_type"] = ["T", "B", "B", "B"]
 
     dataset = DatasetCollection(adata, dataset_col="sample_id", obs_columns=["condition"])
-    assert dataset.calc_population(adata, category="cell_type", output="counts") is None
+    assert calc_population(dataset, adata, category="cell_type", output="counts") is None
     dataset.relations["similarity"] = sparse.csr_matrix([[1.0, 0.2], [0.2, 1.0]])
 
     path = tmp_path / "dataset.h5mu"
@@ -312,7 +318,6 @@ def test_collections_are_exposed_at_package_root():
     assert not hasattr(dega, "construct_population_space")
     assert not hasattr(dega, "from_adata")
     assert not hasattr(dega, "Dataset")
-    assert not hasattr(dataset_module, "calc_population")
     assert not hasattr(dataset_module, "construct_population_space")
     assert not hasattr(dataset_module, "from_adata")
     assert not hasattr(dataset_module, "read")
@@ -320,5 +325,10 @@ def test_collections_are_exposed_at_package_root():
     assert hasattr(dataset_module, "DatasetCollection")
     assert hasattr(collection_module, "CelldegaCollection")
     assert hasattr(DatasetCollection, "write")
+    # The collection holds data; celldega.dataset's functions compute on it.
+    assert dataset_module.calc_population is calc_population
+    assert dataset_module.calc_signature is calc_signature
+    assert not hasattr(DatasetCollection, "calc_population")
+    assert not hasattr(DatasetCollection, "calc_signature")
     assert not hasattr(DatasetCollection, "construct_population_space")
     assert not hasattr(DatasetCollection(obs=pd.DataFrame(index=["s1"])), "spaces")

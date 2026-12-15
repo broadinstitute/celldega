@@ -11,9 +11,11 @@ const source = fs
 const module_ = { exports: {} };
 new Function(
   'module',
-  `${source}\nmodule.exports = { TRX_FORCE_TILE_FACTOR, trx_force_tile_factor, trx_forced_size_scale, trx_zone, trx_load_tile_limit, is_trx_force_shown, keep_trx_forced, sync_trx_button, sync_trx_slider, update_expression_note, with_trx_loading };`
+  `${source}\nmodule.exports = { TRX_FULL_SIZE, TRX_SIZE_HEADROOM, TRX_FORCE_TILE_FACTOR, trx_force_tile_factor, trx_forced_size_scale, trx_zone, trx_load_tile_limit, is_trx_force_shown, keep_trx_forced, sync_trx_button, sync_trx_slider, update_expression_note, with_trx_loading };`
 )(module_);
 const {
+  TRX_FULL_SIZE,
+  TRX_SIZE_HEADROOM,
   TRX_FORCE_TILE_FACTOR,
   trx_force_tile_factor,
   trx_forced_size_scale,
@@ -106,6 +108,16 @@ describe('trx_zone', () => {
   it('scales the forced size range with the view width', () => {
     expect(trx_forced_size_scale({})).toBe(3);
     expect(trx_forced_size_scale({ intermediate_zoom_limit: 16 })).toBe(4);
+  });
+
+  it('a gene selection doubles a one-pixel radius, and the slider doubles that', () => {
+    // TRX slider positions, hundredths of a radius in image pixels: close up,
+    // a selection slides to 200 and the slider ends at 600; with transcripts
+    // loaded on demand at intermediate zoom, 600 and 1,800.
+    expect(TRX_FULL_SIZE).toBe(200);
+    expect(TRX_FULL_SIZE * TRX_SIZE_HEADROOM).toBe(600);
+    const forced = TRX_FULL_SIZE * trx_forced_size_scale({});
+    expect([forced, forced * TRX_SIZE_HEADROOM]).toEqual([600, 1800]);
   });
 });
 
@@ -287,5 +299,21 @@ describe('TRX slider while zoomed out', () => {
     expect(
       viz_state.genes.gene_text_box.querySelector('.expression_note')
     ).toBeNull();
+  });
+
+  it('notes the max the datasets drawn together share', () => {
+    // A group landscape: another dataset reaches 200 (its own max is 40).
+    let shared = 200;
+    const viz_state = make_viz_state(['UMOD'], {
+      shared_cell_exp_max: () => shared,
+    });
+    const note = () => viz_state.genes.gene_text_box.firstChild.textContent;
+    update_expression_note(viz_state);
+    expect(note()).toBe('Full opacity at ≥ 50');
+
+    // Until any dataset's expression is known: its own.
+    shared = null;
+    update_expression_note(viz_state);
+    expect(note()).toBe('Full opacity at ≥ 10');
   });
 });

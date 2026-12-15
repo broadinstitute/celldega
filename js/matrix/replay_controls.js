@@ -13,6 +13,27 @@ const names = (value, label, known) => {
     throw new Error(`unknown ${label} names`);
 };
 
+/**
+ * A selection without the row and column names this matrix doesn't have. The
+ * matrices of one Clustergram share its selected rows and columns, so a view of
+ * one could record names another selected (e.g. genes, on a matrix of clusters).
+ */
+export const selection_on_axes = (state, selection) => {
+  if (!object(selection)) return selection;
+  const out = { ...selection };
+  [
+    ['rows', 'row'],
+    ['cols', 'col'],
+  ].forEach(([key, axis]) => {
+    if (!Array.isArray(out[key])) return;
+    const known = new Set(
+      (state[`${axis}_nodes`] || []).map((node) => String(node.name))
+    );
+    out[key] = out[key].filter((name) => known.has(String(name)));
+  });
+  return out;
+};
+
 export const get_replay_controls = (state) => {
   const group = state.obs_store?.dendro_selection?.get?.();
   return {
@@ -37,7 +58,7 @@ export const get_replay_controls = (state) => {
         ];
       })
     ),
-    selection: {
+    selection: selection_on_axes(state, {
       rows: [...(state.model?.get?.('selected_rows') || [])],
       cols: [...(state.model?.get?.('selected_cols') || [])],
       genes: [...(state.obs_store?.selected_genes?.get?.() || [])],
@@ -45,7 +66,7 @@ export const get_replay_controls = (state) => {
       dendrogram: group
         ? { axis: group.axis, members: [...group.selected_names] }
         : null,
-    },
+    }),
   };
 };
 

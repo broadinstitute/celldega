@@ -2,9 +2,10 @@ import { OrthographicView } from 'deck.gl';
 
 import { refresh_row_label_visibility } from '../../matrix/composition_data';
 import { get_zoomed_axis_label_font_size } from '../../matrix/crop_filter';
+import { row_label_room_px } from '../../matrix/label_room';
 
 import { curate_pan_x, curate_pan_y } from './curate_pan';
-import { row_label_font_px, row_label_room_px } from './label_layers';
+import { row_label_font_px } from './label_layers';
 import { get_mat_layers_list } from './matrix_layers';
 import { redefine_global_view_state } from './redefine_global_view_state';
 import { DENDRO_TREE_VIEW_IDS } from './views';

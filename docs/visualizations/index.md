@@ -32,11 +32,68 @@ landscape (UMAP/XY).
   neighborhoods over tissue, or switch to UMAP and gene-expression XY views.
 - **[Yearbook](yearbook.md)**: What do individual cells look like? Compare a
   grid of cell portraits, each centered on one cell from the same spatial
-  dataset, and mark cells for review.
+  dataset, and mark cells for review. Its portraits can also show whole
+  datasets: a multiverse Yearbook views one dataset across a multiverse of
+  analysis approaches, such as clusterings or spatial domains, and portraits
+  of datasets compare a cohort.
 - **[CellCloud](cell-cloud.md)**: How are cells arranged in 3D? Explore thick
   tissue and aligned serial sections.
 - **[NeighborhoodCloud](neighborhood-cloud.md)**: How do tissue neighborhoods
   extend across slices? Explore neighborhoods and their cells in 3D.
+
+### Group landscapes and multiverse Yearbooks {#group-landscapes-and-portraits}
+
+A **Landscape** is one view, under one camera. A **Yearbook** is a page of
+portraits: a view for each subject, side by side. Either one can show one
+dataset across a multiverse of analysis approaches (the results of different
+algorithms or parameters), or several datasets with one result:
+
+| | One dataset, a multiverse of results | Several datasets, one result |
+| --- | --- | --- |
+| **Landscape** | One view of the dataset. Give the results as `cell_attr` and switch between them with the attribute menu under **CELL**. | A **group landscape**: the datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
+| **Yearbook**, portraits | A **multiverse Yearbook**: a portrait per result (`multiverse=[...]`), each of the same cells. | A portrait per dataset (a list of `base_url`). |
+
+Portraits of datasets share one camera: pan or zoom one and the others follow.
+The Yearbook's original portraits are of cells: different cells of one dataset,
+each portrait centered on its own cell.
+
+Working with a cohort takes two steps. First, look across the multiverse on one
+dataset of the cohort: run several spatial-domain methods on it, for example,
+or one method with several parameters, and decide which works best, which ones
+agree, and what consensus to define from them. Then give the whole cohort the
+result you chose: run that analysis on every dataset, and compare niches,
+cell-type composition, or gene expression across the cohort.
+
+```python
+import celldega as dega
+
+# 1. A multiverse Yearbook: the domains of three methods on one section.
+yb = dega.viz.Yearbook(
+    base_url=section_url,
+    adata=section,
+    multiverse=["domain_a", "domain_b", "domain_c"],
+)
+
+# 2. One result on the cohort: neighborhoods on every section, each in a
+#    folder of cohort_url named after it, from one AnnData whose obs names
+#    start with each section's name.
+sections = ["section_1", "section_2", "section_3"]
+landscape = dega.viz.Landscape(  # a group landscape
+    base_url=cohort_url,
+    datasets=sections,
+    adata=adata,
+    cluster_attr="neighborhood",
+    cell_name_prefix=True,
+    grid=True,
+)
+yb = dega.viz.Yearbook(  # a portrait per section
+    base_url=cohort_url,
+    datasets=sections,
+    adata=adata,
+    color="neighborhood",
+    cell_name_prefix=True,
+)
+```
 
 ## Data visualizations {#data}
 
@@ -60,6 +117,8 @@ Interpret the genes that distinguish a selected group.
 
 Connect views of the same dataset to explore cell positions, expression
 patterns, and gene-set enrichment together.
+[Linked visualizations](linked/index.md) explains how links work and how to
+make your own.
 
 - **[Landscape–Clustergram–Enrich](landscape-clustergram-enrich.md)**: connect
   tissue or embedding views with expression patterns and gene-set interpretation.
@@ -87,7 +146,7 @@ RNA image channels.*
 | | Control | What it does |
 | --- | --- | --- |
 | 1 | View and image | The view menu switches between tissue (**SPATIAL**), embedding (**UMAP**, when the data include one), and two-gene (**XY**) views: it shows the current view, and its **▾** lists the others. **IMG** shows or hides the image; each channel button toggles that channel, and its slider sets the channel's brightness. **SNAP** saves a [Snapshot with a memo](#snapshots), and **PINS** shows [pinned Snapshots](#pins-points-of-interest) on the tissue (it appears when there are pins). |
-| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. |
+| 2 | **CELL** | Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. With more than one cell attribute (`cell_attr`, or cell types named in a linked Clustergram), the attribute the cells are shown by is named above the bars: click it to pick another. |
 | 3 | **TRX** | Transcripts and gene expression. Zoomed in, TRX shows or hides individual transcripts and the slider sets their size; zoomed out, the slider sets how strongly cells are colored by a selected gene. The bars rank genes: click one to color cells by its expression. |
 | 4 | **NBHD** | Neighborhoods: shows supplied tissue regions, or lets you draw your own. Appears only when neighborhoods are supplied or drawing is turned on. |
 | 5 | Gene search | Type one or more gene names, separated by commas, to color cells by expression; clear the box to return to cluster colors. The box below describes the selected gene, from UniProt. |

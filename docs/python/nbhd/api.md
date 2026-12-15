@@ -80,6 +80,7 @@ A neighborhood is a row of a `GeoDataFrame` with a polygon and an id column
 | A regular hexagonal grid | `generate_hextile` |
 | Niches: hexagons merged by clustering their contents | `hextile_niche` |
 | Rings inward and outward from a region | `calc_gradient` |
+| Where chosen cells gather: groups of nearby cells, such as an aggregate or a vessel | `find_regions` (cells from a `celldega.select` query; `cell_spacing` gives the typical distance between neighbors) |
 | Regions drawn by hand on a Landscape | `landscape.nbhd` |
 | Your own polygons | Any `GeoDataFrame` with an id column |
 

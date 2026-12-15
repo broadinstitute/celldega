@@ -36,6 +36,7 @@ describe('resolve_top_gene_count', () => {
       const crop_filter_signature = () => 0;
       const filter_label_data = () => [];
       const get_axis_center_position = () => 0;
+      const row_label_room_px = () => 100;
       // The single input under test: how many rows are actually on screen.
       const get_axis_display_count = (viz_state) => viz_state.visible_rows;
       const get_axis_label_font_size = () => 10;

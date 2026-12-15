@@ -15,6 +15,16 @@ them as a modality, so the spaces can be clustered and compared side by side.
 Like Celldega's other collections, it is a thin wrapper around MuData; see
 [Collections](../collection/api.md) for the shared model.
 
+As with AnnData and Scanpy, the data and the logic are separate. A
+`DatasetCollection` holds the data, and the functions of `celldega.dataset`
+compute on it and add their results to it, the way `sc.tl.leiden(adata)` adds a
+column to an AnnData:
+
+| Function | Adds |
+| --- | --- |
+| `calc_population(dset, adata, category=...)` | a samples × populations composition modality |
+| `calc_signature(dset, adata, category=..., value=...)` | a samples × genes modality: the expression of one population in each sample |
+
 ## Demo notebooks
 
 - [Compare samples in two feature spaces](../../examples/brief_notebooks/DatasetCollection_Feature_Spaces.ipynb):
@@ -32,10 +42,10 @@ helpers for building MuData-backed `DatasetCollection` objects from cell-level
 
 `DatasetCollection` is the dataset-level collection object: its `obs` table is
 the canonical dataset/sample axis, and derived feature spaces are stored
-directly as MuData modalities in `dset.mod`. Dataset-specific feature
-calculation should happen through methods on this object so the result is
-attached to the collection that owns the dataset axis. Cell-level AnnData is
-used as an input to constructors and calculations, but it is not stored on the
+directly as MuData modalities in `dset.mod`. The functions of
+`celldega.dataset` take the collection and add each feature space to it, so the
+result belongs to the collection that owns the dataset axis. Cell-level AnnData
+is an input to the constructor and the functions, but it is not stored on the
 dataset-level collection.
 
 ```python
@@ -47,7 +57,8 @@ dset = dega.DatasetCollection(
     obs_columns=["patient_id", "condition"],
 )
 
-dset.calc_population(
+dega.dataset.calc_population(
+    dset,
     adata,
     category="cell_type",
     output="proportion",
@@ -58,7 +69,8 @@ population = dset.mod["population"]
 # Compare the samples' composition as stacked bars.
 dega.viz.Composition(dset, group_attrs=["condition"])
 
-dset.calc_signature(
+dega.dataset.calc_signature(
+    dset,
     adata,
     category="cell_type",
     value="CD8 T",

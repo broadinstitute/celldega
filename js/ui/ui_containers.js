@@ -46,17 +46,19 @@ import {
   bar_callback_cat,
   bar_svg_height,
   BAR_HEIGHT,
+  fade_out_left_bars,
   make_bar_container,
   bar_callback_gene,
 } from './bar_plot';
 import { CONTROL_FONT_SIZE, control_width } from './control_style';
-import { make_dataset_dropdown } from './dataset_dropdown';
+import { add_dataset_menu } from './dataset_dropdown';
 import { update_dendro_from_slider } from './dendro_slider';
 import { is_gene_axis, make_gene_info_box } from './gene_info';
 import { set_gene_search, set_matrix_row_search } from './gene_search';
 import { make_image_source_control } from './image_source';
-import { embed_logo_in_search, make_logo_button } from './logo';
+import { embed_logo_in_search, pin_logo } from './logo';
 import { init_matrix_cat_bars } from './matrix_cat_bars';
+import { make_matrix_dropdown } from './matrix_dropdown';
 import {
   make_img_layer_slider_callback,
   make_slider,
@@ -117,8 +119,8 @@ export const make_ui_container = () => {
   // The control panel's columns (IMG/CELL/TRX/etc.) have fixed pixel widths
   // and don't wrap. When the host page is narrower than their combined
   // width (e.g. embedded in a docs article column), scroll horizontally
-  // instead of squeezing/overlapping the logo button pinned at the right
-  // (see make_logo_button's flex-shrink:0).
+  // instead of squeezing them; the logo stays in the top-right corner (see
+  // pin_logo).
   ui_container.style.overflowX = 'auto';
 
   // Vertical wheel gestures over a control panel never scroll the page. A
@@ -291,6 +293,15 @@ export const make_matrix_ui_container = (deck_mat, layers_mat, viz_state) => {
       .style('color', 'black')
       .style('user-select', 'none')
       .style('font-family', MATRIX_UI_FONT_FAMILY);
+
+  // MAT row: with several matrices, the dropdown that switches between them.
+  const matrix_dropdown = make_matrix_dropdown(viz_state.matrix_menu);
+  if (matrix_dropdown) {
+    append_label('MAT:');
+    matrix_dropdown.style.gridColumn = '2 / -1';
+    grid.appendChild(matrix_dropdown);
+    viz_state.matrix_dropdown = matrix_dropdown;
+  }
 
   // COL / ROW rows: order dropdown + dendrogram slider per axis. Columns come
   // first, as their labels sit above the rows'.
@@ -582,8 +593,12 @@ export const make_matrix_ui_container = (deck_mat, layers_mat, viz_state) => {
     );
   }
 
-  // The logo shares the search row, sized to the gene info box below it.
-  embed_logo_in_search(viz_state.row_search.input, 'clustergram', '100%');
+  // The search row, sized to the gene info box below it; the logo, small, in
+  // the panel's top-right corner whatever its width.
+  embed_logo_in_search(viz_state.row_search.input, 'clustergram', '100%', {
+    with_logo: false,
+  });
+  pin_logo(ui_container, 'clustergram');
 
   return ui_container;
 };
@@ -760,15 +775,15 @@ export const make_ist_ui_container = (
     viz_state.containers.view_modes = spatial_toggle_container;
     viz_state.containers.image.appendChild(spatial_toggle_container);
 
-    // Add dataset dropdown if multiple datasets are available
-    const dataset_dropdown = make_dataset_dropdown(
+    // The dataset shown, of several: named under the IMG row, above the image
+    // channels (ui/dataset_dropdown.js).
+    add_dataset_menu(
+      viz_state.containers.image,
+      img_layers_container,
       viz_state,
       deck_ist,
       layers_obj
     );
-    if (dataset_dropdown) {
-      spatial_toggle_container.appendChild(dataset_dropdown);
-    }
 
     const get_slider_by_name = (img, name) => {
       return img.image_layer_sliders.filter((slider) => slider.name === name);
@@ -1168,6 +1183,7 @@ export const make_ist_ui_container = (
         .range([0, max_bar_width]);
 
       const bars = svg.selectAll('g').data(bar_data, (d) => d.name);
+      fade_out_left_bars(bars);
 
       // Enter new bars
       const bars_enter = bars
@@ -1223,9 +1239,6 @@ export const make_ist_ui_container = (
         });
 
       bars_merged.select('text').text((d) => d.name);
-
-      // Remove old bars
-      bars.exit().transition().duration(750).attr('opacity', 0).remove();
 
       // Optional: scroll container to top
       if (container && !viz_state.close_up) {
@@ -1713,17 +1726,16 @@ export const make_ist_ui_container = (
     : is_orbit_technology(technology)
       ? 'cell-cloud'
       : 'landscape';
-  // The logo lives in the gene search row (sized to the description box
-  // below it) rather than taking its own column; without a gene search it
-  // falls back to the panel's top-right corner.
+  // The gene search row is sized to the description box below it; the logo,
+  // small, sits in the panel's top-right corner whatever its width.
   if (hasGenes && viz_state.genes.gene_search_input?.parentNode) {
     embed_logo_in_search(
       viz_state.genes.gene_search_input,
       logoDocsPath,
-      '141px'
+      '141px',
+      { with_logo: false }
     );
-  } else {
-    ui_container.appendChild(make_logo_button(logoDocsPath));
   }
+  pin_logo(ui_container, logoDocsPath);
   return ui_container;
 };

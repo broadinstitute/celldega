@@ -5,6 +5,11 @@ import {
   gene_info_tooltip_html,
   refresh_gene_tooltip_async,
 } from '../../ui/gene_info';
+import { dataset_tooltip_html } from '../../viz/landscape_datasets';
+import {
+  attribute_panels,
+  panel_tooltip_html,
+} from '../../viz/yearbook_panels';
 import { is_cluster_color_mode } from '../layers/cell_color';
 import { pin_card_html } from '../layers/pin_layer';
 
@@ -36,6 +41,12 @@ export const cell_expression_html = (cats, cellIndex) => {
 
 /** Same cap as the Enrich/bar-plot gene tooltips, so descriptions wrap. */
 const TOOLTIP_MAX_WIDTH = '260px';
+/**
+ * Above what is drawn over the map: the portraits' frames and titles (5) and
+ * the scale bar (10). deck.gl draws its tooltip in a widget container of
+ * z-index 2, so they covered it.
+ */
+const TOOLTIP_Z_INDEX = '100';
 const TOOLTIP_EDGE_PAD_PX = 4;
 const TOOLTIP_CURSOR_GAP_PX = 12;
 
@@ -139,7 +150,7 @@ export const make_tooltip = (viz_state, info) => {
       inst_cat = viz_state.cats.dict_cell_cats?.[inst_name];
       cellIndex = viz_state.cats.cell_name_to_index_map?.get(String(inst_name));
     }
-    // The attribute cells are shown by (the ▾ beside CELL), then the cluster.
+    // The attribute cells are shown by (the menu under CELL), then the cluster.
     let shown_html = '';
     const { attribute, attribute_kind } = viz_state.cats;
     if (attribute && attribute_kind === 'cell') {
@@ -153,11 +164,21 @@ export const make_tooltip = (viz_state, info) => {
         label ? escape_html(label) : '<i>unlabeled</i>'
       }</div>`;
     }
-    inst_html = `<div>cell: ${escape_html(inst_name)}</div>${shown_html}<div>cluster: ${escape_html(
-      inst_cat
-    )}</div>${cell_expression_html(viz_state.cats, cellIndex)}`;
+    // Portraits by attribute: the cell's category in every panel's attribute.
+    const categories_html = attribute_panels(viz_state)
+      ? panel_tooltip_html(viz_state, cellIndex, info.viewport?.id, escape_html)
+      : `${shown_html}<div>cluster: ${escape_html(inst_cat)}</div>`;
+    inst_html = `<div>cell: ${escape_html(inst_name)}</div>${categories_html}${cell_expression_html(
+      viz_state.cats,
+      cellIndex
+    )}`;
 
     viz_state.tooltip_cat_cell = inst_cat;
+  }
+  // Another dataset's cells (array): name, dataset and category
+  else if (info.layer.id.startsWith('dataset-cells-')) {
+    inst_html = dataset_tooltip_html(viz_state, info, escape_html);
+    if (!inst_html) return null;
   }
   // Handle transcript layer tooltips
   else if (info.layer.id.startsWith('trx-layer')) {
@@ -225,6 +246,11 @@ export const make_tooltip = (viz_state, info) => {
   const tooltipContainer = viz_state.root.querySelector('.deck-tooltip');
   if (tooltipContainer) {
     tooltipContainer.style.marginTop = '50px';
+    // deck.gl's widget container: its z-index, not the tooltip's, places the
+    // tooltip among the map's overlays (it takes no pointer events).
+    if (tooltipContainer.parentElement) {
+      tooltipContainer.parentElement.style.zIndex = TOOLTIP_Z_INDEX;
+    }
     const tooltipParent = tooltipContainer.parentElement?.parentElement;
     if (tooltipParent) {
       tooltipParent.style.position = 'unset';

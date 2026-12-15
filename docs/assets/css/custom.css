@@ -266,6 +266,31 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
     flex: 0 0 520px;
 }
 
+/* Live linked examples in the "Linked visualizations" guides
+   (docs/assets/js/linked_examples.js): the views side by side in the page's
+   column, which hides its table of contents to make room (about 930px).
+   Narrower windows wrap. */
+.linked-example {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-start;
+    margin: 1em 0;
+}
+.linked-example [data-linked-view="landscape"] {
+    flex: 1 1 360px;
+    min-width: 0;
+    min-height: 520px;
+}
+.linked-example [data-linked-view="clustergram"] {
+    /* 340px matrix plus its 100px canvas margin for labels/dendrogram. */
+    flex: 0 0 440px;
+    max-width: 100%;
+    min-height: 520px;
+    overflow-x: auto;
+}
+
 /* Notebook pages style every form as a block (".jupyter-wrapper form"), which
    overrides the hidden attribute in widgets saved with released bundles, such as
    Clerk's report form. Keep hidden widget parts hidden. */

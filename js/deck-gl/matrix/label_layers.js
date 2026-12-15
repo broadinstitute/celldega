@@ -20,10 +20,15 @@ import {
   get_zoomed_axis_label_font_size,
   is_axis_index_visible,
 } from '../../matrix/crop_filter';
+import { row_label_room_px } from '../../matrix/label_room';
 import {
   buildColAxisSlice,
   emitMatrixSliceRequest,
 } from '../../matrix/matrix_axis_slice';
+import {
+  selected_categories,
+  set_sources,
+} from '../../matrix/selected_categories';
 import { deselect_reorder_buttons } from '../../ui/text_buttons';
 
 import {
@@ -39,6 +44,7 @@ import {
 } from './dendro_layers';
 import { LABEL_CHARACTER_SET, fit_label } from './label_fit';
 import {
+  clear_selected_tile,
   col_label_color_triggers,
   get_layer_update_triggers,
   get_mat_layers_list,
@@ -48,29 +54,8 @@ import {
 
 const MAX_COL_LABEL_PIXEL_OFFSET = 18;
 
-// Row labels end (right-aligned) at this x, in the rows view's coordinates.
-const ROW_LABEL_X = 50;
 // Label layers draw at getSize * SIZE_SCALE pixels.
 const SIZE_SCALE = 2;
-// Gap kept between a fitted label and the left edge of the label area.
-const LABEL_EDGE_PAD = 3;
-
-/**
- * Room a row label has, in pixels: from where it ends (next to the heatmap) to
- * the left edge of the label area. The rows view keeps its x zoom and target
- * fixed, so this only changes with the layout.
- */
-export const row_label_room_px = (viz_state) => {
-  const { row_region, label_row_x, rows_target_x } = viz_state.viz || {};
-  // Without a layout yet, nothing is shortened (NaN fails fit_label's check).
-  if (row_region === undefined) return Number.NaN;
-  const target_x = rows_target_x ?? label_row_x;
-  return (
-    row_region / 2 +
-    (ROW_LABEL_X - target_x) * 2 ** (viz_state.zoom?.ini_zoom_x ?? 0) -
-    LABEL_EDGE_PAD
-  );
-};
 
 /** The row labels' current font size in pixels (it follows the y zoom). */
 export const row_label_font_px = (viz_state) =>
@@ -594,12 +579,15 @@ const custom_label_reorder = (
 };
 
 const apply_row_label_single_click = (label, viz_state) => {
+  clear_selected_tile(viz_state);
   viz_state.click.type = 'row_label';
   const { name, index: rowMatrixIndex } = label;
   // Include full entity info (entity type + attribute)
   viz_state.click.value = {
     name,
     index: rowMatrixIndex,
+    categories: selected_categories(viz_state, 'row', [name]),
+    sources: set_sources(viz_state, 'row'),
     entity: viz_state.row_entity.entity,
     attr: viz_state.row_entity.attr,
     row_entity: viz_state.row_entity.entity,
@@ -625,11 +613,14 @@ const apply_row_label_single_click = (label, viz_state) => {
 };
 
 const apply_col_label_single_click = (label, viz_state) => {
+  clear_selected_tile(viz_state);
   viz_state.click.type = 'col_label';
   const { name, index: colMatrixIndex } = label;
   viz_state.click.value = {
     name,
     index: colMatrixIndex,
+    categories: selected_categories(viz_state, 'col', [name]),
+    sources: set_sources(viz_state, 'col'),
     entity: viz_state.col_entity.entity,
     attr: viz_state.col_entity.attr,
     col_entity: viz_state.col_entity.entity,
@@ -691,10 +682,13 @@ const apply_label_shift_click = (
   labels.multi_selection = { [axis]: names };
   labels.shift_highlight = { ...labels.shift_highlight, [axis]: true };
 
+  clear_selected_tile(viz_state);
   viz_state.click.type = `${axis}_dendro`;
   viz_state.click.value = {
     name: null,
     selected_names: names,
+    categories: selected_categories(viz_state, axis, names),
+    sources: set_sources(viz_state, axis),
     is_unselecting: names.length === 0,
     entity: (axis === 'row' ? viz_state.row_entity : viz_state.col_entity)
       .entity,

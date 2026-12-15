@@ -15,10 +15,11 @@ const { make_options_model, link_models } = load(
   '../utils/options_model.js',
   'make_options_model, link_models'
 );
-const { LANDSCAPE_DEFAULTS, landscape_model_values } = load(
-  '../viz/landscape_options.js',
-  'LANDSCAPE_DEFAULTS, landscape_model_values'
-);
+const { LANDSCAPE_DEFAULTS, landscape_model_values, yearbook_landscape_model } =
+  load(
+    '../viz/landscape_options.js',
+    'LANDSCAPE_DEFAULTS, landscape_model_values, yearbook_landscape_model'
+  );
 
 describe('make_options_model', () => {
   it('stores values and fires change events like a widget model', () => {
@@ -94,6 +95,57 @@ describe('landscape_model_values', () => {
     expect(() =>
       landscape_model_values({ zarr_url: 'a.zarr', technology: 'Xenium' })
     ).toThrow(/Chromium/);
+  });
+
+  it('lays several datasets out with grid, and points one to a Yearbook', () => {
+    const base_urls = ['a', 'b', 'c'].map((url) => ({ url, label: url }));
+    expect(landscape_model_values({ base_urls, grid: true })).toMatchObject({
+      grid_shape: [2, 2],
+    });
+    expect(
+      landscape_model_values({ base_urls, grid: [1, 0] }).grid_shape
+    ).toEqual([1, 3]);
+    expect(() => landscape_model_values({ base_urls, grid: [1, 2] })).toThrow(
+      /room for 2/
+    );
+    expect(() =>
+      landscape_model_values({ base_url: 'a', cell_attr: ['x'], grid: true })
+    ).toThrow(/Yearbook/);
+    expect(landscape_model_values({ base_urls }).grid_shape).toEqual([]);
+  });
+});
+
+describe('yearbook_landscape_model', () => {
+  it("reads the Landscape's defaults for what a Yearbook lacks", () => {
+    const yearbook = make_options_model({ entity: 'dataset', height: 800 });
+    const model = yearbook_landscape_model(yearbook);
+
+    expect(model.get('entity')).toBe('dataset');
+    expect(model.get('height')).toBe(800);
+    // A web page's model reads missing values as null, a widget's as undefined.
+    expect(model.get('ini_zoom')).toBe(0);
+    expect(model.get('region')).toEqual({});
+    expect(model.get('min_zoom')).toBeNull();
+    expect(model.get('pixel_width')).toBeNull();
+    const widget = yearbook_landscape_model({ get: () => undefined });
+    expect(widget.get('landscape_state')).toBe('spatial');
+    expect(widget.get('pixel_width')).toBeUndefined();
+  });
+
+  it("is the Yearbook's model otherwise: its values, events and messages", () => {
+    const yearbook = make_options_model({ selected_clusters: [] });
+    yearbook.send = jest.fn();
+    const model = yearbook_landscape_model(yearbook);
+    const seen = [];
+    model.on('change:selected_clusters', () =>
+      seen.push(yearbook.get('selected_clusters'))
+    );
+
+    model.set('selected_clusters', ['3']);
+    model.send({ event: 'raster' });
+    expect(seen).toEqual([['3']]);
+    expect(yearbook.get('selected_clusters')).toEqual(['3']);
+    expect(yearbook.send).toHaveBeenCalledWith({ event: 'raster' });
   });
 });
 

@@ -78,8 +78,10 @@ nav:
       - Clustergram: visualizations/clustergram.md
       - Composition: visualizations/composition.md
       - Enrich: visualizations/enrich.md
-      - Landscape–Clustergram–Enrich: visualizations/landscape-clustergram-enrich.md
-      - CellCloud–Clustergram: visualizations/cell-cloud-clustergram.md
+      - Linked visualizations:
+          - visualizations/linked/index.md
+          - Landscape–Clustergram–Enrich: visualizations/landscape-clustergram-enrich.md
+          - CellCloud–Clustergram: visualizations/cell-cloud-clustergram.md
       - Clerk:
           - visualizations/clerk/index.md
           - "Embedding Clerk": visualizations/clerk/hosting.md
@@ -247,6 +249,8 @@ extra_javascript:
   - path: assets/js/gallery_merfish_thick_tissue.js
     type: module
   - path: assets/js/visualization_previews.js
+    type: module
+  - path: assets/js/linked_examples.js
     type: module
   - path: assets/js/gallery_citeseq_pbmc.js
     type: module

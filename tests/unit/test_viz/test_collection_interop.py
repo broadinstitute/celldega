@@ -47,7 +47,7 @@ def test_composition_accepts_dataset_collection():
     )
     adata = AnnData(X=np.zeros((50, 3)), obs=obs)
     dc = DatasetCollection(adata, dataset_col="sample_id")
-    dc.calc_population(adata, category="cell_type")
+    dega.dataset.calc_population(dc, adata, category="cell_type")
 
     comp = dega.viz.Composition(dc, category="cell_type", adata=adata)
 

@@ -1,16 +1,13 @@
 # Clustergram
 
 `Clustergram` uses **hierarchical bi-clustering** to organize both axes of a
-high-dimensional matrix: genes/features by their expression patterns, and
-cells, clusters, neighborhoods, or samples by their similarity. The heatmap
-or dot plot makes these relationships visible alongside dendrograms.
-
-For single-cell expression, a common workflow starts by identifying cell
-groups with tools such as
-[Scanpy's Leiden clustering](https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html).
-Celldega can summarize expression within those groups, then hierarchically
-cluster the genes and groups to explore marker programs and relationships
-between cell populations.
+high-dimensional matrix, genes or features by their expression patterns and
+cells, clusters, neighborhoods or samples by their similarity, and shows the
+result as a heatmap or dot plot with dendrograms. For single-cell expression,
+a common workflow finds cell groups first, for example with
+[Scanpy's Leiden clustering](https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html),
+then summarizes expression within each group and clusters the genes and groups
+to explore marker programs and how cell populations relate.
 
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
@@ -23,6 +20,20 @@ expressing the gene. Use **DIM** to change the number of markers per cell type.
 Data: Tabula Sapiens Consortium, via
 [CZ CELLxGENE Discover](https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5)
 · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+
+Press the **play button** in the middle of the preview for a short demo. It
+walks through the interactions this page describes (zooming, reordering,
+dendrograms, the number of markers, the marks' size, searching and cropping),
+with a caption for each step and a green circle where a click would go, and
+then puts the Clustergram back as it was. While a demo plays, the Clustergram
+takes no clicks, drags, scrolling or keys of your own. **Pause** holds the demo
+where it is and gives you the Clustergram to explore; **Resume** puts back what
+you changed and goes on from there. **×** stops the demo and gives back the view
+you had before it (or leaves the view as it is, if you changed it during a
+pause). Both buttons also work from the keyboard. The play button is gone
+once pressed: after the demo, a small **Replay** button at the lower right of
+the preview plays it again, and pointing at it shows the demo's sections, where
+a click on one plays the demo from there.
 
 ## Reading a Clustergram
 
@@ -45,7 +56,7 @@ such as *PPBP* and *PF4* in cluster 8, and NK-cell genes such as *GZMB* and
 | --- | --- | --- |
 | 1 | **COL** / **ROW** | Order each axis (**CLUST**, **SUM**, **VAR**, or **INI**), and cut its dendrogram with the slider. |
 | 2 | **DIM** | Choose how many genes to show, from views precomputed in Python; here, five markers per cluster. |
-| 3 | **CROP** · **UNDO** · **PROP** · **UNIT** | Crop to a region and undo the crop; switch dot-plot marks between proportional and full size. |
+| 3 | **CROP** · **UNDO** · **PROP** · **UNIT** · **SNAP** | Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a [Snapshot](index.md#snapshots). |
 | 4 | Category bars | Count the categories in view, such as clusters. Hover a bar to highlight its rows or columns. |
 | 5 | Search | Find a gene and zoom to it. The box below describes a clicked gene. |
 | 6 | Celldega logo | Opens this page. |
@@ -466,6 +477,39 @@ for what is saved before and after clustering, and
 [File Formats](../getting-started/file_formats.md#anndata-zarr-before-and-after-matrix-clustering)
 for the AnnData Zarr schema and JavaScript readers.
 
+### Several matrices about the same clusters
+
+One Clustergram can hold several matrices about the same objects, for example
+clusters by genes (their expression) and clusters by clusters (how often they
+are spatial neighbors). Pass them as a dictionary; a small MAT dropdown switches
+between them in the browser, without the kernel:
+
+```python
+expression = dega.clust.Matrix.read_zarr("marker_dotplot.zarr")
+enrichment = dega.clust.Matrix(
+    zscores,  # a clusters x clusters DataFrame
+    row_entity="cluster",
+    col_entity="cluster",
+    description="Neighborhood enrichment z-scores: positive when two clusters "
+    "are neighbors more often than chance.",
+)
+enrichment.cluster()
+cgm = dega.viz.Clustergram(
+    matrix={"Gene expression": expression, "Neighborhood enrichment": enrichment},
+    manual_col_cat="cell_type",
+)
+cgm.active_matrix = "Neighborhood enrichment"  # or choose it in the dropdown
+```
+
+Each matrix keeps its own zoom, order and marker level between visits. A
+matrix's `description` shows when hovering its name, is saved with
+`write_zarr`, and tells [Clerk](clerk/index.md#several-matrices) how to read its
+values. Manual labels follow the objects: cell types of the first matrix's
+clusters also show on every axis of clusters, and `manual_cat` stays in the first
+matrix's rows and columns. Clicks report each matrix's own entities, so a click
+on a cluster in either matrix highlights it in a linked Landscape. In a web page,
+pass `matrices: [{name, url}, ...]` to `clustergram()`.
+
 ## Examples and source code
 
 Link a Clustergram to a Landscape, CellCloud, or NeighborhoodCloud with
@@ -487,5 +531,5 @@ and [browser view controls](https://github.com/broadinstitute/celldega/blob/main
 Screenshots and animations show the PBMC 3k marker dot plot that the
 [Chromium PBMC tutorial](../examples/tutorial_notebooks/Scanpy_Chromium.ipynb)
 saves with `Matrix.write_zarr` (`pbmc3k_leiden_markers.zarr`), from 10x Genomics
-PBMC 3k data. They were captured with Celldega 0.28.0 using
+PBMC 3k data. They were captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

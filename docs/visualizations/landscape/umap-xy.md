@@ -243,5 +243,5 @@ DegaFiles with its AnnData's UMAP, the PBMC 3k AnnData Zarr store from the
 [Chromium PBMC tutorial](../../examples/tutorial_notebooks/Scanpy_Chromium.ipynb),
 and the [Tabula Sapiens atlas](../../gallery/gallery_tabula_sapiens.md)
 (Tabula Sapiens Consortium, via CZ CELLxGENE Discover, CC BY 4.0). They were
-captured with Celldega 0.28.0 using
+captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).

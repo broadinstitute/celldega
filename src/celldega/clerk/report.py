@@ -26,6 +26,8 @@ import re
 import time
 from typing import Any
 
+from .prompts import VIEW_LABEL, relabel_views
+
 
 REPORT_VERSION = 1
 
@@ -93,7 +95,8 @@ def _figure_anchor(number: int, view_id: str) -> str:
 
 
 def _anchor_view_links(text: str, number: int, views: dict) -> str:
-    """Point ``[Fig 1A](view:1A)`` links at the figure below the answer."""
+    """Point ``[Clerk-Fig 1A](view:1A)`` links at the figure below the answer (older
+    ``[Fig 1A]`` links get the current label)."""
 
     def replace(match):
         label, view_id = match.group(1), match.group(2)
@@ -101,7 +104,7 @@ def _anchor_view_links(text: str, number: int, views: dict) -> str:
             return label
         return f"[{label}](#{_figure_anchor(number, view_id)})"
 
-    return re.sub(r"\[([^\]]+)\]\(view:([A-Za-z0-9_.-]{1,32})\)", replace, str(text))
+    return re.sub(r"\[([^\]]+)\]\(view:([A-Za-z0-9_.-]{1,32})\)", replace, relabel_views(text))
 
 
 def _capture_cell(nbformat, step: dict, names: dict | None) -> Any:
@@ -138,8 +141,21 @@ def _work_markdown(steps: list[dict]) -> str:
             parts.append(_quote(step.get("text", "")))
         elif kind == "error":
             parts.append(f"- **Error:** {step.get('text', '')}")
+        elif kind == "correction":
+            # What Clerk was told about a request that was not carried out.
+            parts.append(f"- **Clerk was told:** {step.get('text', '')}")
         elif kind == "pause":
             parts.append(f"- _{step.get('text', '')}_")
+        elif kind == "attachment":
+            # A Snapshot the scientist sent with the question.
+            line = f"- **Sent by the scientist:** {step.get('widget') or 'view'} Snapshot"
+            if step.get("text"):
+                line += f" “{step['text']}”"
+            if step.get("description"):
+                line += f": {step['description']}"
+            if step.get("path"):
+                line += f" (`{step['path']}`)"
+            parts.append(line)
     return "\n\n".join(parts)
 
 
@@ -283,7 +299,8 @@ def build_notebook(
         work = [
             s
             for i, s in enumerate(steps)
-            if s.get("kind") in ("action", "lookups", "answer", "error", "pause") and i != final
+            if s.get("kind") in ("action", "lookups", "answer", "error", "correction", "pause")
+            and i != final
         ]
         if captures:
             cells.append(_capture_cell(nbformat, captures[0], names))
@@ -316,7 +333,7 @@ def build_notebook(
                 cells.append(
                     nbformat.v4.new_markdown_cell(
                         f'<a id="{_figure_anchor(number, view_id)}"></a>'
-                        f"**Fig {view_id}.** {caption}"
+                        f"**{VIEW_LABEL} {view_id}.** {caption}"
                     )
                 )
                 cells.append(nbformat.v4.new_code_cell(reproduction_code(view, names)))

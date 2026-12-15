@@ -12,10 +12,12 @@ import {
   cell_attribute_options,
   normalize_cell_attribute,
 } from '../global_variables/cell_attributes';
+import { get_aligned_he } from '../global_variables/image_info';
 import { select_genes } from '../global_variables/select_genes';
 import { force_set_selected_genes } from '../global_variables/selected_genes';
 import { refresh_layer } from '../utils/refresh_layer';
 
+import { expression_lag } from './landscape_datasets';
 import {
   get_landscape_layers,
   validate_landscape_layers,
@@ -26,6 +28,8 @@ const MAX_BARS = 25;
 
 /** Settings `apply_landscape_state` understands (the Python apply_state keys). */
 export const LANDSCAPE_APPLY_KEYS = [
+  // First: the other settings are about the dataset it shows.
+  'dataset',
   'clusters',
   'genes',
   'view',
@@ -40,6 +44,9 @@ export const LANDSCAPE_APPLY_KEYS = [
   'xy',
   'cell_attribute',
 ];
+const SPACES = ['spatial', 'umap', 'xy'];
+// Most names `available` lists for one setting.
+const MAX_AVAILABLE = 200;
 // Margin around a zoom_to target, and the share of cells kept per axis (drops
 // stray outliers so one far-off cell doesn't zoom the view all the way out).
 const ZOOM_PADDING = 1.15;
@@ -62,6 +69,32 @@ const current_space = (viz_state) =>
   viz_state.obs_store?.landscape_view?.get?.() ||
   (viz_state.umap_state ? 'umap' : 'spatial');
 
+// Zoomed in far enough, a tissue view draws single transcripts and cell
+// boundaries: how many it holds for the tiles in view (none while they load).
+// Null zoomed out, where it draws cells alone and the bar charts count the
+// whole dataset.
+const close_up_detail = (viz_state) => {
+  if (!viz_state.close_up || current_space(viz_state) !== 'spatial')
+    return null;
+  const loaded = viz_state.viewport_cache?.visibleTileKey != null;
+  return {
+    transcripts: loaded
+      ? viz_state.combo_data?.trx_compact?.geneIds?.length || 0
+      : 0,
+    cell_boundaries: loaded
+      ? viz_state.cats?.polygon_cell_names?.length || 0
+      : 0,
+  };
+};
+
+// A dataset's names: the short one its menu and the Landscape's state show, and
+// its full label.
+const dataset_names = (dataset, index) => ({
+  short: String(dataset?.short_label || dataset?.label || `DS-${index + 1}`),
+  full: String(dataset?.label || ''),
+});
+const dataset_name = (dataset, index) => dataset_names(dataset, index).short;
+
 /** Whether the Landscape shows a 3D orbit view (point and neighborhood clouds). */
 const is_orbit_view = (viz_state) =>
   'rotationOrbit' in (viz_state.initial_view_state || {});
@@ -71,19 +104,125 @@ const is_orbit_view = (viz_state) =>
 const CAMERA_ROTATION = ['rotationOrbit', 'rotationX'];
 
 /**
+ * What the setters can be given here, as the controls offer it: the categories
+ * cells are shown by (their clusters, unless another attribute is shown), the
+ * other cell attributes and label sets, the views, and the image sources.
+ * Lets a caller (e.g. Clerk) name only what this Landscape has.
+ */
+export const get_landscape_available = (viz_state) => {
+  const names = (viz_state.cats?.cluster_counts || []).map((item) =>
+    String(item?.name)
+  );
+  const buttons = viz_state.buttons?.buttons || {};
+  const spaces = SPACES.filter((space) => buttons[space]);
+  const attributes = viz_state.show_cell_attribute
+    ? cell_attribute_options(viz_state)
+    : [];
+  const datasets = viz_state.base_urls || [];
+  return {
+    spaces: spaces.length ? spaces : [current_space(viz_state)],
+    // The datasets a `dataset` setting can name, with several.
+    ...(datasets.length > 1 ? { datasets: datasets.map(dataset_name) } : {}),
+    ...(names.length
+      ? {
+          clusters: {
+            // '' for the clusters, else the attribute these are categories of.
+            attribute: viz_state.cats.attribute || '',
+            names: names.slice(0, MAX_AVAILABLE),
+            total: names.length,
+            truncated: names.length > MAX_AVAILABLE,
+          },
+        }
+      : {}),
+    ...(attributes.length > 1
+      ? {
+          cell_attributes: attributes.map(({ value, label, kind }) => ({
+            value,
+            label,
+            kind,
+          })),
+        }
+      : {}),
+    ...(viz_state.img && get_aligned_he(viz_state.img)
+      ? { image_sources: ['primary', 'he'] }
+      : {}),
+  };
+};
+
+/**
+ * Which of several datasets the Landscape's cells, clusters and genes are of:
+ * the one chosen in its dataset menu or, of datasets side by side, the one in
+ * focus. Null with a single dataset.
+ */
+const dataset_shown = (viz_state) => {
+  const datasets = viz_state.base_urls || [];
+  if (datasets.length < 2) return null;
+  const index = viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
+  return {
+    index,
+    name: dataset_name(datasets[index], index),
+    total: datasets.length,
+  };
+};
+
+/**
+ * The position of the dataset a `dataset` setting names: its position itself
+ * (from 0) or its name, as the dataset menu and the Landscape's state give it
+ * (a `base_urls` entry's `short_label`, else its `label`).
+ *
+ * @param {object} viz_state
+ * @param {number|string} value - A position or a name.
+ * @returns {number} The dataset's position in `base_urls`.
+ * @throws {Error} For a position or name the Landscape has no dataset for, or
+ *   a name two of its datasets share.
+ */
+export const dataset_index_of = (viz_state, value) => {
+  const datasets = viz_state.base_urls || [];
+  const names = datasets.map(dataset_name);
+  const listed = names.map((name) => `"${name}"`).join(', ');
+  if (Number.isInteger(value)) {
+    if (value >= 0 && value < Math.max(1, datasets.length)) return value;
+    throw new Error(
+      `dataset ${value} is not one of the Landscape's ${datasets.length} (from 0): ${listed}`
+    );
+  }
+  if (typeof value !== 'string' || !value)
+    throw new Error("dataset must be a dataset's name or its position");
+  const by_name = (key) =>
+    datasets
+      .map((dataset, index) =>
+        dataset_names(dataset, index)[key] === value ? index : -1
+      )
+      .filter((index) => index >= 0);
+  // The name shown first; a full label only where no short name matches.
+  const found = by_name('short').length ? by_name('short') : by_name('full');
+  if (found.length === 1) return found[0];
+  throw new Error(
+    found.length
+      ? `several datasets are named "${value}"; give its position (from 0)`
+      : `the Landscape has no dataset "${value}"; its datasets are: ${listed}`
+  );
+};
+
+/**
  * What the Landscape shows, as plain JSON.
  * @param {object} viz_state
- * @param {{max_bars?: number}} [options]
+ * @param {{max_bars?: number, available?: boolean}} [options] - `available`
+ *   adds what the setters can be given (see `get_landscape_available`).
  */
 export const get_landscape_state = (
   viz_state,
-  { max_bars = MAX_BARS } = {}
+  { max_bars = MAX_BARS, available = false } = {}
 ) => {
   const color_by = viz_state.cats?.cat ?? null;
   const view =
     viz_state.current_view_state || viz_state.initial_view_state || {};
+  const dataset = dataset_shown(viz_state);
+  const close_up = close_up_detail(viz_state);
   return {
     kind: 'landscape',
+    // Cells named in a request (zoom_to, selected_cells) are this dataset's.
+    ...(dataset ? { dataset } : {}),
     ...get_landscape_layers(viz_state),
     space: current_space(viz_state),
     view_state: {
@@ -135,7 +274,11 @@ export const get_landscape_state = (
       ...(viz_state.viewport_gene_summary
         ? { gene_summary: { ...viz_state.viewport_gene_summary } }
         : {}),
+      // Zoomed in to single transcripts and cell boundaries: how many are
+      // loaded for the view (then the counts above are of this view alone).
+      ...(close_up ? { close_up } : {}),
     },
+    ...(available ? { available: get_landscape_available(viz_state) } : {}),
   };
 };
 
@@ -143,6 +286,8 @@ export const get_landscape_state = (
 export const get_landscape_replay_state = (viz_state) => {
   const observed = get_landscape_state(viz_state, { max_bars: 0 });
   return {
+    // Of several datasets, the one shown: the rest of the view is of it.
+    ...(observed.dataset ? { dataset: observed.dataset.index } : {}),
     space: observed.space,
     view: observed.view_state,
     ...(observed.selected_genes.length
@@ -280,13 +425,140 @@ export const view_for_cells = (
   return { target: [(x0 + x1) / 2, (y0 + y1) / 2, 0], zoom };
 };
 
+// What `pick` looks among, by name: the deck.gl layers whose ids start so.
+const PICK_LAYERS = {
+  transcripts: ['trx-layer'],
+  cells: ['cell-layer', 'path-layer'],
+};
+
+/**
+ * The deck.gl layer ids a pick looks among: every layer drawn (undefined), or
+ * those of the names asked for.
+ * @param {object[]} layers - The layers drawn (deck.gl's `layers` prop).
+ * @param {string[]} [names] - 'transcripts' and/or 'cells'.
+ * @returns {string[]|undefined}
+ */
+export const pick_layer_ids = (layers, names) => {
+  if (!Array.isArray(names)) return undefined;
+  const unknown = names.filter((name) => !(name in PICK_LAYERS));
+  if (unknown.length)
+    throw new Error(
+      `unknown layer(s) to pick from: ${unknown.join(', ')}; supported: ${Object.keys(PICK_LAYERS).join(', ')}`
+    );
+  const prefixes = names.flatMap((name) => PICK_LAYERS[name]);
+  return (layers || [])
+    .flat(Infinity)
+    .map((layer) => layer?.id)
+    .filter((id) => id && prefixes.some((prefix) => id.startsWith(prefix)));
+};
+
+// Where a layer draws the point at `index` (a transcript, a cell's dot): the
+// middle of it, in px from the view's top left. Null for a layer that draws
+// no points (cell boundaries).
+const drawn_at = (info) => {
+  const positions = info.layer.props?.data?.attributes?.getPosition;
+  if (!positions?.value || typeof info.layer.project !== 'function')
+    return null;
+  const size = positions.size || 2;
+  const at = Array.from(
+    positions.value.slice(info.index * size, info.index * size + size)
+  );
+  if (at.length < 2 || !at.every(Number.isFinite)) return null;
+  try {
+    const [x, y] = info.layer.project(at);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: x + (info.viewport?.x || 0), y: y + (info.viewport?.y || 0) };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * What a deck.gl pick found, in the Landscape's terms.
+ * @param {object} viz_state - The Landscape's state.
+ * @param {object|null} info - deck.gl's picking info.
+ * @param {{x: number, y: number, height: number}} asked - Where the pick
+ *   looked (px from the view's top left), and the canvas's height in device
+ *   pixels.
+ * @returns {{layer: string, name: string, x: number, y: number}|null} The
+ *   layer ('transcripts', 'cells', or a deck.gl layer id), what was found (a
+ *   transcript's gene, a cell's name), and where in the view it is drawn: the
+ *   middle of a transcript or a cell's dot, and for a cell boundary the place
+ *   on it that was found.
+ */
+export const picked_object = (viz_state, info, asked) => {
+  if (!info?.layer || !(info.index >= 0)) return null;
+  const { id } = info.layer;
+  const layer =
+    Object.keys(PICK_LAYERS).find((name) =>
+      PICK_LAYERS[name].some((prefix) => id.startsWith(prefix))
+    ) || id;
+  let name = '';
+  if (id.startsWith('trx-layer')) {
+    const gene = viz_state.genes?.trx_gene_ids?.[info.index];
+    name = viz_state.genes?.g_nameMapping_inv?.[gene] ?? '';
+  } else if (id.startsWith('path-layer')) {
+    name = viz_state.cats?.polygon_cell_names?.[info.index] ?? '';
+  } else if (id.startsWith('cell-layer')) {
+    name = viz_state.cats?.cell_names_array?.[info.index] ?? '';
+  }
+  // A pick within a radius finds the nearest object: deck.gl says at which
+  // device pixel (counted from the canvas's bottom row, 0) it found it. A pick
+  // at the place this gives looks at that same pixel.
+  const ratio = info.pixelRatio || 1;
+  const [device_x, device_y] = info.devicePixel || [];
+  const found =
+    drawn_at(info) ||
+    (Number.isFinite(device_x) && Number.isFinite(asked.height)
+      ? {
+          x: device_x / ratio,
+          y: (asked.height - 1 - device_y) / ratio,
+        }
+      : { x: asked.x, y: asked.y });
+  return { layer, name: String(name), x: found.x, y: found.y };
+};
+
+/**
+ * The camera after a `view` change: the view the Landscape has now, with the
+ * change's target, zoom and (in an orbit view) rotation.
+ * @param {object} viz_state - The Landscape's state.
+ * @param {{target?: number[], zoom?: number, rotationOrbit?: number,
+ *   rotationX?: number}} view - The change, as `apply_state`'s `view`.
+ * @returns {object} The deck.gl view state to show.
+ */
+export const moved_view = (viz_state, view) => {
+  const { target, zoom } = view;
+  const base =
+    viz_state.current_view_state || viz_state.initial_view_state || {};
+  return {
+    ...base,
+    ...Object.fromEntries(
+      CAMERA_ROTATION.filter(
+        (key) => is_orbit_view(viz_state) && key in view
+      ).map((key) => [key, view[key]])
+    ),
+    ...(Array.isArray(target)
+      ? {
+          target: [
+            Number(target[0]),
+            Number(target[1]),
+            Number(target[2] || 0),
+          ],
+        }
+      : {}),
+    ...(Number.isFinite(Number(zoom)) ? { zoom: Number(zoom) } : {}),
+  };
+};
+
 /**
  * Change what the Landscape shows.
  *
  * @param {object} viz_state
  * @param {{layers_obj: object, update_view_state: Function, size: {width: number,
- *   height: number}}} context
+ *   height: number}, show_dataset?: (index: number) => Promise<void>}} context
  * @param {object} changes - Any of `LANDSCAPE_APPLY_KEYS`:
+ *   dataset: of several datasets, the one to show (its name or position),
+ *     switched to before the other settings, which are then about it;
  *   space: 'spatial', 'umap' or 'xy';
  *   clusters: cluster names to select (exactly; [] clears the selection);
  *   genes: genes to color cells by (up to 20; [] returns to cluster colors);
@@ -315,6 +587,21 @@ export const apply_landscape_state = async (
     throw new Error(
       `unknown Landscape setting(s): ${unknown.join(', ')}; supported: ${LANDSCAPE_APPLY_KEYS.join(', ')}`
     );
+  }
+
+  if ('dataset' in changes) {
+    // Before anything else is checked: the layers, cells, genes and clusters the
+    // other settings name are the dataset's.
+    const index = dataset_index_of(viz_state, changes.dataset);
+    const shown = viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
+    if (index !== shown) {
+      if (!context.show_dataset)
+        throw new Error('this Landscape cannot switch datasets');
+      await context.show_dataset(index);
+      done.push(
+        `dataset -> ${dataset_name(viz_state.base_urls[index], index)}`
+      );
+    }
   }
 
   validate_landscape_layers(viz_state, changes);
@@ -537,6 +824,15 @@ export const apply_landscape_state = async (
     const genes = changes.genes.map(String);
     // Like the comma-separated gene search.
     await select_genes(viz_state, genes);
+    // Expression that could not be loaded is not shown (the selection went back
+    // to what the cells show), and the reason is this request's answer.
+    const failed = viz_state.cats.exp_error;
+    if (
+      failed &&
+      JSON.stringify(failed.genes) === JSON.stringify(genes) &&
+      viz_state.cats.cat !== (genes.join(' + ') || 'cluster')
+    )
+      throw new Error(failed.message);
     if (
       JSON.stringify(viz_state.genes.selected_genes) !==
         JSON.stringify(genes) ||
@@ -545,9 +841,18 @@ export const apply_landscape_state = async (
       throw new Error('Gene selection was superseded');
     refresh_layer(viz_state, layers_obj, 'cell_layer');
     refresh_layer(viz_state, layers_obj, 'trx_layer');
+    // With several datasets, those the wait for their expression gave up on
+    // show the genes when it arrives: said, so the answer is of what is shown.
+    const lag = expression_lag(viz_state.dataset_grid, viz_state, genes);
+    const lagging = [
+      lag.loading.length ? `still loading in ${lag.loading.join(', ')}` : '',
+      lag.failed.length
+        ? `could not be loaded in ${lag.failed.join(', ')}`
+        : '',
+    ].filter(Boolean);
     done.push(
       genes.length
-        ? `colored cells by ${genes.join(', ')}`
+        ? `colored cells by ${genes.join(', ')}${lagging.length ? ` (${lagging.join('; ')})` : ''}`
         : 'returned to cluster colors'
     );
   }
@@ -571,27 +876,7 @@ export const apply_landscape_state = async (
       : `cluster${changes.zoom_to.clusters.length > 1 ? 's' : ''} ${changes.zoom_to.clusters.join(', ')}`;
     done.push(`zoomed to ${what}`);
   } else if (changes.view) {
-    const { target, zoom } = changes.view;
-    const base =
-      viz_state.current_view_state || viz_state.initial_view_state || {};
-    new_view = {
-      ...base,
-      ...Object.fromEntries(
-        CAMERA_ROTATION.filter(
-          (key) => is_orbit_view(viz_state) && key in changes.view
-        ).map((key) => [key, changes.view[key]])
-      ),
-      ...(Array.isArray(target)
-        ? {
-            target: [
-              Number(target[0]),
-              Number(target[1]),
-              Number(target[2] || 0),
-            ],
-          }
-        : {}),
-      ...(Number.isFinite(Number(zoom)) ? { zoom: Number(zoom) } : {}),
-    };
+    new_view = moved_view(viz_state, changes.view);
     done.push('moved the view');
   }
   if (new_view) {

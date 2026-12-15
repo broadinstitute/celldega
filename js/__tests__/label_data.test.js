@@ -54,6 +54,26 @@ describe('Clustergram display labels', () => {
     ).toEqual(['CDH1', 'C38:5 PC', 'E-Cadherin']);
   });
 
+  test('keeps whole set names in rows of cell clusters', () => {
+    const { set_row_label_data } = loadLabelData();
+    const viz_state = {
+      ...vizState(),
+      row_entity: { entity: 'cell', attr: 'leiden' },
+    };
+    const network = {
+      row_nodes: [
+        { name: 'graphst::3', ini: 0, clust: 0, rank: 0, rankvar: 0 },
+        { name: 'spagcn::3', ini: 1, clust: 1, rank: 1, rankvar: 1 },
+      ],
+    };
+
+    set_row_label_data(network, viz_state);
+
+    expect(
+      viz_state.labels.row_label_data.map((row) => row.display_name)
+    ).toEqual(['graphst::3', 'spagcn::3']);
+  });
+
   test('does not modify column identifiers', () => {
     const { set_col_label_data } = loadLabelData();
     const viz_state = vizState();

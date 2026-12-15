@@ -95,6 +95,22 @@ def test_a_saved_conversation_reopens_as_it_was_without_claude(tmp_path, monkeyp
     assert step["snapshots"]["landscape"]["state"] == {"clusters": ["4"]}
 
 
+def test_a_reopened_conversation_continues_with_its_model_and_effort(tmp_path, monkeypatch):
+    talked = _talked()
+    talked.model, talked.effort = "opus", "high"
+    saved = talked.save_conversation(tmp_path)
+    _no_claude(monkeypatch)
+
+    fresh = Clerk(name="fresh")
+    fresh.load_conversation(saved)
+    assert (fresh.model, fresh.effort) == ("opus", "high")
+
+    # A Clerk given its own keeps them.
+    chosen = Clerk(name="chosen", model="sonnet", effort="low")
+    chosen.load_conversation(saved)
+    assert (chosen.model, chosen.effort) == ("sonnet", "low")
+
+
 def test_conversations_save_to_clerk_files_by_default(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     saved = _talked().save_conversation()

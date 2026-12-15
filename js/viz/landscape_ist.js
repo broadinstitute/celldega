@@ -14,13 +14,14 @@ import {
   set_get_tooltip,
   set_views_prop,
 } from '../deck-gl/core/deck_ist';
-import { set_views } from '../deck-gl/core/views';
+import { set_views, view_size } from '../deck-gl/core/views';
 import {
   landscape_zoom_limits,
   zoom_extent,
   zoom_to_fit,
 } from '../deck-gl/core/zoom_limits';
 import { ini_background_layer } from '../deck-gl/layers/background_layer';
+import { is_cluster_color_mode } from '../deck-gl/layers/cell_color';
 import {
   get_point_cloud_cell_radius,
   ini_cell_layer,
@@ -72,7 +73,12 @@ import {
 import { get_layers_list } from '../deck-gl/utils/layers_ist';
 import { ini_cache } from '../global_variables/cache';
 import { update_cat, update_selected_cats } from '../global_variables/cat';
-import { update_cell_exp_array } from '../global_variables/cell_exp_array';
+import {
+  cell_exp_display_max,
+  rescale_cell_exp_array,
+  update_cell_exp_array,
+} from '../global_variables/cell_exp_array';
+import { has_dataset_rows } from '../global_variables/dataset_cells';
 import { options, set_options } from '../global_variables/fetch_options';
 import { set_global_base_url } from '../global_variables/global_base_url';
 import { set_dimensions } from '../global_variables/image_dimensions';
@@ -89,6 +95,7 @@ import {
 import { set_landscape_parameters } from '../global_variables/landscape_parameters';
 import { set_cluster_metadata } from '../global_variables/meta_cluster';
 import { apply_meta_gene, set_meta_gene } from '../global_variables/meta_gene';
+import { revert_gene_selection } from '../global_variables/select_genes';
 import { update_selected_genes } from '../global_variables/selected_genes';
 import { colorToRgba } from '../matrix/cat_data';
 import { create_obs_store } from '../obs_store/obs_store';
@@ -111,8 +118,9 @@ import { initialize_nbhd_editor } from '../ui/nbhd_editor';
 import { add_pic_button } from '../ui/pic_button';
 import { add_pins_control } from '../ui/pins';
 import { toggle_slider, set_image_layer_sliders } from '../ui/sliders';
+import { switch_dataset } from '../ui/switch_dataset';
 import { get_img_layer_visible } from '../ui/text_buttons';
-import { sync_trx_button } from '../ui/trx_handle';
+import { sync_trx_button, update_expression_note } from '../ui/trx_handle';
 import { make_ist_ui_container } from '../ui/ui_containers';
 import { collapse_view_modes } from '../ui/view_mode_menu';
 import { initialize_expression_scatter } from '../umap/expression_scatter';
@@ -134,20 +142,46 @@ import {
 } from '../widget_interactions/update_ist_landscape_from_cgm';
 
 import {
+  dataset_grid_extent,
+  dataset_grid_view,
+  grid_frame_size,
+  ini_dataset_grid,
+  load_expression_beside,
+  wait_for_gene_colors,
+  make_dataset_loading_marks,
+  on_dataset_grid_view,
+  refocus_dataset_grid,
+  shared_expression_max,
+} from './landscape_datasets';
+import {
   apply_landscape_state,
+  dataset_index_of,
   get_landscape_state,
   get_landscape_replay_state,
+  moved_view,
+  pick_layer_ids,
+  picked_object,
   wait_for_expression,
 } from './landscape_state';
 import {
   wait_for_canvas,
   wait_for_operation,
+  wait_for_operation_by,
   wait_until_ready,
   create_snapshot_api,
   landscape_identity,
   landscape_source,
+  yearbook_datasets_source,
 } from './snapshot';
 import { announce_view, listen_for_view_requests } from './view_requests';
+import {
+  ini_panels,
+  is_panel_attribute,
+  make_panel_frames,
+  make_panel_layer_filter,
+  panel_tile_limit,
+  update_panel_titles,
+} from './yearbook_panels';
 
 // Row group reading support
 
@@ -284,7 +318,12 @@ export const landscape_ist = async (
   cell_size = 10,
   // An AnnData Zarr source (read_zarr/anndata_zarr.js) replaces the DegaFiles
   // manifest, gene metadata, cell list, and per-gene expression.
-  single_cell_source = null
+  single_cell_source = null,
+  // Each dataset's cell metadata, UMAP positions and centroids, when one
+  // AnnData covers several datasets (global_variables/dataset_cells.js):
+  // `{meta_cell, umap, centroids}`, each an array indexed by dataset (or null).
+  // meta_cell, umap and centroids above are then the first dataset's.
+  cells_by_dataset = null
 ) => {
   if (width === 0) {
     width = '100%';
@@ -378,6 +417,7 @@ export const landscape_ist = async (
   // Store multi-dataset configuration
   viz_state.base_urls = base_urls;
   viz_state.cell_name_prefix = cell_name_prefix;
+  viz_state.cells_by_dataset = cells_by_dataset;
 
   viz_state.close_up = false;
   viz_state.model = ini_model;
@@ -523,16 +563,17 @@ export const landscape_ist = async (
   viz_state.cats.meta_cluster_attr = meta_cluster_attr;
   viz_state.cats.inst_cluster_attr = meta_cluster_attr[0] || 'N.A.';
 
+  // With rows grouped by dataset, any dataset's UMAP or centroids count: the
+  // dataset on screen first may have none of them.
   viz_state.umap = {};
-  if (Object.keys(umap).length === 0) {
-    viz_state.umap.has_umap = false;
-  } else {
-    viz_state.umap.has_umap = true;
-  }
+  viz_state.umap.has_umap =
+    Object.keys(umap).length > 0 || has_dataset_rows(cells_by_dataset?.umap);
   viz_state.umap.umap = umap;
 
   viz_state.centroids3d = {
-    has_centroids: Object.keys(centroids).length > 0,
+    has_centroids:
+      Object.keys(centroids).length > 0 ||
+      has_dataset_rows(cells_by_dataset?.centroids),
     centroids,
     requested: use_adata_3d_centroids,
   };
@@ -547,6 +588,16 @@ export const landscape_ist = async (
   viz_state.obs_store.landscape_view.set(base_landscape_view);
 
   viz_state.genes = {};
+  // Genes whose expression cannot be loaded are not shown as if they had none:
+  // the selection goes back to what the cells show, and the gene panel says so
+  // (selecting them again asks again).
+  viz_state.cats.on_expression_error = (error, failed_genes) => {
+    if (viz_state.disposed) return;
+    viz_state.genes.load_note = `Could not load ${failed_genes.join(', ')}. Select again to retry.`;
+    revert_gene_selection(viz_state);
+    // eslint-disable-next-line no-console
+    console.warn(`[celldega] ${error.message}`);
+  };
   viz_state.genes.color_dict_gene = {};
   viz_state.genes.gene_names = [];
   viz_state.genes.meta_gene = {};
@@ -754,11 +805,50 @@ export const landscape_ist = async (
       await fetch_available_gene_scatter(base_url, viz_state.aws);
   }
 
-  viz_state.views = set_views(tech);
+  // A Yearbook of datasets (entity 'dataset'): a portrait (panel) per color of
+  // one dataset, or per dataset, in a grid of [num_rows, num_cols], sharing one
+  // camera (viz/yearbook_panels.js). Null otherwise.
+  viz_state.panels = ini_panels(
+    {
+      entity: model_option('entity'),
+      color: model_option('color'),
+      color_labels: model_option('color_labels'),
+      base_urls,
+      shape: [model_option('num_rows'), model_option('num_cols')],
+    },
+    tech
+  );
+  // A multiverse Yearbook draws transcripts and boundaries in every portrait:
+  // its portraits share half the tiles one Landscape loads.
+  viz_state.max_tiles_to_view = panel_tile_limit(
+    viz_state.max_tiles_to_view,
+    viz_state.panels
+  );
+  // Several datasets under one camera (viz/landscape_datasets.js): side by
+  // side, a small gap apart, for a Landscape's grid (grid_shape); stacked, a
+  // panel each, for a Yearbook's portraits of datasets. Null otherwise.
+  viz_state.dataset_grid = null;
+  if (viz_state.panels?.kind === 'datasets') {
+    viz_state.dataset_grid = await ini_dataset_grid(viz_state, null, {
+      stacked: true,
+    });
+  } else if (!viz_state.panels) {
+    viz_state.dataset_grid = await ini_dataset_grid(
+      viz_state,
+      model_option('grid_shape')
+    );
+  }
+  viz_state.views = set_views(tech, null, viz_state.panels);
 
-  const deck_ist = await ini_deck(root, width, height, tech);
+  const deck_ist = await ini_deck(root, width, height, tech, {
+    per_view_controllers: Boolean(viz_state.panels),
+  });
   // set_initial_view_state(deck_ist, ini_x, ini_y, ini_z, ini_zoom)
   set_views_prop(deck_ist, viz_state.views);
+  if (viz_state.panels) {
+    deck_ist.setProps({ layerFilter: make_panel_layer_filter(viz_state) });
+    make_panel_frames(root, viz_state);
+  }
 
   // initialize cell and trx caches
   viz_state.cache = {};
@@ -983,6 +1073,142 @@ export const landscape_ist = async (
     set_nbhd_cloud_shapes_layer_onclick(layers_obj, viz_state);
   }
 
+  if (viz_state.dataset_grid) {
+    const datasets = viz_state.dataset_grid;
+    // Another dataset's cells or expression arrived.
+    datasets.redraw = () => {
+      if (viz_state.disposed || viz_state.obs_store.dataset_switching.get())
+        return;
+      deck_ist.setProps({
+        layers: get_layers_list(
+          viz_state.layers_obj || layers_obj,
+          viz_state.close_up,
+          viz_state
+        ),
+      });
+    };
+    // Expression is drawn on one scale in every dataset: the focused dataset's
+    // cells take the max the datasets share (shared_expression_max), and are
+    // scaled again when another dataset's expression arrives with a larger one.
+    viz_state.cats.shared_cell_exp_max = () =>
+      shared_expression_max(datasets, viz_state);
+    datasets.recolor_focused = () => {
+      const { cats } = viz_state;
+      if (
+        viz_state.disposed ||
+        viz_state.obs_store.dataset_switching.get() ||
+        is_cluster_color_mode(cats)
+      )
+        return;
+      rescale_cell_exp_array(cats);
+      refresh_cell_layer_data(viz_state.layers_obj || layers_obj, viz_state, {
+        updateTriggers: {
+          getFillColor: [
+            viz_state.selection_token,
+            cats.cell_exp_scale,
+            cell_exp_display_max(cats),
+          ],
+        },
+      });
+      update_expression_note(viz_state);
+    };
+    // Newly selected genes load in every dataset before any shows them: the
+    // focused dataset's load waits for the others' (update_cell_exp_array).
+    viz_state.cats.load_expression_beside = (genes) =>
+      load_expression_beside(datasets, viz_state, genes);
+    cleanup_callbacks.push(() => {
+      viz_state.cats.shared_cell_exp_max = null;
+      viz_state.cats.load_expression_beside = null;
+    });
+    // A loading mark over each dataset while it loads (in a grid, where the
+    // dataset is drawn; in a Yearbook, in its portrait): placed after each
+    // frame, and when the focused dataset's genes start or end loading.
+    const marks = make_dataset_loading_marks(root, viz_state, deck_ist);
+    viz_state.cats.on_loading_genes = marks.update;
+    deck_ist.setProps({ onAfterRender: marks.update });
+    // A load that ends redraws the datasets. Its mark goes then, whether or
+    // not a frame follows: a dataset waiting for the others' genes is drawn
+    // as it was.
+    const redraw_datasets = datasets.redraw;
+    datasets.redraw = () => {
+      redraw_datasets();
+      marks.update();
+    };
+    cleanup_callbacks.push(() => {
+      // A gene load that ends later has no marks to place.
+      if (viz_state.cats.on_loading_genes === marks.update)
+        viz_state.cats.on_loading_genes = null;
+      marks.remove();
+    });
+    // The focus a resting camera is about to bring (on_dataset_grid_view), and
+    // expression that failed to load about to be asked for again.
+    cleanup_callbacks.push(() => {
+      clearTimeout(datasets.focus_timer);
+      datasets.retry_timers.forEach((timer) => clearTimeout(timer));
+      datasets.retry_timers.clear();
+    });
+    // Bring a dataset into focus, as the dataset menu does; it shows a loading
+    // mark until it has.
+    datasets.focus = async (index) => {
+      if (
+        viz_state.disposed ||
+        viz_state.obs_store.dataset_switching.get() ||
+        index === viz_state.obs_store.current_dataset_index.get()
+      )
+        return;
+      datasets.focusing = index;
+      marks.update();
+      try {
+        await switch_dataset(index, viz_state, deck_ist, layers_obj);
+      } finally {
+        datasets.focusing = null;
+        marks.update();
+      }
+      viz_state.refresh_viewport?.();
+    };
+    // With portraits, the camera frames one panel, and moving it in a panel
+    // is about that panel's dataset.
+    datasets.view_changed = (view_state, view_id, interaction) => {
+      const { width: view_width, height: view_height } = view_size(
+        viz_state,
+        deck_ist.width,
+        deck_ist.height
+      );
+      on_dataset_grid_view(
+        viz_state,
+        view_state,
+        view_width,
+        view_height,
+        view_id,
+        interaction
+      );
+    };
+    // The focus changed (switch_dataset): the camera moves with the layout.
+    viz_state.on_dataset_focus = () => {
+      update_panel_titles(viz_state);
+      const [dx, dy] = refocus_dataset_grid(viz_state);
+      if (!dx && !dy) return;
+      const shift = (view) =>
+        view?.target
+          ? {
+              ...view,
+              target: [
+                view.target[0] + dx,
+                view.target[1] + dy,
+                view.target[2] ?? 0,
+              ],
+            }
+          : view;
+      viz_state.initial_view_state = shift(viz_state.initial_view_state);
+      viz_state.last_viewport_params = shift(viz_state.last_viewport_params);
+      const view = shift(
+        viz_state.current_view_state || viz_state.initial_view_state
+      );
+      viz_state.current_view_state = view;
+      deck_ist.setProps({ initialViewState: view });
+    };
+  }
+
   subscribe(viz_state.obs_store.deck_ready, (ready) => {
     if (ready) {
       const list = get_layers_list(
@@ -1099,25 +1325,74 @@ export const landscape_ist = async (
     rotation_orbit,
     rotation_x
   );
+  // Several datasets (grid, portraits): start framing all of them, or with
+  // portraits a panel framing its dataset. The map is laid out only once it is
+  // on the page (its root is added below): until then a stand-in size frames
+  // them, and the map frames them again once it has its own (the resize
+  // observer below).
+  let frame_dataset_grid = null;
+  if (
+    viz_state.dataset_grid &&
+    viz_state.obs_store.umap_state.get() !== true &&
+    !ini_x &&
+    !ini_y &&
+    !ini_zoom
+  ) {
+    frame_dataset_grid = (map_width, map_height) => {
+      const { width: view_width, height: view_height } = view_size(
+        viz_state,
+        map_width,
+        map_height
+      );
+      const view = dataset_grid_view(
+        viz_state.dataset_grid,
+        view_width,
+        view_height
+      );
+      deck_ist.setProps({ initialViewState: view });
+      viz_state.initial_view_state = view;
+      viz_state.current_view_state = view;
+      if (viz_state.scale_bar) {
+        viz_state.obs_store.scale_bar_view_state.set(view);
+      }
+    };
+    const size = grid_frame_size({
+      map_width: deck_ist.width || root.clientWidth,
+      map_height: deck_ist.height || root.clientHeight,
+      width,
+      height,
+    });
+    frame_dataset_grid(size.width, size.height);
+    if (size.measured) frame_dataset_grid = null;
+  }
 
   // Zoom limits follow the tissue (or, in UMAP and XY, the embedding) and the
   // map's size: set now, and again when the map is resized, the view switches,
   // or the dataset changes (switch_dataset). Until the map is laid out, the
   // widget's width stands in for its own.
   viz_state.update_zoom_limits = ({
-    canvas_width = deck_ist.width ||
+    canvas_width: full_width = deck_ist.width ||
       root.clientWidth ||
       viz_state.root?.clientWidth,
-    canvas_height = deck_ist.height || root.clientHeight || height,
+    canvas_height: full_height = deck_ist.height || root.clientHeight || height,
   } = {}) => {
     const { technology } = viz_state.img.landscape_parameters;
     if (is_orbit_technology(technology)) return;
-
-    const { data_width, data_height } = zoom_extent(
-      viz_state.obs_store.landscape_view.get(),
-      viz_state.spatial,
-      umap_world_size(viz_state)
+    // With panels, the camera frames one panel.
+    const { width: canvas_width, height: canvas_height } = view_size(
+      viz_state,
+      full_width,
+      full_height
     );
+
+    // Datasets side by side (grid): every dataset stays reachable.
+    const { data_width, data_height } =
+      dataset_grid_extent(viz_state) ??
+      zoom_extent(
+        viz_state.obs_store.landscape_view.get(),
+        viz_state.spatial,
+        umap_world_size(viz_state)
+      );
     const limits = landscape_zoom_limits({
       fit_zoom: zoom_to_fit(
         canvas_width,
@@ -1142,7 +1417,7 @@ export const landscape_ist = async (
       return;
     }
     viz_state.zoom_limits = limits;
-    viz_state.views = set_views(technology, limits);
+    viz_state.views = set_views(technology, limits, viz_state.panels);
     set_views_prop(deck_ist, viz_state.views);
   };
   viz_state.update_zoom_limits();
@@ -1151,6 +1426,13 @@ export const landscape_ist = async (
     const map_resize_observer = new ResizeObserver(([entry]) => {
       const { width: canvas_width, height: canvas_height } = entry.contentRect;
       if (canvas_width > 0 && canvas_height > 0) {
+        if (frame_dataset_grid) {
+          // Laid out at last: frame the datasets in the map's own size, once
+          // (nothing can have moved the camera before the map was shown).
+          const frame = frame_dataset_grid;
+          frame_dataset_grid = null;
+          frame(canvas_width, canvas_height);
+        }
         viz_state.update_zoom_limits({ canvas_width, canvas_height });
       }
     });
@@ -1176,8 +1458,7 @@ export const landscape_ist = async (
     set_trx_zone_for_view(
       {
         ...viz_state.initial_view_state,
-        width: deck_ist.width,
-        height: deck_ist.height,
+        ...view_size(viz_state, deck_ist.width, deck_ist.height),
       },
       layers_obj,
       viz_state
@@ -1239,10 +1520,12 @@ export const landscape_ist = async (
   const publish_selected_clusters = () => {
     const { model } = viz_state;
     if (typeof model?.set !== 'function') return;
-    // Another per-cell attribute's values aren't clusters.
+    // Another per-cell attribute's values aren't clusters, unless the panels
+    // tile it (a Clustergram's columns may be every panel's clusters).
     const clusters =
       viz_state.cats?.cat === 'cluster' &&
-      viz_state.cats.attribute_kind !== 'cell'
+      (viz_state.cats.attribute_kind !== 'cell' ||
+        is_panel_attribute(viz_state, viz_state.cats.attribute))
         ? (viz_state.obs_store.selected_cats.get() || []).map(String)
         : [];
     const now = model.get('selected_clusters') || [];
@@ -1454,8 +1737,8 @@ export const landscape_ist = async (
     schedule_timeout(() => viz_state.refresh_viewport(), 0);
   }
 
-  // The ▾ beside CELL: show cells by their clusters, another per-cell attribute
-  // or a label set (see ui/cell_attribute_controls.js).
+  // The attribute menu under CELL: show cells by their clusters, another
+  // per-cell attribute or a label set (see ui/cell_attribute_controls.js).
   if (!viz_state.nbhd_cloud?.is_nbhd_cloud && viz_state.buttons.buttons.cell) {
     setup_cell_attribute_controls(
       viz_state,
@@ -1463,7 +1746,6 @@ export const landscape_ist = async (
         cell_button:
           viz_state.buttons.buttons.cell.node?.() ??
           viz_state.buttons.buttons.cell,
-        slider: viz_state.sliders?.cell,
         compact: !is_orbit_technology(currentTechnology),
         refresh_colors: () => {
           refresh_cell_layer();
@@ -1624,6 +1906,51 @@ export const landscape_ist = async (
 
       viz_state.layers_obj = layers_obj;
     },
+    /**
+     * Move the camera at once: one frame of a move under way, such as an
+     * animation's. Nothing loads for the views passed through, as nothing does
+     * while a person's own pan or zoom is still going. End the move with
+     * `apply_state({ view })`, which loads the transcripts, cell boundaries and
+     * bar charts of the view it rests on.
+     * @param {{target?: number[], zoom?: number, rotationOrbit?: number,
+     *   rotationX?: number}} view - As `apply_state`'s `view`.
+     */
+    set_view: (view) => {
+      if (viz_state.disposed || !view || typeof view !== 'object') return;
+      const next = moved_view(viz_state, view);
+      deck_ist.setProps({
+        controller: { doubleClickZoom: false },
+        initialViewState: next,
+        views: viz_state.views,
+      });
+      viz_state.current_view_state = next;
+      if (viz_state.scale_bar) {
+        viz_state.obs_store.scale_bar_view_state.set(next);
+      }
+    },
+    /**
+     * What the Landscape draws at a place in its view, as a pointer there
+     * finds it (the object a hover names in its tooltip): with a `radius`, the
+     * nearest one within that many px.
+     * @param {{x: number, y: number, radius?: number, layers?: string[]}} at -
+     *   The place, in px from the view's top left; and the layers to look
+     *   among ('transcripts', 'cells'; all that are drawn, without).
+     * @returns {{layer: string, name: string, x: number, y: number}|null} The
+     *   layer, what was found (a transcript's gene, a cell's name) and where
+     *   in the view it is drawn; null where there is nothing.
+     */
+    pick: ({ x, y, radius = 0, layers } = {}) => {
+      if (viz_state.disposed || !Number.isFinite(x) || !Number.isFinite(y))
+        return null;
+      const layerIds = pick_layer_ids(deck_ist.props.layers, layers);
+      if (layerIds && !layerIds.length) return null;
+      const info = deck_ist.pickObject({ x, y, radius, layerIds });
+      return picked_object(viz_state, info, {
+        x,
+        y,
+        height: deck_ist.getCanvas?.()?.height,
+      });
+    },
     update_layers: () => {},
     /**
      * Capture the current deck.gl view as a downscaled base64 PNG and thumbnail,
@@ -1649,13 +1976,41 @@ export const landscape_ist = async (
      * @returns {Promise<string[]>} What changed.
      */
     get_replay_state: () => get_landscape_replay_state(viz_state),
+    /**
+     * Show another of several datasets, as its menu does or, of datasets side
+     * by side, as bringing it into focus does. A switch under way ends first.
+     * @param {number} index - The dataset's position.
+     */
+    show_dataset: async (index) => {
+      const { dataset_switching, current_dataset_index } = viz_state.obs_store;
+      if (dataset_switching.get())
+        await new Promise((resolve) => {
+          const stop = dataset_switching.subscribe(
+            (switching) => {
+              if (switching) return;
+              stop();
+              resolve();
+            },
+            { immediate: false }
+          );
+        });
+      if (finalized || index === current_dataset_index.get()) return;
+      if (viz_state.dataset_grid?.focus)
+        await viz_state.dataset_grid.focus(index);
+      else await switch_dataset(index, viz_state, deck_ist, layers_obj);
+      if (!finalized && current_dataset_index.get() !== index)
+        throw new Error('the dataset could not be shown');
+    },
     apply_state: (changes = {}, { timeout_ms = 30000 } = {}) => {
       const canvas = deck_ist.getCanvas?.();
       // The view changes: linked Snapshot cards drop their "shown" mark (a
       // Snapshot or pin being opened marks its own once it is shown).
       announce_view(viz_state.model, '');
       viz_state.programmatic_view_at = Date.now();
-      return wait_for_operation(
+      // Its deadline is noted: genes loading in several datasets are waited for
+      // no longer than leaves time to show what has loaded and say so.
+      return wait_for_operation_by(
+        viz_state,
         () =>
           apply_landscape_state(
             viz_state,
@@ -1663,10 +2018,13 @@ export const landscape_ist = async (
               deck: deck_ist,
               layers_obj,
               update_view_state: landscape.update_view_state,
-              size: {
-                width: canvas?.clientWidth || width || 800,
-                height: canvas?.clientHeight || height || 600,
-              },
+              show_dataset: landscape.show_dataset,
+              // With panels, a view is framed in one panel.
+              size: view_size(
+                viz_state,
+                canvas?.clientWidth || width || 800,
+                canvas?.clientHeight || height || 600
+              ),
             },
             changes
           ),
@@ -1717,6 +2075,30 @@ export const landscape_ist = async (
       ready: async () => {
         await wait_for_canvas(deck_ist, () => finalized);
         await wait_for_operation(() => wait_for_expression(viz_state));
+        // Genes just selected: the picture and the settings saved with it
+        // agree once the cells show them.
+        await wait_for_gene_colors(viz_state);
+      },
+      // A saved view of another dataset than the one shown (of several): its
+      // identity is that dataset's, so it shows first; the one shown before
+      // returns if the view is not of this Landscape's data after all. Views
+      // saved before the dataset was a replay setting name it in what they
+      // observed.
+      prepare: async (snapshot) => {
+        const saved =
+          snapshot.state?.dataset ?? snapshot.observed_state?.dataset?.index;
+        if (saved === undefined || saved === null) return null;
+        const shown = viz_state.obs_store.current_dataset_index.get();
+        let index;
+        try {
+          index = dataset_index_of(viz_state, saved);
+        } catch {
+          // Not a dataset of this Landscape: the identity check says so.
+          return null;
+        }
+        if (index === shown) return null;
+        await landscape.show_dataset(index);
+        return () => landscape.show_dataset(shown);
       },
       // While a saved view (a Snapshot card, a pin, Clerk's evidence) loads: the
       // visualization dims under the Celldega mark until its layers are ready.
@@ -1728,12 +2110,23 @@ export const landscape_ist = async (
       apply_state: landscape.apply_state,
       get_replay_state: landscape.get_replay_state,
       identity: () => landscape_identity(viz_state),
-      source: () => landscape_source(viz_state),
-      // CSS pixels: the camera framing depends on them, not on the device pixel ratio.
-      viewport: () => ({
-        width: deck_ist.getCanvas().clientWidth,
-        height: deck_ist.getCanvas().clientHeight,
-      }),
+      // A Yearbook of datasets is drawn here too: its saved views are a
+      // Landscape's, their source a Yearbook's.
+      source: () =>
+        model_option('entity') === 'dataset'
+          ? yearbook_datasets_source(viz_state, {
+              width: deck_ist.getCanvas()?.clientWidth,
+              height: deck_ist.getCanvas()?.clientHeight,
+            })
+          : landscape_source(viz_state),
+      // CSS pixels: the camera framing depends on them, not on the device pixel
+      // ratio. With panels, the camera frames one panel.
+      viewport: () =>
+        view_size(
+          viz_state,
+          deck_ist.getCanvas().clientWidth,
+          deck_ist.getCanvas().clientHeight
+        ),
     })
   );
 

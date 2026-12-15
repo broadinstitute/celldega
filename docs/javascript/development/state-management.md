@@ -153,6 +153,9 @@ the bar charts for what is in view.
 
 To move the camera from code, call the visualization's
 `update_view_state(view, close_up)` and await it; `apply_state({view})` does this.
+Both load what the new view holds before they answer. An animation moves the camera
+one frame at a time with `set_view(view)`, which loads nothing, and ends with
+`apply_state({view})` for the view it rests on (the docs' guided demos do this).
 
 deck.gl's 2D camera state inherits the 3D orbit camera's `rotationOrbit` and
 `rotationX`, both 0, once the user pans or zooms. They mean nothing in a 2D view, so

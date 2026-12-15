@@ -60,6 +60,9 @@ describe('linked Clustergram gene selection for Landscape', () => {
         calls.selectedGenes.push([...selected]);
       };
       const set_nbhd_button_color = () => {};
+      // No panels (array) here.
+      const panel_of_categories = () => -1;
+      const show_panel_attribute = () => false;
       const update_cell_exp_array = async (
         _cats, _genes, _baseUrl, gene, _version, _integer, _aws, cbgReader
       ) => {

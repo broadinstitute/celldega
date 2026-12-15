@@ -20,6 +20,8 @@ import {
   is_trx_force_shown,
   sync_trx_slider,
   trx_forced_size_scale,
+  TRX_FULL_SIZE,
+  TRX_SIZE_HEADROOM,
   update_expression_note,
 } from './trx_handle';
 
@@ -553,31 +555,43 @@ export const toggle_slider = (slider, state) => {
 };
 
 /**
- * TRX slider position for full transcript size in close-up, the top of its
- * range. Gene selections slide to it (see ini_selected_gene_trx_focus).
+ * TRX slider position for full transcript size in close-up. Gene selections
+ * slide to it (see ini_selected_gene_trx_focus); the slider goes on past it
+ * (see trx_size_slider_max).
  */
-export const TRX_FOCUS_SLIDER_VALUE = 100;
+export const TRX_FOCUS_SLIDER_VALUE = TRX_FULL_SIZE;
 const TRX_FOCUS_DURATION_MS = 300;
 
 /**
- * Top of the TRX size slider (full transcript size): larger while transcripts
+ * Full transcript size, as a TRX slider position: larger while transcripts
  * are forced at intermediate zoom (see trx_handle.js).
  */
-const trx_size_slider_max = (viz_state) =>
+const trx_full_size = (viz_state) =>
   Math.round(
     TRX_FOCUS_SLIDER_VALUE *
       (is_trx_force_shown(viz_state) ? trx_forced_size_scale(viz_state) : 1)
   );
 
 /**
- * Transcript size once the size slider's top changes from `old_max` to
- * `max`: with genes selected, full size stays full size; otherwise the size
- * is kept, within range.
+ * Top of the TRX size slider: TRX_SIZE_HEADROOM times full size, so that
+ * transcripts can be made larger than a gene selection makes them.
  */
-const resize_trx_size = (viz_state, value, old_max, max) =>
-  has_gene_selection(viz_state) && value >= old_max
-    ? max
-    : Math.min(value, max);
+const trx_size_slider_max = (viz_state) =>
+  trx_full_size(viz_state) * TRX_SIZE_HEADROOM;
+
+/**
+ * Transcript size once full size changes from `old_full` to `full` (entering
+ * or leaving intermediate zoom with transcripts forced): with genes selected,
+ * a size at or past full keeps its ratio to it, so full size stays full size;
+ * otherwise the size is kept. Either way within the slider's new range.
+ */
+const resize_trx_size = (viz_state, value, old_full, full) =>
+  Math.min(
+    has_gene_selection(viz_state) && value >= old_full
+      ? Math.round((value * full) / old_full)
+      : value,
+    full * TRX_SIZE_HEADROOM
+  );
 
 /** Ease-in-out cubic on t in [0, 1]. */
 const ease_in_out = (t) =>
@@ -586,14 +600,15 @@ const ease_in_out = (t) =>
 /**
  * Enlarge transcripts while a gene is selected, then restore the previous
  * size when the selection clears. Selecting a gene (bar, search, transcript
- * click, or a linked Clustergram) animates the TRX slider to full size, the
- * top of its range, which is larger at intermediate zoom with transcripts
+ * click, or a linked Clustergram) animates the TRX slider to full size (see
+ * trx_full_size), which is larger at intermediate zoom with transcripts
  * forced; full size then stays full size as the view enters or leaves that
  * zoom (see resize_trx_size). Clearing the selection jumps straight back to
  * wherever the slider was before, since every gene's transcripts reappear at
  * that moment and shrinking them all in an animation reads as a glitch.
  * Dragging the slider during the animation stops it, and the user's value
- * wins.
+ * wins; so does a size set through the slider's `apply_value` (a saved view,
+ * `apply_state`).
  *
  * Neighborhood-cloud repurposes the TRX slider as an opacity control, so it is
  * left alone there.
@@ -651,6 +666,15 @@ export const ini_selected_gene_trx_focus = (
   // Programmatic value changes don't fire 'input', so this is the user dragging.
   const on_user_input = () => cancel_animation();
   slider.addEventListener('input', on_user_input);
+  // A size asked for by name (`apply_state`'s sliders) is not then animated
+  // away from.
+  const set_by_name = slider.apply_value;
+  if (typeof set_by_name === 'function') {
+    slider.apply_value = (value) => {
+      cancel_animation();
+      return set_by_name(value);
+    };
+  }
 
   const unsubscribe = viz_state.obs_store.selected_genes.subscribe(
     (selected_genes) => {
@@ -658,7 +682,13 @@ export const ini_selected_gene_trx_focus = (
         Array.isArray(selected_genes) && selected_genes.length > 0;
       if (focused && restore_value === null) {
         restore_value = current_size();
-        animate_to(trx_size_slider_max(viz_state));
+        // (A slider that ends before full size, the Yearbook's, goes to its
+        // top.)
+        animate_to(
+          sliding_size()
+            ? Math.min(trx_full_size(viz_state), Number(slider.max))
+            : trx_full_size(viz_state)
+        );
       } else if (!focused && restore_value !== null) {
         // Within range: it may be from intermediate zoom's wider one.
         const target = Math.min(restore_value, trx_size_slider_max(viz_state));
@@ -673,6 +703,7 @@ export const ini_selected_gene_trx_focus = (
   register_ui_cleanup(viz_state, () => {
     cancel_animation();
     slider.removeEventListener('input', on_user_input);
+    if (typeof set_by_name === 'function') slider.apply_value = set_by_name;
     unsubscribe?.();
   });
 };
@@ -688,10 +719,11 @@ export const sync_trx_slider_range = (layers_obj, viz_state) => {
   if (!slider || viz_state.trx_slider_mode !== 'size') return;
 
   const value = Number(slider.value);
-  const old_max = Number(slider.max);
-  const max = trx_size_slider_max(viz_state);
-  slider.max = String(max);
-  const size = resize_trx_size(viz_state, value, old_max, max);
+  // The slider's top is TRX_SIZE_HEADROOM times the full size it was set for.
+  const old_full = Number(slider.max) / TRX_SIZE_HEADROOM;
+  const full = trx_full_size(viz_state);
+  slider.max = String(trx_size_slider_max(viz_state));
+  const size = resize_trx_size(viz_state, value, old_full, full);
   set_slider_value(slider, size);
   if (size !== value) {
     update_trx_layer_radius(layers_obj, size / 100);
@@ -732,7 +764,7 @@ export const ini_trx_slider_modes = (layers_obj, viz_state) => {
           viz_state,
           value,
           TRX_FOCUS_SLIDER_VALUE,
-          max
+          trx_full_size(viz_state)
         );
         if (size !== value) update_trx_layer_radius(layers_obj, size / 100);
         value = size;

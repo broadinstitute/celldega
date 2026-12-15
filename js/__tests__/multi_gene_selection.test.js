@@ -228,21 +228,39 @@ describe('update_cell_exp_array with several genes', () => {
   const fetched = [];
   let update_cell_exp_array;
   let rescale_cell_exp_array;
+  let cell_exp_display_max;
+  let expression_bytes;
+  let expression_key;
+  let raw_expression_max;
 
   beforeAll(() => {
     const shims = `
       const options = { fetch: {} };
-      const get_arrow_table = async (url) => {
+      const fetch_arrow_table = async (url) => {
         fetched.push(url);
         if (gate.pending) await gate.pending;
         return url;
       };
       const getGeneExpressionColumns = (table, gene) => expression[gene];
     `;
-    ({ update_cell_exp_array, rescale_cell_exp_array } = load(
+    ({
+      update_cell_exp_array,
+      rescale_cell_exp_array,
+      cell_exp_display_max,
+      expression_bytes,
+      expression_key,
+      raw_expression_max,
+    } = load(
       '../global_variables/cell_exp_array.js',
       shims,
-      ['update_cell_exp_array', 'rescale_cell_exp_array'],
+      [
+        'update_cell_exp_array',
+        'rescale_cell_exp_array',
+        'cell_exp_display_max',
+        'expression_bytes',
+        'expression_key',
+        'raw_expression_max',
+      ],
       { expression, gate, fetched }
     ));
   });
@@ -306,6 +324,77 @@ describe('update_cell_exp_array with several genes', () => {
     const cats = make_cats();
     await update_cell_exp_array(cats, genes, '/data', 'B', 'default', false);
     expect(Array.from(cats.cell_exp_array)).toEqual([0, byte(1, 2), 255]);
+  });
+
+  it('scales by the max datasets drawn together share, when there is one', async () => {
+    const cats = make_cats();
+    await update_cell_exp_array(cats, genes, '/data', 'B', 'default', false);
+    // Alone: its own max, as stored for the gene.
+    expect(cell_exp_display_max(cats)).toBe(2);
+
+    // Beside a dataset reaching 20 (viz/landscape_datasets.js).
+    let shared = 20;
+    cats.shared_cell_exp_max = () => shared;
+    rescale_cell_exp_array(cats);
+    expect(cell_exp_display_max(cats)).toBe(20);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      0,
+      byte(1, 20),
+      byte(2, 20),
+    ]);
+    // The TRX slider scales the shared max, as it does a dataset's own.
+    cats.cell_exp_scale = 0.5;
+    rescale_cell_exp_array(cats);
+    expect(Array.from(cats.cell_exp_array)).toEqual([
+      0,
+      byte(1, 10),
+      byte(2, 10),
+    ]);
+
+    // No dataset's expression known yet: its own max again.
+    shared = null;
+    expect(cell_exp_display_max(cats)).toBe(1);
+    // No expression in any dataset: nothing is drawn.
+    shared = 0;
+    rescale_cell_exp_array(cats);
+    expect(Array.from(cats.cell_exp_array)).toEqual([0, 0, 0]);
+  });
+
+  it('records the dataset its expression is of', async () => {
+    const cats = make_cats();
+    await update_cell_exp_array(cats, genes, '/data', ['A'], 'default', false);
+    expect(cats.cell_exp_url).toBe('/data');
+    expect(cats.cell_exp_genes).toEqual(['A']);
+    await update_cell_exp_array(cats, genes, '/other', ['A'], 'default', false);
+    expect(cats.cell_exp_url).toBe('/other');
+  });
+
+  it('makes opacity bytes from raw values, for the cells included', () => {
+    const raw = new Float64Array([0, 10, 100, 1000]);
+    expect(Array.from(expression_bytes(raw, [1, 1, 1, 1], 100))).toEqual([
+      0,
+      byte(10, 100),
+      255,
+      255,
+    ]);
+    expect(Array.from(expression_bytes(raw, [1, 0, 1, 0], 100))).toEqual([
+      0, 0, 255, 0,
+    ]);
+    // No max to scale by: no opacity, and no NaN.
+    expect(Array.from(expression_bytes(raw, [1, 1, 1, 1], 0))).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(raw_expression_max(raw)).toBe(1000);
+    expect(raw_expression_max(new Float64Array(3))).toBe(0);
+    expect(raw_expression_max(null)).toBe(0);
+  });
+
+  it('keys an expression array by the genes it sums, in order', () => {
+    expect(expression_key(['A', 'B'])).not.toBe(expression_key(['AB']));
+    expect(expression_key(['A', 'B'])).not.toBe(expression_key(['B', 'A']));
+    expect(expression_key(['A'])).toBe(expression_key(['A']));
+    expect(expression_key([])).toBe('');
+    expect(expression_key(undefined)).toBe('');
   });
 
   it('keeps one expression cache per widget', async () => {
@@ -584,6 +673,73 @@ describe('gene comparison', () => {
   it('has a distinct color for each gene up to the selection cap', () => {
     const keys = new Set(mod.COMPARISON_COLORS.map((rgb) => rgb.join(',')));
     expect(keys.size).toBe(20);
+  });
+
+  it('keeps the first ten colors apart, in normal and red-green-deficient vision', () => {
+    // OKLab distance (x 100) between every pair, as seen and as simulated for
+    // protanopia and deuteranopia (Machado, Oliveira and Fernandes, 2009).
+    const linear = (rgb) =>
+      rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+    const oklab = ([r, g, b]) => {
+      const l = Math.cbrt(
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+      );
+      const m = Math.cbrt(
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+      );
+      const s = Math.cbrt(
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+      );
+      return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+      ];
+    };
+    const seen_as = (matrix) => (rgb) =>
+      matrix.map((row) =>
+        Math.min(
+          1,
+          Math.max(
+            0,
+            row.reduce((sum, k, i) => sum + k * rgb[i], 0)
+          )
+        )
+      );
+    const views = {
+      normal: (rgb) => rgb,
+      protan: seen_as([
+        [0.152286, 1.052583, -0.204868],
+        [0.114503, 0.786281, 0.099216],
+        [-0.003882, -0.048116, 1.051998],
+      ]),
+      deutan: seen_as([
+        [0.367322, 0.860646, -0.227968],
+        [0.280085, 0.672501, 0.047413],
+        [-0.01182, 0.04294, 0.968881],
+      ]),
+    };
+    const closest = (view) => {
+      const labs = mod.COMPARISON_COLORS.slice(0, 10).map((rgb) =>
+        oklab(view(linear(rgb)))
+      );
+      let least = Infinity;
+      labs.forEach((a, i) =>
+        labs.slice(i + 1).forEach((b) => {
+          least = Math.min(
+            least,
+            100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+          );
+        })
+      );
+      return least;
+    };
+    expect(closest(views.normal)).toBeGreaterThanOrEqual(15);
+    expect(closest(views.protan)).toBeGreaterThanOrEqual(8);
+    expect(closest(views.deutan)).toBeGreaterThanOrEqual(8);
   });
 
   it('colors compared genes in selection order, others in their own color', () => {

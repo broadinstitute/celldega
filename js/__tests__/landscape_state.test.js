@@ -14,10 +14,14 @@ const load_landscape_state = (shims) => {
     `const { force_set_selected_cats, update_cat, select_genes,
             force_set_selected_genes, refresh_layer } = shims;
      const get_landscape_layers = () => ({});
+     const expression_lag = shims.expression_lag ?? (() => ({ loading: [], failed: [] }));
      const validate_landscape_layers = () => {};
      const apply_landscape_layers = async () => [];
+     const get_aligned_he = (img) => img?.he || null;
+     const cell_attribute_options = (viz_state) => viz_state.attribute_options || [];
+     const normalize_cell_attribute = (viz_state, name) => String(name ?? '');
      ${source}
-     return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells };`
+     return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells, moved_view, pick_layer_ids, picked_object };`
   )(shims);
 };
 
@@ -127,6 +131,112 @@ describe('landscape state', () => {
     });
   });
 
+  test('zoomed in, says how many transcripts and cell boundaries the view holds', () => {
+    const { get_landscape_state } = load_landscape_state(make_shims());
+    const viz = make_viz_state();
+    // Zoomed out: cells alone.
+    expect(get_landscape_state(viz).viewport.close_up).toBeUndefined();
+
+    // Zoomed in, the tiles in view still loading.
+    viz.close_up = true;
+    viz.viewport_cache = { visibleTileKey: null };
+    viz.combo_data = { trx_compact: { geneIds: new Int32Array(40) } };
+    viz.cats.polygon_cell_names = ['c1', 'c2', 'c3'];
+    expect(get_landscape_state(viz).viewport.close_up).toEqual({
+      transcripts: 0,
+      cell_boundaries: 0,
+    });
+
+    // Loaded.
+    viz.viewport_cache.visibleTileKey = '3_4|3_5';
+    expect(get_landscape_state(viz).viewport.close_up).toEqual({
+      transcripts: 40,
+      cell_boundaries: 3,
+    });
+
+    // A UMAP has neither, whatever the tissue view last held.
+    viz.obs_store.landscape_view = { get: () => 'umap' };
+    expect(get_landscape_state(viz).viewport.close_up).toBeUndefined();
+  });
+
+  test('names the dataset shown, of several', () => {
+    const { get_landscape_state } = load_landscape_state(make_shims());
+    const viz = make_viz_state();
+    // One dataset: nothing to say.
+    viz.base_urls = [{ url: 'a', label: 'Section A' }];
+    expect(get_landscape_state(viz).dataset).toBeUndefined();
+
+    viz.base_urls = [
+      { url: 'a', label: 'Section A', short_label: 'A' },
+      { url: 'b', label: 'Section B' },
+      { url: 'c' },
+    ];
+    expect(get_landscape_state(viz).dataset).toEqual({
+      index: 0,
+      name: 'A',
+      total: 3,
+    });
+    viz.obs_store.current_dataset_index = observable(1);
+    expect(get_landscape_state(viz).dataset.name).toBe('Section B');
+    viz.obs_store.current_dataset_index = observable(2);
+    expect(get_landscape_state(viz).dataset).toEqual({
+      index: 2,
+      name: 'DS-3',
+      total: 3,
+    });
+  });
+
+  test('available lists what the setters can be given, only when asked', () => {
+    const { get_landscape_state } = load_landscape_state(make_shims());
+    const viz = make_viz_state();
+    expect(get_landscape_state(viz).available).toBeUndefined();
+    // A Landscape with nothing more to offer names the view it is in.
+    expect(get_landscape_state(viz, { available: true }).available).toEqual({
+      spaces: ['spatial'],
+    });
+
+    viz.cats.cluster_counts = [
+      { name: 4, value: 20 },
+      { name: '5', value: 10 },
+    ];
+    viz.cats.attribute = 'tissue';
+    viz.buttons = { buttons: { spatial: {}, umap: {} } };
+    viz.show_cell_attribute = () => {};
+    viz.attribute_options = [
+      { value: '', label: 'leiden', kind: null, extra: 1 },
+      { value: 'tissue', label: 'tissue', kind: 'cell' },
+      { value: 'my labels', label: 'my labels', kind: 'labels' },
+    ];
+    viz.img = { he: {} };
+    viz.base_urls = [{ url: 'a', short_label: 'A' }, { url: 'b' }];
+    expect(get_landscape_state(viz, { available: true }).available).toEqual({
+      spaces: ['spatial', 'umap'],
+      datasets: ['A', 'DS-2'],
+      clusters: {
+        attribute: 'tissue',
+        names: ['4', '5'],
+        total: 2,
+        truncated: false,
+      },
+      cell_attributes: [
+        { value: '', label: 'leiden', kind: null },
+        { value: 'tissue', label: 'tissue', kind: 'cell' },
+        { value: 'my labels', label: 'my labels', kind: 'labels' },
+      ],
+      image_sources: ['primary', 'he'],
+    });
+
+    viz.cats.cluster_counts = Array.from({ length: 250 }, (_, i) => ({
+      name: `c${i}`,
+    }));
+    const { clusters } = get_landscape_state(viz, {
+      available: true,
+    }).available;
+    expect(clusters.names).toHaveLength(200);
+    expect(clusters.total).toBe(250);
+    expect(clusters.truncated).toBe(true);
+  });
+
   test('clusters select exactly (no toggling) and clear genes and cells', async () => {
     const shims = make_shims();
     const { apply_landscape_state } = load_landscape_state(shims);
@@ -199,6 +309,24 @@ describe('landscape state', () => {
     expect(viz_state.current_view_state).toEqual(viz_state.initial_view_state);
   });
 
+  test('a view change keeps what it leaves out, and rotates only an orbit view', () => {
+    const { moved_view } = load_landscape_state(make_shims());
+    const viz_state = make_viz_state();
+    viz_state.current_view_state = { target: [1, 2, 0], zoom: -3 };
+    expect(moved_view(viz_state, { zoom: -1 })).toEqual({
+      target: [1, 2, 0],
+      zoom: -1,
+    });
+    expect(
+      moved_view(viz_state, { target: [7, 8], rotationOrbit: 40 })
+    ).toEqual({ target: [7, 8, 0], zoom: -3 });
+    // The view it is given is left as it was.
+    expect(viz_state.current_view_state).toEqual({
+      target: [1, 2, 0],
+      zoom: -3,
+    });
+  });
+
   test('zoom_to needs the spatial view and matching cells', async () => {
     const { apply_landscape_state } = load_landscape_state(make_shims());
     const viz_state = make_viz_state();
@@ -214,6 +342,117 @@ describe('landscape state', () => {
         zoom_to: { clusters: ['4'] },
       })
     ).rejects.toThrow('spatial view');
+  });
+});
+
+describe('apply_landscape_state: dataset', () => {
+  const several = () => {
+    const viz_state = make_viz_state();
+    viz_state.base_urls = [
+      { url: 'a', label: 'Section A', short_label: 'A' },
+      { url: 'b', label: 'Section B', short_label: 'B' },
+      { url: 'c' },
+      { url: 'd', label: 'Section B', short_label: 'B2' },
+    ];
+    viz_state.obs_store.current_dataset_index = observable(0);
+    return viz_state;
+  };
+  // Showing a dataset replaces its cells: c7 is only in the second one.
+  const context = (viz_state, order = []) => ({
+    layers_obj: {},
+    update_view_state: jest.fn(),
+    size: {},
+    show_dataset: jest.fn(async (index) => {
+      order.push(`dataset ${index}`);
+      viz_state.obs_store.current_dataset_index.set(index);
+      viz_state.cats.cell_name_to_index_map = new Map([['c7', 0]]);
+    }),
+  });
+
+  test('a saved view names the dataset shown, of several', () => {
+    const { get_landscape_replay_state } = load_landscape_state(make_shims());
+    const viz_state = make_viz_state();
+    expect('dataset' in get_landscape_replay_state(viz_state)).toBe(false);
+    Object.assign(viz_state, several());
+    viz_state.obs_store.current_dataset_index = observable(2);
+    expect(get_landscape_replay_state(viz_state).dataset).toBe(2);
+  });
+
+  test('shows the dataset first: the other settings are about it', async () => {
+    const shims = make_shims();
+    const { apply_landscape_state } = load_landscape_state(shims);
+    const viz_state = several();
+    const order = [];
+    shims.force_set_selected_cats.mockImplementation(() =>
+      order.push('clusters')
+    );
+    const using = context(viz_state, order);
+    const done = await apply_landscape_state(viz_state, using, {
+      clusters: ['4'],
+      selected_cells: ['c7'],
+      dataset: 'B',
+    });
+    expect(using.show_dataset).toHaveBeenCalledWith(1);
+    expect(order[0]).toBe('dataset 1');
+    expect(order).toContain('clusters');
+    expect(done[0]).toBe('dataset -> B');
+  });
+
+  test('takes a position, and does nothing for the dataset shown', async () => {
+    const { apply_landscape_state } = load_landscape_state(make_shims());
+    const viz_state = several();
+    const using = context(viz_state);
+    expect(
+      await apply_landscape_state(viz_state, using, { dataset: 2 })
+    ).toEqual(['dataset -> DS-3']);
+    expect(using.show_dataset).toHaveBeenLastCalledWith(2);
+    using.show_dataset.mockClear();
+    expect(
+      await apply_landscape_state(viz_state, using, { dataset: 2 })
+    ).toEqual([]);
+    expect(
+      await apply_landscape_state(viz_state, using, { dataset: 'DS-3' })
+    ).toEqual([]);
+    expect(using.show_dataset).not.toHaveBeenCalled();
+    // One dataset: its own position is the only one there is.
+    const single = make_viz_state();
+    single.base_urls = [{ url: 'a' }];
+    expect(
+      await apply_landscape_state(single, context(single), { dataset: 0 })
+    ).toEqual([]);
+  });
+
+  test('a dataset it does not have, or cannot tell apart, is an error', async () => {
+    const { apply_landscape_state } = load_landscape_state(make_shims());
+    const viz_state = several();
+    const using = context(viz_state);
+    const apply = (dataset) =>
+      apply_landscape_state(viz_state, using, { dataset });
+    await expect(apply('Z')).rejects.toThrow(
+      'the Landscape has no dataset "Z"; its datasets are: "A", "B", "DS-3", "B2"'
+    );
+    await expect(apply(4)).rejects.toThrow("not one of the Landscape's 4");
+    await expect(apply(-1)).rejects.toThrow("not one of the Landscape's 4");
+    await expect(apply(1.5)).rejects.toThrow(
+      "a dataset's name or its position"
+    );
+    await expect(apply(null)).rejects.toThrow(
+      "a dataset's name or its position"
+    );
+    // A full label names its dataset where no short name does.
+    expect(await apply('Section A')).toEqual([]);
+    await expect(apply('Section B')).rejects.toThrow(
+      'several datasets are named "Section B"'
+    );
+    expect(using.show_dataset).not.toHaveBeenCalled();
+    // Somewhere that cannot switch (no dataset menu or focus to use).
+    await expect(
+      apply_landscape_state(
+        viz_state,
+        { layers_obj: {}, update_view_state: jest.fn(), size: {} },
+        { dataset: 'B' }
+      )
+    ).rejects.toThrow('cannot switch datasets');
   });
 });
 
@@ -516,4 +755,143 @@ test('a 2D view at a custom zoom round-trips without camera rotation', async () 
       view: { ...saved.view, rotationX: 30 },
     })
   ).rejects.toThrow('Camera rotation requires an orbit view');
+});
+
+describe('pick: what the Landscape draws at a place in its view', () => {
+  const { pick_layer_ids, picked_object } = load_landscape_state(make_shims());
+  const drawn = [
+    { id: 'image-layer' },
+    [{ id: 'path-layer-0' }, { id: 'path-layer-1' }],
+    { id: 'cell-layer' },
+    null,
+    { id: 'trx-layer' },
+  ];
+
+  test('looks among every layer, or the ones named', () => {
+    expect(pick_layer_ids(drawn)).toBeUndefined();
+    expect(pick_layer_ids(drawn, ['transcripts'])).toEqual(['trx-layer']);
+    expect(pick_layer_ids(drawn, ['cells'])).toEqual([
+      'path-layer-0',
+      'path-layer-1',
+      'cell-layer',
+    ]);
+    expect(pick_layer_ids(drawn, ['cells', 'transcripts'])).toHaveLength(4);
+    // Named, and not drawn: nothing to look among.
+    expect(pick_layer_ids([{ id: 'image-layer' }], ['transcripts'])).toEqual(
+      []
+    );
+    expect(() => pick_layer_ids(drawn, ['nuclei'])).toThrow(
+      'unknown layer(s) to pick from: nuclei; supported: transcripts, cells'
+    );
+  });
+
+  const viz_state = {
+    genes: {
+      trx_gene_ids: [7, 3, 7],
+      g_nameMapping_inv: { 3: 'NPHS2', 7: 'UMOD' },
+    },
+    cats: {
+      polygon_cell_names: ['cell-a', 'cell-b'],
+      cell_names_array: ['cell-a', 'cell-b', 'cell-c'],
+    },
+  };
+  const asked = { x: 100, y: 50, height: 800 };
+
+  test('nothing drawn there', () => {
+    expect(picked_object(viz_state, null, asked)).toBeNull();
+    expect(picked_object(viz_state, { layer: null, index: -1 }, asked)).toBe(
+      null
+    );
+    expect(
+      picked_object(viz_state, { layer: { id: 'trx-layer' }, index: -1 }, asked)
+    ).toBeNull();
+  });
+
+  test('a transcript is named by its gene, a cell by its name', () => {
+    expect(
+      picked_object(viz_state, { layer: { id: 'trx-layer' }, index: 1 }, asked)
+    ).toEqual({ layer: 'transcripts', name: 'NPHS2', x: 100, y: 50 });
+    expect(
+      picked_object(
+        viz_state,
+        { layer: { id: 'path-layer-1' }, index: 1 },
+        asked
+      )
+    ).toMatchObject({ layer: 'cells', name: 'cell-b' });
+    expect(
+      picked_object(viz_state, { layer: { id: 'cell-layer' }, index: 2 }, asked)
+    ).toMatchObject({ layer: 'cells', name: 'cell-c' });
+    // Another layer keeps its own id, and has no name.
+    expect(
+      picked_object(viz_state, { layer: { id: 'nbhd-layer' }, index: 0 }, asked)
+    ).toMatchObject({ layer: 'nbhd-layer', name: '' });
+  });
+
+  test('a transcript or a dot is found at its middle', () => {
+    // Points 0 and 1, at [10, 20] and [30, 40] in the layer's own
+    // coordinates; the layer says where on screen it draws a place.
+    const layer = {
+      id: 'trx-layer',
+      props: {
+        data: {
+          attributes: {
+            getPosition: { value: new Float32Array([10, 20, 30, 40]), size: 2 },
+          },
+        },
+      },
+      project: jest.fn(([x, y]) => [x * 2 + 0.25, y * 2 + 0.75]),
+    };
+    // Found at its edge, a few pixels from where the pick looked.
+    const info = { layer, index: 1, pixelRatio: 2, devicePixel: [118, 636] };
+    expect(picked_object(viz_state, info, asked)).toEqual({
+      layer: 'transcripts',
+      name: 'NPHS2',
+      x: 60.25,
+      y: 80.75,
+    });
+    expect(layer.project).toHaveBeenCalledWith([30, 40]);
+    // In a view that does not start at the canvas's corner.
+    expect(
+      picked_object(viz_state, { ...info, viewport: { x: 100, y: 5 } }, asked)
+    ).toMatchObject({ x: 160.25, y: 85.75 });
+    // A layer that cannot say: the pixel it was found at.
+    layer.project.mockImplementation(() => {
+      throw new Error('not drawn');
+    });
+    expect(picked_object(viz_state, info, asked)).toMatchObject({
+      x: 59,
+      y: 81.5,
+    });
+  });
+
+  test('otherwise where it was found: the place a pick looks at that same pixel', () => {
+    // deck.gl looks at device pixel [round(x * ratio), height - 1 -
+    // round(y * ratio)] for a place x, y: its rows count from the bottom.
+    const device = (x, y, ratio, height) => [
+      Math.round(x * ratio),
+      height - 1 - Math.round(y * ratio),
+    ];
+    for (const ratio of [1, 2]) {
+      const height = 400 * ratio;
+      // Found a few pixels from where the pick looked (within its radius).
+      const devicePixel = device(103, 47, ratio, height);
+      const found = picked_object(
+        viz_state,
+        {
+          layer: { id: 'trx-layer' },
+          index: 0,
+          pixelRatio: ratio,
+          devicePixel,
+        },
+        { x: 100, y: 50, height }
+      );
+      expect(found).toEqual({
+        layer: 'transcripts',
+        name: 'UMOD',
+        x: 103,
+        y: 47,
+      });
+      expect(device(found.x, found.y, ratio, height)).toEqual(devicePixel);
+    }
+  });
 });

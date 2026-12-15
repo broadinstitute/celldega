@@ -202,7 +202,7 @@ report, as the [example notebooks](../examples/index.md) on this site are; see
 
 The screenshot shows the hosted pancreas DegaFiles with the
 [hosted Scanpy AnnData](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/blob/main/Xenium_V1_human_Pancreas_FFPE_outs.h5ad)
-for this dataset, captured with Celldega 0.28.0 using
+for this dataset, captured with Celldega 0.30.0 using
 [`scripts/docs_screenshots/capture.py`](https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots).
 The code on this page was run with Celldega 0.28.0 on the 10x output bundle.
 Data: 10x Genomics, FFPE Human Pancreas with Xenium Multimodal Cell Segmentation.

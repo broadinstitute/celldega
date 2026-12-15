@@ -366,7 +366,7 @@ describe('the demo of the Atera kidney Landscape', () => {
     // Expression coloring, not identities.
     expect(captions[1]).toBe(
       'Cells turn red by their summed expression: this colors cells by ' +
-        'what they express, it does not name the cell clusters'
+        'what they express'
     );
     expect(captions[2]).toMatch(/transcripts show within the cell boundaries/);
   });

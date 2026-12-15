@@ -319,8 +319,7 @@ export const atera_kidney_demo = (el) => {
         await caption;
         await demo.say(
           'Cells turn red by their summed expression:\n' +
-            'this colors cells by what they express,\n' +
-            'it does not name the cell clusters',
+            'this colors cells by what they express',
           4400
         );
         caption = demo.say(

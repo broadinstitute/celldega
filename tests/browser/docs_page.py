@@ -27,6 +27,12 @@ DEMO = """(selector) => {
       && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
   };
   const lines = [...caption.querySelectorAll('text')];
+  // A part of the demo's bar that is drawn, within the visualization.
+  const drawn = (name) => {
+    const node = el.querySelector('.viz-demo-' + name);
+    return getComputedStyle(node).display !== 'none' && within(node);
+  };
+  const play = el.querySelector('.viz-demo-play');
   return {
     demo: el.demo.state(),
     counter: el.querySelector('.viz-demo-counter').textContent,
@@ -47,7 +53,11 @@ DEMO = """(selector) => {
       .map((child) => child.hasAttribute('inert')),
     blocker: el.querySelector('.viz-demo-blocker').style.display,
     busy: el.getAttribute('aria-busy'),
-    play_shown: el.querySelector('.viz-demo-play').style.opacity !== '0',
+    // The large play button (until a demo has played), and after it the small
+    // Replay button, with its timeline while pointed at.
+    play_shown: play.style.opacity !== '0' && play.style.display !== 'none',
+    replay: drawn('replay'),
+    timeline: drawn('progress'),
     active: name(document.activeElement),
     path: location.pathname,
   };
@@ -194,11 +204,20 @@ class DocsPage:
 
     # --- a person's input -------------------------------------------------------
     def part(self, name: str):
-        """A part of the demo: ``play``, ``pause``, ``stop``, ``bar``..."""
+        """A part of the demo: ``play``, ``replay``, ``pause``, ``stop``, ``bar``..."""
         return self.page.locator(f"{self.selector} .viz-demo-{name}")
 
     def press_play(self) -> None:
-        self.part("play").click()
+        """Start the demo as a visitor does: with the large play button, or with
+        Replay once a demo has played (the large button is gone then)."""
+        large = self.page.evaluate(
+            """(selector) => {
+              const play = document.querySelector(selector).querySelector('.viz-demo-play');
+              return play.style.opacity !== '0' && play.style.display !== 'none';
+            }""",
+            self.selector,
+        )
+        self.part("play" if large else "replay").click()
 
     def in_view(self) -> None:
         """Scroll the page so the whole visualization is on screen: a click of a

@@ -450,7 +450,11 @@ All notable changes to Celldega are documented here. This project follows
   **Pause** holds the demo where it is (caption, camera move, loading,
   progress) and **Resume** goes on from there; the × alone stops it (a click on
   the view or Escape does not) and gives back the view from before the demo.
-  Both buttons work from the keyboard.
+  Both buttons work from the keyboard. The large play button is gone once
+  pressed: after a demo, a small **Replay** button at the lower right of the
+  view plays it again, and pointing at it (or reaching it with the keyboard)
+  unfolds the sections beside it, where a click on one plays the demo from
+  there.
 - **The Landscape demo and the landing page show the Atera kidney section:**
   the Landscape guide's demo, about two minutes long, goes from the whole
   tissue to transcripts and cell boundaries (described once they have loaded),

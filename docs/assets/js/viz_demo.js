@@ -2,6 +2,9 @@
 // (https://github.com/MaayanLab/clustergrammer/tree/master/src/demo): a
 // transparent play button over the view. Pressing it plays a script of captions
 // and actions on the visualization itself, then gives the view back as it was.
+// The large button is an invitation: once pressed it is gone for good, and
+// after the demo a small Replay button at the lower right of the view plays it
+// again.
 //
 //   add_demo(el, viz, [
 //     async (demo) => {
@@ -15,7 +18,11 @@
 //
 // A script is a list of steps; a bar along the bottom of the view grows a
 // segment a step, with a Pause button (Resume, once paused) and an × that
-// stops the demo. A dot, like a cursor, shows each click, drag, pan and zoom
+// stops the demo. Once a demo has played, what is left of the bar is the
+// Replay button, at the lower right of the view; pointing at it (or reaching it
+// with the keyboard) unfolds the timeline beside it, where a click on a segment
+// plays the demo from that step. A dot, like a cursor, shows each click, drag,
+// pan and zoom
 // where a person would make it. `viz` is what a standalone entry point returns
 // (celldega.clustergram, ...): the demo drives it with `apply_state`, the same
 // settings a saved view holds, so a script names what to show, not where to
@@ -55,6 +62,12 @@ const DOT_REST_MS = 1200;
 // step ends.
 const BAR_HEIGHT = 34;
 const STEP_GUESS_MS = 9000;
+// After a demo, the bar is as wide as its Replay button; with its timeline
+// unfolded, this wide (the view's width, in a narrower view).
+const REPLAY_BAR_WIDTH = 90;
+const TIMELINE_BAR_WIDTH = 300;
+// How long after a tap the mouse events a browser makes of it may come.
+const TAP_MOUSE_MS = 1500;
 // A dragged slider moves in steps this far apart.
 const DRAG_FRAME_MS = 40;
 // An outline around what a caption is about (demo.outline).
@@ -152,9 +165,11 @@ const pointer = (type) =>
  * @param {HTMLElement} [options.frame] - What the button, captions and bar are
  *   placed over (the inset taken from it): by default the largest canvas in
  *   `el`; `el` itself for a demo across several linked views.
- * @returns {{play: () => Promise<void>, pause: () => void, resume: () => void,
- *   stop: () => void, remove: () => void, state: () => string}} `state()` is
- *   'idle', 'playing', 'paused' or 'restoring' (the view being put back).
+ * @returns {{play: (from?: number) => Promise<void>, pause: () => void,
+ *   resume: () => void, stop: () => void, remove: () => void,
+ *   state: () => string}} `play(from)` plays the demo from the step at that
+ *   index (from the first without one). `state()` is 'idle', 'playing',
+ *   'paused' or 'restoring' (the view being put back).
  */
 export const add_demo = (
   el,
@@ -203,7 +218,8 @@ export const add_demo = (
   });
 
   // How far the demo has got, a segment a step, a button to pause it and an ×
-  // to stop it: drawn as the captions are, heavy black on a white band.
+  // to stop it: drawn as the captions are, heavy black on a white band. After
+  // a demo, the button that plays it again (see dress_bar).
   const bar = document.createElement('div');
   bar.className = 'viz-demo-bar';
   bar.setAttribute('role', 'group');
@@ -215,9 +231,7 @@ export const add_demo = (
     alignItems: 'center',
     gap: '12px',
     height: `${BAR_HEIGHT}px`,
-    padding: '0 6px 0 14px',
     boxSizing: 'border-box',
-    background: 'rgba(255, 255, 255, 0.9)',
     fontFamily: FONT,
     fontWeight: '900',
     fontSize: '16px',
@@ -255,25 +269,37 @@ export const add_demo = (
     textAlign: 'right',
     fontVariantNumeric: 'tabular-nums',
   });
-  // Pause, and once paused Resume: labeled with the word.
-  const pause_button = document.createElement('button');
-  pause_button.className = 'viz-demo-pause';
-  pause_button.type = 'button';
-  Object.assign(pause_button.style, {
-    flex: '0 0 auto',
-    minWidth: '78px',
-    height: '24px',
-    padding: '0 8px',
-    border: '2px solid black',
-    borderRadius: '3px',
-    background: 'white',
-    color: 'black',
-    fontFamily: FONT,
-    fontWeight: '900',
-    fontSize: '13px',
-    lineHeight: '1',
-    cursor: 'pointer',
-  });
+  // A button of the bar, labeled with a word.
+  const bar_button = (name) => {
+    const made = document.createElement('button');
+    made.className = name;
+    made.type = 'button';
+    Object.assign(made.style, {
+      flex: '0 0 auto',
+      minWidth: '78px',
+      height: '24px',
+      padding: '0 8px',
+      border: '2px solid black',
+      borderRadius: '3px',
+      background: 'white',
+      color: 'black',
+      fontFamily: FONT,
+      fontWeight: '900',
+      fontSize: '13px',
+      lineHeight: '1',
+      cursor: 'pointer',
+    });
+    return made;
+  };
+  // Plays the demo again, once it has played (the large play button is gone
+  // then): in the bar while no demo plays, where Pause is while one does.
+  const replay_button = bar_button('viz-demo-replay');
+  replay_button.textContent = 'Replay';
+  replay_button.title = 'Play the demo again';
+  replay_button.setAttribute('aria-label', replay_button.title);
+  let played = false;
+  // Pause, and once paused Resume.
+  const pause_button = bar_button('viz-demo-pause');
   const label_pause = (paused) => {
     pause_button.textContent = paused ? 'Resume' : 'Pause';
     pause_button.title = paused
@@ -302,7 +328,7 @@ export const add_demo = (
     padding: '0 6px 3px',
     cursor: 'pointer',
   });
-  bar.append(segments, counter, pause_button, close, tip);
+  bar.append(segments, counter, replay_button, pause_button, close, tip);
   el.append(blocker, svg, bar);
   // The demo's own parts of the element: the rest is the visualization.
   const own = [blocker, svg, bar];
@@ -333,14 +359,89 @@ export const add_demo = (
       height: view.height - (inset.top || 0) - (inset.bottom || 0),
     };
   };
+  // The bar after a demo: its timeline shows while the pointer is on the bar,
+  // or the keyboard is.
+  let pointed = false;
+  let keyed = false;
+  const keyboard_within = () => {
+    try {
+      return Boolean(bar.querySelector(':focus-visible'));
+    } catch {
+      return bar.contains(document.activeElement);
+    }
+  };
+  // The bar: along the bottom of the view while a demo plays; after one, at
+  // its lower right, as small as it can be, so that the view shows beside it.
   const place_bar = () => {
     const { left, top, width, height } = canvas_box();
+    const unfolded = pointed || keyed;
+    const wide = run
+      ? width
+      : Math.min(width, unfolded ? TIMELINE_BAR_WIDTH : REPLAY_BAR_WIDTH);
     Object.assign(bar.style, {
-      left: `${left}px`,
+      left: `${left + width - wide}px`,
       top: `${top + height - BAR_HEIGHT}px`,
-      width: `${width}px`,
+      width: `${wide}px`,
     });
   };
+  // What the bar holds. While a demo plays: the timeline, how far the demo has
+  // got, Pause and the ×, on a white band. After one: Replay alone, and the
+  // timeline on a band beside it when pointed at. Before the first: nothing
+  // (the large play button is the way in).
+  const dress_bar = () => {
+    const playing = Boolean(run);
+    const unfolded = playing || pointed || keyed;
+    bar.style.display = playing || played ? 'flex' : 'none';
+    const [come, go] = playing
+      ? [[counter, pause_button, close], [replay_button]]
+      : [[replay_button], [counter, pause_button, close]];
+    come.forEach((part) => {
+      part.style.display = '';
+    });
+    // The keyboard, on a button that goes, moves to the one in its place
+    // first: Replay becomes Pause, and Pause or the × becomes Replay.
+    if (go.includes(document.activeElement))
+      (playing ? pause_button : replay_button).focus({ preventScroll: true });
+    go.forEach((part) => {
+      part.style.display = 'none';
+    });
+    segments.style.display = unfolded ? 'flex' : 'none';
+    Object.assign(bar.style, {
+      padding: unfolded ? '0 6px 0 14px' : '0 6px',
+      background: unfolded ? 'rgba(255, 255, 255, 0.9)' : 'transparent',
+      borderTopLeftRadius: playing ? '0' : '4px',
+    });
+    if (!unfolded) tip.style.display = 'none';
+    place_bar();
+  };
+  // A tap is not pointing: the mouse events a browser makes of one are passed
+  // over, or the timeline would stay unfolded on a phone, with nothing to
+  // move off it.
+  let tapped_at = -Infinity;
+  bar.addEventListener(
+    'touchstart',
+    () => {
+      tapped_at = performance.now();
+    },
+    { passive: true }
+  );
+  bar.addEventListener('mouseenter', () => {
+    if (performance.now() - tapped_at < TAP_MOUSE_MS) return;
+    pointed = true;
+    dress_bar();
+  });
+  bar.addEventListener('mouseleave', () => {
+    pointed = false;
+    dress_bar();
+  });
+  bar.addEventListener('focusin', () => {
+    keyed = keyboard_within();
+    dress_bar();
+  });
+  bar.addEventListener('focusout', (event) => {
+    keyed = keyed && bar.contains(event.relatedTarget);
+    dress_bar();
+  });
   // A segment for each step: done ones full, the playing one growing. Each
   // plays its step when clicked, and names it when pointed at.
   const fills = steps.map((step, index) => {
@@ -380,13 +481,16 @@ export const add_demo = (
       const box = segment.getBoundingClientRect();
       const half = tip.offsetWidth / 2;
       const x = box.left - bar_box.left + box.width / 2;
-      tip.style.left = `${Math.min(Math.max(x, half + 4), bar_box.width - half - 4)}px`;
+      // Within the view: left of a bar that does not span it, where need be.
+      const room = bar.offsetLeft - canvas_box().left;
+      tip.style.left = `${Math.min(Math.max(x, half + 4 - room), bar_box.width - half - 4)}px`;
     };
     segment.addEventListener('mouseenter', () => point_at(true));
     segment.addEventListener('mouseleave', () => point_at(false));
     segment.addEventListener('focus', () => point_at(true));
     segment.addEventListener('blur', () => point_at(false));
-    segment.addEventListener('click', () => jump(index));
+    // To that step of the demo playing; after a demo, plays it from that step.
+    segment.addEventListener('click', () => (run ? jump(index) : play(index)));
     return fill;
   });
   // One demo at a time. Its clock stands still while it is paused, so that a
@@ -475,19 +579,24 @@ export const add_demo = (
     triangle.style.opacity = on ? '1' : '0.5';
     triangle.style.fill = on ? 'red' : 'black';
   };
-  // Scrolling over the button zooms the view under it, as anywhere else.
-  button.addEventListener(
-    'wheel',
-    (event) => {
-      button.style.pointerEvents = 'none';
-      const below = document.elementFromPoint(event.clientX, event.clientY);
-      button.style.pointerEvents = 'all';
-      if (!below || below === event.target) return;
-      event.preventDefault();
-      below.dispatchEvent(new WheelEvent('wheel', event));
-    },
-    { passive: false }
-  );
+  // Scrolling over the button, or over the bar while no demo plays, zooms the
+  // view under it, as anywhere else.
+  const scroll_through = (part, shown) =>
+    part.addEventListener(
+      'wheel',
+      (event) => {
+        if (run) return;
+        part.style.pointerEvents = 'none';
+        const below = document.elementFromPoint(event.clientX, event.clientY);
+        part.style.pointerEvents = shown;
+        if (!below || below === event.target) return;
+        event.preventDefault();
+        below.dispatchEvent(new WheelEvent('wheel', event));
+      },
+      { passive: false }
+    );
+  scroll_through(button, 'all');
+  scroll_through(bar, '');
   button.addEventListener('mouseenter', () => lit(true));
   button.addEventListener('mouseleave', () => lit(false));
   button.addEventListener('focus', () => lit(true));
@@ -1392,8 +1501,12 @@ export const add_demo = (
     await demo.apply(view ? rest : defined(initial));
   };
 
-  const play = async () => {
+  // Plays the demo: from its first step, or from the step at index `from` (a
+  // segment of the timeline clicked while no demo played).
+  const play = async (from = 0) => {
     if (run) return;
+    const first =
+      Number.isInteger(from) && from > 0 && from < steps.length ? from : 0;
     run = {
       stopped: false,
       paused: false,
@@ -1411,17 +1524,19 @@ export const add_demo = (
     const starts = [];
     const before = viz.get_replay_state();
     // The focus was on the play button (pressed, or clicked): it goes to Pause,
-    // within reach of the ×, and the hidden play button leaves the tab order.
+    // within reach of the ×, as it does from Replay (see dress_bar). The large
+    // play button leaves the tab order, and the page: it was an invitation,
+    // and it has been taken.
     const from_button = button.contains(document.activeElement);
     let completed = false;
+    played = true;
     show_button(false);
     lit(false);
     button.setAttribute('tabindex', '-1');
     lock();
-    place_bar();
-    progress(0);
+    progress(first);
     label_pause(false);
-    bar.style.display = 'flex';
+    dress_bar();
     requestAnimationFrame(() => {
       bar.style.opacity = '1';
     });
@@ -1429,7 +1544,7 @@ export const add_demo = (
     try {
       await sleep(BUTTON_FADE_MS);
       await start_over();
-      let index = 0;
+      let index = first;
       while (index < steps.length) {
         progress(index, true);
         starts[index] = starts[index] || viz.get_replay_state();
@@ -1484,40 +1599,50 @@ export const add_demo = (
       } catch (error) {
         console.warn('[demo] could not restore the view', error);
       }
-      const had_focus = bar.contains(document.activeElement);
       run.scrolled.forEach(([left, top], box) => {
         box.scrollLeft = left;
         box.scrollTop = top;
       });
       run = null;
       unlock();
-      bar.style.display = 'none';
+      // What is left of the bar: Replay, at the right where Pause was (the
+      // keyboard goes to it from Pause or the ×), and a timeline empty again.
+      // The large play button does not come back.
       label_pause(false);
-      button.setAttribute('tabindex', '0');
-      place_button();
-      show_button(true);
-      // The keyboard goes back to where the demo was started from.
-      if (had_focus) button.focus?.({ preventScroll: true });
+      progress(0);
+      dress_bar();
+      bar.style.opacity = '1';
+      button.style.display = 'none';
     }
   };
 
-  button.addEventListener('click', play);
+  button.addEventListener('click', () => play());
   button.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       play();
     }
   });
+  replay_button.addEventListener('click', () => play());
   pause_button.addEventListener('click', () =>
     run?.paused ? resume() : pause()
   );
   close.addEventListener('click', stop);
+  // The view may change size while the element keeps its own.
   const resized = new ResizeObserver(() => {
     place_button();
     place_bar();
   });
   resized.observe(el);
+  const view_el =
+    frame ||
+    [...el.querySelectorAll('canvas')].sort(
+      (a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight
+    )[0];
+  if (view_el && view_el !== el) resized.observe(view_el);
   place_button();
+  progress(0);
+  dress_bar();
 
   return {
     play,

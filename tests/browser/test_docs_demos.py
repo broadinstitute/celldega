@@ -1,7 +1,7 @@
 """The docs' guided demos, on the pages a visitor gets (the site built with
 ``mkdocs build``): the Atera kidney Landscape's demo on the Landscape guide and on
-the landing page, at desktop and phone widths, and the lock, Pause and stop button of every
-demo. A real mouse and keyboard stand in for the visitor.
+the landing page, at desktop and phone widths, and the lock, Pause, stop button and Replay
+of every demo. A real mouse and keyboard stand in for the visitor.
 
 The Landscape guide's tests share one page and run in order: the first ones follow
 one play of the demo from its play button to its end.
@@ -134,7 +134,9 @@ def test_a_failed_expression_request_is_not_kept_and_the_gene_loads_when_asked_a
 
 def test_the_play_button_starts_a_demo_that_takes_the_landscape_from_the_visitor(guide):
     before = guide.probe()
-    assert before["demo"] == "idle" and unlocked(before) and before["play_shown"]
+    assert before["demo"] == "idle" and unlocked(before)
+    # The large play button, and nothing else of the demo over the view.
+    assert before["play_shown"] and not before["replay"] and not before["timeline"]
     assert [topic.split(". ", 1)[1] for topic in before["topics"]] == TOPICS
     assert before["zoom"] == -6.5 and at(before, OVERVIEW)
 
@@ -352,7 +354,7 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     # The search: typed with commas, then to where the genes are strongest.
     search = part(7)
     assert any(probe["search"] == "TRAC, CD8A" for probe in search)
-    named = said(search, "it does not name the cell clusters")[0]
+    named = said(search, "this colors cells by what they express")[0]
     assert named["color_by"] == "TRAC + CD8A" and at(named, OVERVIEW)
     assert named["genes"] == ["TRAC", "CD8A"]
     close = said(search, "transcripts show within the cell boundaries")[-1]
@@ -374,7 +376,10 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     assert seen[-1]["demo"] == "idle"
     guide.wait_caption_gone()
     end = guide.probe()
-    assert end["demo"] == "idle" and unlocked(end) and end["play_shown"]
+    assert end["demo"] == "idle" and unlocked(end)
+    # The large play button is gone: a small Replay button is what is left.
+    assert not end["play_shown"] and end["replay"]
+    assert guide.page.get_by_role("button", name="Play the demo again").is_visible()
     assert at(end, OVERVIEW) and end["zoom"] == -6.5
     assert end["color_by"] == "cluster" and end["clusters"] == [] and end["genes"] == []
     assert end["outlines"] == 0 and end["caption"] == "" and end["dapi"] == start["dapi"]
@@ -449,8 +454,10 @@ def test_the_x_stops_a_playing_demo_and_gives_back_the_view_from_before_it(guide
     guide.wait_caption_gone()
 
     after = guide.probe()
-    assert unlocked(after) and after["play_shown"] and after["caption"] == ""
-    assert after["outlines"] == 0 and after["active"] == "viz-demo-play"
+    assert unlocked(after) and after["caption"] == "" and after["outlines"] == 0
+    # The keyboard is on Replay, and with it there the timeline is in reach.
+    assert not after["play_shown"] and after["replay"] and after["timeline"]
+    assert after["active"] == "viz-demo-replay"
     assert same_view(guide.replay_state(), before)
     # The Landscape stayed locked until the view was back.
     restored = guide.page.evaluate("() => window.__changes[window.__changes.length - 1]")
@@ -468,7 +475,7 @@ def test_the_x_stops_a_paused_demo(guide):
     guide.part("stop").click()
     guide.wait_demo("idle", timeout=30)
     after = guide.probe()
-    assert unlocked(after) and after["play_shown"] and after["pause"] == "Pause"
+    assert unlocked(after) and after["replay"] and not after["play_shown"]
     assert same_view(guide.replay_state(), before)
 
     # The Landscape is the visitor's again.
@@ -479,6 +486,55 @@ def test_the_x_stops_a_paused_demo(guide):
         f"(el) => el.viz.get_state({{ max_bars: 0 }}).view_state.zoom > {before['view']['zoom'] + 0.1}",
         timeout=10,
     )
+    assert guide.errors() == []
+
+
+# --- Replay, and its timeline ---------------------------------------------------------
+
+
+def test_replay_is_all_that_is_left_and_its_timeline_plays_from_a_section(guide):
+    """After a demo: a small Replay button at the lower right of the view. Pointing
+    at it unfolds the timeline, and a click on a section plays the demo from it."""
+    before = guide.replay_state()
+    guide.in_view()
+    box = guide.canvas_box()
+    # The pointer on the view, and the keyboard off the demo's buttons.
+    guide.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    guide.page.evaluate("() => document.activeElement?.blur()")
+    alone = guide.probe()
+    assert alone["replay"] and not alone["timeline"] and not alone["play_shown"]
+    # Small, in the lower right corner of the view, clear of the scale bar.
+    replay = guide.part("replay").bounding_box()
+    bar = guide.part("bar").bounding_box()
+    assert bar["width"] <= 100 and bar["height"] <= 40
+    assert abs(bar["x"] + bar["width"] - (box["x"] + box["width"])) <= 1
+    assert abs(bar["y"] + bar["height"] - (box["y"] + box["height"])) <= 1
+    assert replay["x"] > box["x"] + box["width"] / 2
+
+    guide.part("replay").hover()
+    assert guide.probe()["timeline"]
+    # The button stays where it was: the timeline unfolds to its left.
+    unfolded = guide.part("bar").bounding_box()
+    assert unfolded["width"] > 2 * bar["width"]
+    assert abs(unfolded["x"] + unfolded["width"] - (bar["x"] + bar["width"])) <= 1
+    assert abs(guide.part("replay").bounding_box()["x"] - replay["x"]) <= 1
+    section = guide.page.locator(f"{guide.selector} .viz-demo-progress button").nth(2)
+    section.hover()
+    assert guide.part("topic").inner_text() == "3. Bar charts of the viewport"
+    section.click()
+    guide.wait(
+        "(el) => el.demo.state() === 'playing'"
+        " && el.querySelector('.viz-demo-counter').textContent === '3 / 10'",
+        timeout=20,
+    )
+    playing = guide.probe()
+    assert locked(playing) and not playing["replay"] and playing["controls_within"]
+
+    guide.part("stop").click()
+    guide.wait_demo("idle", timeout=30)
+    after = guide.probe()
+    assert unlocked(after) and after["replay"] and not after["play_shown"]
+    assert same_view(guide.replay_state(), before)
     assert guide.errors() == []
 
 
@@ -520,6 +576,7 @@ def test_the_landing_page_plays_the_same_demo(home):
     home.wait_demo("idle", timeout=30)
     after = home.probe()
     assert unlocked(after) and at(after, OVERVIEW) and after["color_by"] == "cluster"
+    assert after["replay"] and not after["play_shown"]
     assert home.errors() == []
 
 
@@ -563,6 +620,10 @@ def test_the_demo_fits_a_narrow_page(docs_site, browser, artifacts, path, select
         after = page.probe()
         assert unlocked(after) and after["outlines"] == 0 and after["panel_scroll"] == 0
         assert at(after, OVERVIEW) and after["zoom"] == shown["zoom"]
+        # Replay, within the page.
+        assert after["replay"] and not after["play_shown"]
+        box = page.part("replay").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= widths[1]
         assert page.errors() == []
     except Exception:
         print(page.failure_notes(f"narrow{path.replace('/', '_')}"))
@@ -584,11 +645,14 @@ def test_the_demo_fits_a_narrow_page(docs_site, browser, artifacts, path, select
         ("/visualizations/landscape-clustergram-enrich/", ".linked-example"),
     ],
 )
-def test_every_demo_locks_its_views_pauses_and_stops(docs_site, browser, artifacts, path, selector):
+def test_every_demo_locks_its_views_pauses_stops_and_replays(
+    docs_site, browser, artifacts, path, selector
+):
     page = DocsPage(browser, docs_site, path, selector, artifacts=artifacts, landscape=False)
     try:
         before = page.probe()
         assert before["demo"] == "idle" and unlocked(before) and len(before["inert"]) >= 1
+        assert before["play_shown"] and not before["replay"]
 
         page.press_play()
         page.wait("(el) => getComputedStyle(el.querySelector('.viz-demo-caption')).opacity > 0.5")
@@ -611,7 +675,18 @@ def test_every_demo_locks_its_views_pauses_and_stops(docs_site, browser, artifac
         page.part("stop").click()
         page.wait_demo("idle", timeout=60)
         after = page.probe()
-        assert unlocked(after) and after["play_shown"] and after["outlines"] == 0
+        assert unlocked(after) and after["outlines"] == 0
+        # The large play button does not come back: Replay plays the demo again.
+        assert not after["play_shown"] and after["replay"]
+        page.part("replay").click()
+        page.wait("(el) => getComputedStyle(el.querySelector('.viz-demo-caption')).opacity > 0.5")
+        again = page.probe()
+        assert again["demo"] == "playing" and locked(again) and not again["replay"]
+        assert again["counter"].startswith("1 / ")
+        page.part("stop").click()
+        page.wait_demo("idle", timeout=60)
+        after = page.probe()
+        assert unlocked(after) and after["replay"] and not after["play_shown"]
         assert page.errors() == []
     except Exception:
         print(page.failure_notes(f"demo{path.replace('/', '_')}"))

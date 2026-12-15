@@ -28,7 +28,8 @@ to transcripts and cell boundaries, the bar charts of the current viewport,
 selecting cell clusters and genes, a search for several genes, and a glomerulus, a
 blood vessel and a tubule. While it plays the Landscape takes no input of your
 own; **Pause** holds it until you press **Resume**, and **×** stops it and gives
-back the view you had. Or explore it yourself: scroll to zoom, drag to pan, and
+back the view you had. After the demo, a small **Replay** button at the lower
+right plays it again. Or explore it yourself: scroll to zoom, drag to pan, and
 click a cell cluster or gene. Open a
 [larger view](../../gallery/gallery_atera_kidney.md) in the Gallery.*
 

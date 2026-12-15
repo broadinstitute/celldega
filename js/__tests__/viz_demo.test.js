@@ -3,7 +3,9 @@
 // The docs' guided demos (docs/assets/js/viz_demo.js): while one plays, is
 // paused, or puts the view back, the visualization takes no input; Pause
 // holds the script where it is and Resume goes on from there; the × alone
-// stops it. Played over a stand-in for a visualization, on fake timers.
+// stops it. The large play button is there until a demo has played; after it
+// a small Replay button in the bar plays the demo again. Played over a
+// stand-in for a visualization, on fake timers.
 
 const fs = require('fs');
 const path = require('path');
@@ -115,8 +117,24 @@ const make_demo = (steps, { viz = make_viz(), views = 1 } = {}) => {
       blocker: part('blocker').style.display,
       busy: el.getAttribute('aria-busy'),
     }),
+    // Which of the bar's parts show.
+    bar: () => {
+      const shown = (name) => part(name).style.display !== 'none';
+      return shown('bar')
+        ? ['progress', 'counter', 'replay', 'pause', 'stop'].filter(shown)
+        : [];
+    },
+    large_button: () =>
+      part('play').style.display !== 'none' &&
+      part('play').style.opacity !== '0',
   };
 };
+
+// The bar while a demo plays; after one, Replay alone, and with the pointer or
+// the keyboard on it its timeline too. (Before the first, there is no bar.)
+const PLAYING_BAR = ['progress', 'counter', 'pause', 'stop'];
+const REPLAY_BAR = ['replay'];
+const TIMELINE_BAR = ['progress', 'replay'];
 
 const LOCKED = (views = 1) => ({
   inert: Array(views + 1).fill(true),
@@ -162,7 +180,7 @@ describe('the lock: no input reaches a visualization whose demo plays', () => {
     await settle();
     expect(page.demo.state()).toBe('playing');
     expect(page.locked()).toEqual(LOCKED());
-    expect(page.part('bar').style.display).toBe('flex');
+    expect(page.bar()).toEqual(PLAYING_BAR);
     // The play button is out of reach while its demo plays.
     expect(page.part('play').getAttribute('tabindex')).toBe('-1');
     expect(page.part('play').style.pointerEvents).toBe('none');
@@ -171,9 +189,7 @@ describe('the lock: no input reaches a visualization whose demo plays', () => {
     await played;
     expect(page.demo.state()).toBe('idle');
     expect(page.locked()).toEqual(UNLOCKED());
-    expect(page.part('bar').style.display).toBe('none');
-    expect(page.part('play').getAttribute('tabindex')).toBe('0');
-    expect(page.part('play').style.pointerEvents).toBe('all');
+    expect(page.bar()).toEqual(REPLAY_BAR);
     expect(page.caption()).toBe('');
 
     // Every listener the lock added is removed again.
@@ -349,7 +365,7 @@ describe('the lock: no input reaches a visualization whose demo plays', () => {
     await advance(100);
   });
 
-  test('the keyboard goes to Pause from the play button, and back after', async () => {
+  test('the keyboard goes to Pause from the play button, and to Replay after', async () => {
     const page = make_demo([(demo) => demo.say('One', 60000)]);
     const play_button = page.part('play');
     play_button.focus();
@@ -365,7 +381,206 @@ describe('the lock: no input reaches a visualization whose demo plays', () => {
     page.part('stop').click();
     await advance(100);
     expect(page.demo.state()).toBe('idle');
-    expect(document.activeElement).toBe(play_button);
+    expect(document.activeElement).toBe(page.part('replay'));
+    // With the keyboard on Replay, the timeline is in reach of it.
+    expect(page.bar()).toEqual(TIMELINE_BAR);
+
+    // And from Replay to Pause again.
+    page.part('replay').click();
+    await advance(700);
+    expect(page.demo.state()).toBe('playing');
+    expect(document.activeElement).toBe(page.part('pause'));
+    page.demo.stop();
+    await advance(100);
+    expect(document.activeElement).toBe(page.part('replay'));
+
+    // The keyboard gone from the bar, Replay is all there is of it.
+    page.search.focus();
+    expect(page.bar()).toEqual(REPLAY_BAR);
+  });
+});
+
+describe('the play button, and Replay after it', () => {
+  const point = (page, on) =>
+    page
+      .part('bar')
+      .dispatchEvent(new MouseEvent(on ? 'mouseenter' : 'mouseleave'));
+
+  test('before a demo has played: the large play button, and nothing else', async () => {
+    const page = make_demo([(demo) => demo.say('One', 1000)]);
+    expect(page.large_button()).toBe(true);
+    expect(page.part('play').getAttribute('tabindex')).toBe('0');
+    expect(page.bar()).toEqual([]);
+    // Nothing is locked, and nothing has been asked of the visualization.
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.viz.apply_state).not.toHaveBeenCalled();
+  });
+
+  test('once pressed the large button is gone, and Replay plays the demo again', async () => {
+    const said = [];
+    const page = make_demo([
+      async (demo) => {
+        said.push('one');
+        await demo.say('One', 1000);
+      },
+    ]);
+    page.part('play').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await settle();
+    expect(page.demo.state()).toBe('playing');
+    expect(page.large_button()).toBe(false);
+    expect(page.bar()).toEqual(PLAYING_BAR);
+    await advance(4000);
+    expect(page.demo.state()).toBe('idle');
+
+    // Gone for good: not drawn, not in the tab order.
+    expect(page.part('play').style.display).toBe('none');
+    expect(page.part('play').getAttribute('tabindex')).toBe('-1');
+    expect(page.bar()).toEqual(REPLAY_BAR);
+    const replay = page.part('replay');
+    expect(replay.tagName).toBe('BUTTON');
+    expect(replay.textContent).toBe('Replay');
+    expect(replay.title).toBe('Play the demo again');
+    expect(replay.getAttribute('aria-label')).toBe('Play the demo again');
+
+    replay.click();
+    await settle();
+    expect(page.demo.state()).toBe('playing');
+    expect(page.locked()).toEqual(LOCKED());
+    expect(page.bar()).toEqual(PLAYING_BAR);
+    await advance(4000);
+    expect(page.demo.state()).toBe('idle');
+    expect(said).toEqual(['one', 'one']);
+    expect(page.large_button()).toBe(false);
+    expect(page.bar()).toEqual(REPLAY_BAR);
+  });
+
+  test('a demo stopped with the × leaves Replay too', async () => {
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    page.demo.play();
+    await advance(1000);
+    page.part('stop').click();
+    await advance(100);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.large_button()).toBe(false);
+    expect(page.bar()).toEqual(REPLAY_BAR);
+  });
+
+  test('pointing at Replay unfolds the timeline, empty again', async () => {
+    const page = make_demo([
+      { topic: 'First', run: (demo) => demo.say('One', 500) },
+      { topic: 'Second', run: (demo) => demo.say('Two', 500) },
+    ]);
+    page.demo.play();
+    await advance(6000);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.bar()).toEqual(REPLAY_BAR);
+    expect(page.part('bar').style.background).toBe('transparent');
+
+    point(page, true);
+    expect(page.bar()).toEqual(TIMELINE_BAR);
+    expect(page.part('bar').style.background).not.toBe('transparent');
+    const segments = [...page.part('progress').querySelectorAll('button')];
+    expect(segments.map((each) => each.getAttribute('aria-label'))).toEqual([
+      'Play 1. First',
+      'Play 2. Second',
+    ]);
+    const fills = [
+      ...page.part('progress').querySelectorAll('button > div > div'),
+    ];
+    expect(fills.map((fill) => fill.style.width)).toEqual(['0%', '0%']);
+
+    point(page, false);
+    expect(page.bar()).toEqual(REPLAY_BAR);
+  });
+
+  test('a tap on Replay does not leave the timeline unfolded', async () => {
+    const page = make_demo([(demo) => demo.say('One', 500)]);
+    page.demo.play();
+    await advance(4000);
+    expect(page.bar()).toEqual(REPLAY_BAR);
+
+    // A tap, and the mouse events a browser makes of it: the demo plays.
+    const replay = page.part('replay');
+    replay.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    point(page, true);
+    expect(page.bar()).toEqual(REPLAY_BAR);
+    replay.click();
+    await advance(4000);
+    expect(page.demo.state()).toBe('idle');
+    expect(page.bar()).toEqual(REPLAY_BAR);
+
+    // A mouse, later, still unfolds it.
+    await advance(2000);
+    point(page, true);
+    expect(page.bar()).toEqual(TIMELINE_BAR);
+  });
+
+  test('a click on the timeline after a demo plays it from that step', async () => {
+    const said = [];
+    const step = (name, words) => ({
+      topic: name,
+      run: async (demo) => {
+        said.push(words);
+        await demo.say(words, 500);
+      },
+    });
+    const page = make_demo([
+      step('First', 'One'),
+      step('Second', 'Two'),
+      step('Third', 'Three'),
+    ]);
+    const initial = copy(page.viz.settings);
+    page.demo.play();
+    await advance(8000);
+    expect(page.demo.state()).toBe('idle');
+    said.length = 0;
+
+    // The visitor moved the view: the step still starts from the first view.
+    page.viz.settings.view = { target: [50, 60, 0], zoom: 3 };
+    point(page, true);
+    const segments = [...page.part('progress').querySelectorAll('button')];
+    segments[1].click();
+    await advance(2000);
+    expect(page.demo.state()).toBe('playing');
+    expect(page.part('counter').textContent).toBe('2 / 3');
+    expect(page.caption()).toBe('Two');
+    await advance(6000);
+    expect(page.demo.state()).toBe('idle');
+    expect(said).toEqual(['Two', 'Three']);
+    expect(page.viz.settings).toEqual(initial);
+  });
+
+  test('the bar spans the view while a demo plays; Replay sits at its lower right', async () => {
+    const box = (left, top, width, height) => ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+    });
+    jest
+      .spyOn(window.HTMLCanvasElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => box(40, 100, 600, 400));
+    jest
+      .spyOn(window.HTMLDivElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => box(0, 0, 700, 520));
+    const page = make_demo([(demo) => demo.say('One', 60000)]);
+    const place = () =>
+      ['left', 'top', 'width'].map((side) => page.part('bar').style[side]);
+
+    page.demo.play();
+    await advance(700);
+    expect(place()).toEqual(['40px', '466px', '600px']);
+    page.demo.stop();
+    await advance(100);
+    // As wide as its button, against the right and the bottom of the view.
+    expect(place()).toEqual(['550px', '466px', '90px']);
+    // With its timeline, wider to the left: the button stays where it is.
+    point(page, true);
+    expect(place()).toEqual(['340px', '466px', '300px']);
+    point(page, false);
+    expect(place()).toEqual(['550px', '466px', '90px']);
   });
 });
 
@@ -837,7 +1052,7 @@ describe('what a demo leaves behind', () => {
     );
     expect(page.demo.state()).toBe('idle');
     expect(page.locked()).toEqual(UNLOCKED());
-    expect(page.part('bar').style.display).toBe('none');
+    expect(page.bar()).toEqual(REPLAY_BAR);
   });
 
   test('a change the visualization refuses does not end the demo', async () => {

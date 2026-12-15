@@ -82,7 +82,7 @@ def test_describe_lists_settings_limits_and_names() -> None:
     assert "Use at most one of zoom_to, view and reset_view at a time." in plain
     assert '"spatial" or "umap" or "xy"' in plain
     assert "image_source" not in plain  # only where there is a second image
-    assert '"sliders": {"cell": 40' in plain and "100 is full size" in plain
+    assert '"sliders": {"cell": 40' in plain and "selecting a gene sets 200; up to 400" in plain
     assert '"selected_cells": {"region": "R1"}' in plain
     assert '{"region": "R1"} frames a region from a regions lookup' in plain
     assert "{" + "spaces" + "}" not in plain

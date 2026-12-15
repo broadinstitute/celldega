@@ -253,13 +253,15 @@ All notable changes to Celldega are documented here. This project follows
 - **`pick({x, y, radius, layers})`** on a Landscape (web page API) says what it
   draws at a place in its view: the nearest transcript (by its gene) or cell (by
   its name) within `radius` pixels, and where it is drawn.
-- **Transcripts can be made larger:** the TRX slider now goes to three times
-  full size. Selecting a gene still slides it to full size (now a third of the
-  way along), and dragging further enlarges the transcripts, close up and with
-  transcripts loaded on demand at intermediate zoom (where full size is already
-  larger). `apply_state`'s `sliders: {trx: {size}}` takes the same range (100 is
-  full size, up to 300 close up), a size set that way is not overridden by the
-  slide to full size, and one set while zoomed out now reaches the transcripts.
+- **Selected genes' transcripts are larger, and can be made larger still:**
+  selecting a gene now slides the TRX slider to twice the size it did (a radius
+  of two image pixels, so that a few genes' transcripts show in a view of many
+  cells), and the slider, which ended there, goes on to twice that. The same
+  holds with transcripts loaded on demand at intermediate zoom, where both sizes
+  are three times larger. `apply_state`'s `sliders: {trx: {size}}` takes the
+  same range (a selection sets 200; up to 400 close up), a size set that way is
+  not overridden by the slide a selection starts, and one set while zoomed out
+  now reaches the transcripts. The Yearbook's TRX slider keeps its range.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be
   given: its views, cluster names, cell attributes and image sources. The state
   of a Landscape of several datasets names the one shown (`dataset`: its
@@ -475,11 +477,13 @@ All notable changes to Celldega are documented here. This project follows
   transcripts the view loaded, once they have), then closer to single
   transcripts, where it points at one and the Landscape shows its tooltip. It
   pans between two regions while the outlined bar charts of the current
-  viewport change, selects cell clusters and genes from the bars, drags the TRX
-  slider to enlarge the transcripts, colors the whole tissue by expression,
-  searches for `TRAC, CD8A` and zooms in where their summed expression is
-  strongest, visits a glomerulus, a blood vessel and a tubule, adjusts the DAPI
-  slider, and ends on the whole tissue. The
+  viewport change, hides the transcripts with TRX and selects cell clusters
+  from the bars, shows them again and selects genes, drags the TRX slider to
+  enlarge the transcripts further, colors the whole tissue by expression,
+  looks for T cells with a search for two of their marker genes (`TRAC, CD8A`)
+  and zooms in where their summed expression is strongest, visits a
+  glomerulus, a blood vessel and a tubule (adding CA12 to show the tubule's
+  intercalated cells), adjusts the DAPI slider, and ends on the whole tissue. The
   landing page shows the same Landscape, in place of the Xenium one, with the
   same demo.
 - The Landscape and Yearbook guides show the dataset menu, a group landscape and a

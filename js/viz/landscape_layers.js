@@ -16,6 +16,7 @@ import {
   is_trx_force_shown,
   sync_trx_button,
   trx_forced_size_scale,
+  TRX_FULL_SIZE,
   TRX_SIZE_HEADROOM,
 } from '../ui/trx_handle';
 import { refresh_layer } from '../utils/refresh_layer';
@@ -159,7 +160,9 @@ export const validate_landscape_layers = (state, changes) => {
                     // loaded on demand, its widest range: a size past the
                     // slider's top in the view it is applied to is drawn at
                     // that top.
-                    100 * trx_forced_size_scale(state) * TRX_SIZE_HEADROOM
+                    TRX_FULL_SIZE *
+                      trx_forced_size_scale(state) *
+                      TRX_SIZE_HEADROOM
                   : mode === 'opacity'
                     ? 150
                     : 100

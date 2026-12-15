@@ -41,8 +41,10 @@ const TRANSCRIPT_ZOOM = -1.6;
 const OVERVIEW = { target: [28965, 16350, 0], zoom: -6.5 };
 
 // The size a Landscape draws transcripts at to begin with, as its TRX slider
-// counts it.
+// counts it; what selecting a gene slides it to; and the slider's top.
 const DEFAULT_SIZE = 25;
+const FULL_SIZE = 200;
+const LARGEST_SIZE = 400;
 
 // A control panel with the Landscape's sliders, bar charts and search box, and
 // its view (684 by 450) with the tooltip it draws over it.
@@ -52,7 +54,7 @@ const make_page = () => {
     <div class="ui_container">
       <input name="DAPI" type="range" min="0" max="100" value="50">
       <div class="trx"><div><div class="label">TRX</div></div>
-        <div><input class="trx_size" type="range" min="0" max="300" value="25"></div>
+        <div><input class="trx_size" type="range" min="0" max="400" value="25"></div>
       </div>
       <div class="bar_container clusters"><svg>
         ${['5', '20', '16', '27'].map((name) => `<g><text>${name}</text></g>`).join('')}
@@ -162,7 +164,7 @@ const play = async (el, viz = make_viz()) => {
       // A gene selection slides the transcripts to full size, and clearing it
       // puts them back.
       if (changes.genes?.length && !settings.genes?.length)
-        settings.sliders = sized(100);
+        settings.sliders = sized(FULL_SIZE);
       else if (changes.genes && !changes.genes.length && settings.genes?.length)
         settings.sliders = sized(DEFAULT_SIZE);
       Object.assign(settings, JSON.parse(JSON.stringify(changes)));
@@ -457,11 +459,15 @@ describe('the demo of the Atera kidney Landscape', () => {
     );
   });
 
-  test('selects a cell cluster, adds two with Shift-clicks, and clears them', () => {
+  test('hides the transcripts, selects a cell cluster, adds two with Shift-clicks, clears them, and shows the transcripts again', () => {
     const clusters = part(played, 'Select cell clusters');
+    // The TRX button is clicked before the cell clusters are shown, and again
+    // after them.
     expect(
       clusters.filter(([kind]) => kind === 'click' || kind === 'apply')
     ).toEqual([
+      ['click', 'label'],
+      ['apply', { layers: { transcripts: false } }],
       ['click', '5'],
       ['apply', { clusters: ['5'] }],
       ['click', '20'],
@@ -470,18 +476,28 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['apply', { clusters: ['5', '20', '16'] }],
       ['click', '16', { double: true }],
       ['apply', { clusters: [] }],
+      ['click', 'label'],
+      ['apply', { layers: { transcripts: true } }],
     ]);
     expect(said(clusters).map(one_line)).toEqual([
+      'Click TRX to hide the transcripts, for a clearer view of the cells',
       "Click a cell cluster's bar to show only its cells, here cluster 5",
       'Shift-click more bars to add cell clusters',
       'Click a bar twice to clear the selection',
+      'Click TRX again to show the transcripts',
     ]);
+    // The genes that follow show their transcripts.
+    const genes = part(played, 'Select genes');
+    expect(
+      genes.some(([kind, name]) => kind === 'click' && name === 'label')
+    ).toBe(false);
   });
 
   test('selects a gene from its bar, adds another, and drags the TRX slider to make them larger', () => {
     const genes = part(played, 'Select genes');
-    // The slider is dragged to its top, three times full size: nothing more
-    // is asked of the Landscape for that.
+    // Selecting a gene made its transcripts larger already. The slider is
+    // dragged to its top, twice that: nothing more is asked of the Landscape
+    // for it.
     expect(
       genes.filter(([kind]) => ['click', 'apply', 'drag'].includes(kind))
     ).toEqual([
@@ -489,17 +505,16 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['apply', { genes: ['PODXL'] }],
       ['click', 'CLIC5'],
       ['apply', { genes: ['PODXL', 'CLIC5'] }],
-      ['drag', 'trx_size', [300]],
+      ['drag', 'trx_size', [LARGEST_SIZE]],
     ]);
     expect(one_line(said(genes)[2])).toBe(
-      'Drag the TRX slider to make the transcripts larger'
+      'Drag the TRX slider to make the transcripts even larger'
     );
-    expect(played.settings.sliders).toBeDefined();
   });
 
   test('without its TRX slider, the transcripts are made larger all the same', async () => {
     const el = make_page();
-    el.querySelector('.trx').remove();
+    el.querySelector('.trx_size').remove();
     const without = await play(el);
     expect(
       part(without, 'Select genes').filter(([kind]) =>
@@ -508,8 +523,49 @@ describe('the demo of the Atera kidney Landscape', () => {
     ).toEqual([
       ['apply', { genes: ['PODXL'] }],
       ['apply', { genes: ['PODXL', 'CLIC5'] }],
-      ['apply', { sliders: { trx: { size: 300 } } }],
+      ['apply', { sliders: { trx: { size: LARGEST_SIZE } } }],
     ]);
+  });
+
+  test('transcripts left hidden are shown before a gene is selected', async () => {
+    // (The progress bar may jump here from the cell clusters.)
+    const el = make_page();
+    const steps = atera_kidney_demo(el);
+    const log = [];
+    const settings = {
+      view: { target: [19150, 16125, 0], zoom: -1 },
+      layers: { transcripts: false },
+      sliders: { trx: { size: DEFAULT_SIZE } },
+    };
+    const nothing = async () => {};
+    const demo = {
+      say: nothing,
+      wait: nothing,
+      until: async () => true,
+      drag: nothing,
+      view: nothing,
+      click: async (target) =>
+        log.push([
+          'click',
+          target?.querySelector?.('text')?.textContent ?? target?.className,
+        ]),
+      apply: async (changes) => {
+        log.push(['apply', changes]);
+        Object.assign(settings, JSON.parse(JSON.stringify(changes)));
+      },
+      settings: () => JSON.parse(JSON.stringify(settings)),
+      initial: () => ({ sliders: { trx: { size: DEFAULT_SIZE } } }),
+      state: () => ({
+        viewport: { close_up: { transcripts: 1, cell_boundaries: 1 } },
+      }),
+    };
+    await steps.find((step) => step.topic === 'Select genes').run(demo);
+    expect(log.slice(0, 3)).toEqual([
+      ['click', 'label'],
+      ['apply', { layers: { transcripts: true } }],
+      ['click', 'PODXL'],
+    ]);
+    expect(log[3]).toEqual(['apply', { genes: ['PODXL'] }]);
   });
 
   test('zooms out to the whole tissue with the genes shown', () => {
@@ -538,8 +594,12 @@ describe('the demo of the Atera kidney Landscape', () => {
     ]);
     // (The transcripts are as large as the slider left them.)
     const captions = said(search).map(one_line);
-    expect(captions[0]).toBe('Search for several genes, separated by commas');
-    // Expression coloring, not identities.
+    // What the search is for, and why these two genes.
+    expect(captions[0]).toBe(
+      'To look for T cells, search for two T cell marker genes, separated ' +
+        'by commas'
+    );
+    // What the cells then show is their expression: no cell is called one.
     expect(captions[1]).toBe(
       'Cells turn red by their summed expression: this colors cells by ' +
         'what they express'
@@ -559,16 +619,23 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['apply', { genes: ['AQP1', 'AQP2'] }],
       ['view', [4225, 17025], -1],
       ['until', true],
+      // The same tubule, with a third gene added.
+      ['apply', { genes: ['AQP1', 'AQP2', 'CA12'] }],
     ]);
     // Named once there, with its transcripts drawn.
-    expect(tour.map(([kind]) => kind)).toEqual(
-      Array(3).fill(['apply', 'view', 'until', 'say']).flat()
-    );
+    expect(tour.map(([kind]) => kind)).toEqual([
+      ...Array(3).fill(['apply', 'view', 'until', 'say']).flat(),
+      'apply',
+      'say',
+    ]);
     expect(said(tour).map(one_line)).toEqual([
       'A glomerulus: a round tuft with NPHS2 transcripts',
       'A blood vessel: cells with MYH11 and TAGLN transcripts ring an open lumen',
       'A tubule: its cells are full of AQP2 transcripts, with little AQP1',
+      "Adding CA12 shows the tubule's intercalated cells, between those",
     ]);
+    // The transcripts are as large as the slider was left: its top.
+    expect(played.settings.sliders.trx.size).toBe(DEFAULT_SIZE);
   });
 
   test('adjusts the DAPI slider briefly and puts it back', () => {
@@ -595,7 +662,13 @@ describe('the demo of the Atera kidney Landscape', () => {
     expect(all).not.toMatch(/cell types?\b/i);
     expect(all).not.toMatch(/neighbou?rhood/i);
     expect(all).not.toMatch(/up-?regulated|down-?regulated|enriched/i);
-    expect(all).not.toMatch(/T cells?|lymphocyte|immune/i);
+    // T cells are what the search looks for, by two of their marker genes:
+    // said once, there. No cell is said to be one.
+    expect(captions.filter((caption) => /T cells?/i.test(caption))).toEqual([
+      'To look for T cells, search for two T cell marker genes, separated ' +
+        'by commas',
+    ]);
+    expect(all).not.toMatch(/lymphocyte|immune/i);
     // Clusters are always cell clusters.
     captions
       .filter((caption) => /cluster/i.test(caption))
@@ -644,7 +717,7 @@ describe('the demo of the Atera kidney Landscape', () => {
       return log;
     };
     // The transcript size it shows comes with it.
-    const larger = ['apply', { sliders: { trx: { size: 300 } } }];
+    const larger = ['apply', { sliders: { trx: { size: LARGEST_SIZE } } }];
     expect((await from_overview('The transcript cloud')).slice(0, 2)).toEqual([
       ['apply', { sliders: { trx: { size: 100 } } }],
       ['view', [17350, 16125], 2],
@@ -674,7 +747,7 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['view', [7825, 15675], -1.2],
     ]);
     expect((await from_overview('Image channels')).slice(0, 3)).toEqual([
-      ['apply', { genes: ['AQP1', 'AQP2'] }],
+      ['apply', { genes: ['AQP1', 'AQP2', 'CA12'] }],
       larger,
       ['view', [4225, 17025], -1],
     ]);

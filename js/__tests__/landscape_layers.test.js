@@ -87,6 +87,9 @@ const fixture = () => {
       viz_state.trx_zone === 'forceable' && Boolean(viz_state.trx_forced),
     sync_trx_button: jest.fn(),
     trx_forced_size_scale: () => 2,
+    // (Full size and the slider's top as these tests count them; Celldega's
+    // own are in trx_handle.js.)
+    TRX_FULL_SIZE: 100,
     TRX_SIZE_HEADROOM: 3,
     toggle_slider: jest.fn(),
     refresh_layer: jest.fn(),

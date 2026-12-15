@@ -50,8 +50,9 @@ const GLOMERULI = [19150, 16125];
 // The genes clicked in the bar chart there: among the most abundant
 // transcripts of that view, and in dense spots across the section.
 const BAR_GENES = ['PODXL', 'CLIC5'];
-// The genes searched for, and the 0.3 mm view whose cells hold the most of
-// their transcripts together (most of its cells are of two cell clusters).
+// The genes searched for (two T cell marker genes: the search looks for T
+// cells), and the 0.3 mm view whose cells hold the most of their transcripts
+// together (most of its cells are of two cell clusters).
 const SEARCH_GENES = ['TRAC', 'CD8A'];
 const SEARCH_REGION = [6563, 17082];
 // Structures within 0.6 mm of it, each named for its shape in the image and
@@ -59,10 +60,13 @@ const SEARCH_REGION = [6563, 17082];
 // transcripts, in its capsule), an artery (a thick wall of cells with MYH11
 // and TAGLN transcripts around an open lumen), and a tubule cut along its
 // length whose cells are full of AQP2 transcripts and hold next to no AQP1
-// (the tubules around it have little of either).
+// (the tubules around it have little of either). Among them, cells with next
+// to no AQP2 hold the tubule's CA12 transcripts: its intercalated cells, shown
+// by adding CA12 to the two.
 const GLOMERULUS = { at: [7825, 15675], genes: ['NPHS2'] };
 const VESSEL = { at: [5026, 16354], genes: ['MYH11', 'TAGLN'] };
-const TUBULE = { at: [4225, 17025], genes: ['AQP1', 'AQP2'] };
+const TUBULE = { at: [4225, 17025], genes: ['AQP1', 'AQP2'], added: 'CA12' };
+const TUBULE_GENES = [...TUBULE.genes, TUBULE.added];
 
 // Zooms at which single transcripts and cell boundaries are drawn: a view of
 // tubules or of a whole glomerulus, and closer, where a few cells fill it.
@@ -72,13 +76,13 @@ const CLOSER = -0.2;
 // one cell or two, where each transcript is a dot apart from the next.
 const CLOUD = 0.3;
 const SINGLE = 2;
-// Transcript sizes, as the TRX slider counts them: 100 is full size (what a
-// gene selection slides to), the slider goes to 300, and a Landscape starts
-// smaller. For the cloud of every gene's transcripts, for single transcripts,
-// and for a few genes' transcripts in a view of many cells.
+// Transcript sizes, as the TRX slider counts them: a Landscape starts small,
+// selecting a gene slides to 200, and the slider goes to 400. For the cloud of
+// every gene's transcripts, for single transcripts, and for a few genes'
+// transcripts made to stand out in a view of many cells (the slider's top).
 const CLOUD_SIZE = 50;
 const SINGLE_SIZE = 100;
-const GENE_SIZE = 300;
+const GENE_SIZE = 400;
 // Places in the view (fractions of it) near which a transcript is pointed at:
 // clear of the captions above and of the bar below, with room for its tooltip.
 const POINTED_AT = [
@@ -207,14 +211,53 @@ const show_genes = async (demo, genes) => {
 export const atera_kidney_demo = (el) => {
   const search = () =>
     el.querySelector('.ui_container input[placeholder="Gene search"]');
-  // The TRX slider: the one beside the TRX button.
+  // The TRX button shows and hides the transcripts of a close view: clicked,
+  // unless they are as asked.
+  const trx_button = () => by_text(el, 'TRX');
+  const show_transcripts = async (demo, shown) => {
+    if ((demo.settings().layers?.transcripts !== false) === shown) return;
+    await demo.click(trx_button());
+    await demo.apply({ layers: { transcripts: shown } });
+  };
+  // The TRX slider: the one slider in the part of the control panel that
+  // holds the TRX button (and no other part's, if it is not there).
   const trx_slider = () => {
-    let box = by_text(el, 'TRX')?.parentElement;
-    for (let up = 0; box && up < 3; up += 1, box = box.parentElement) {
-      const slider = box.querySelector('input[type="range"]');
-      if (slider) return slider;
+    const panel = el.querySelector('.ui_container');
+    for (
+      let box = trx_button()?.parentElement;
+      box && box !== panel;
+      box = box.parentElement
+    ) {
+      const sliders = box.querySelectorAll('input[type="range"]');
+      if (sliders.length) return sliders.length === 1 ? sliders[0] : null;
     }
     return null;
+  };
+
+  // One cell cluster from its bar, more with Shift-clicks, then none.
+  const select_clusters = async (demo, first, more) => {
+    let caption = demo.say(
+      "Click a cell cluster's bar to show\n" +
+        `only its cells, here cluster ${first}`,
+      3000
+    );
+    await demo.click(bar(el, first));
+    await demo.apply({ clusters: [first] });
+    await caption;
+    caption = demo.say('Shift-click more bars\nto add cell clusters', 3600);
+    const shown = [first];
+    for (const name of more) {
+      await demo.click(bar(el, name));
+      shown.push(name);
+      await demo.apply({ clusters: [...shown] });
+      await demo.wait(300);
+    }
+    await caption;
+    // The first click leaves that cluster alone; the second, none.
+    caption = demo.say('Click a bar twice\nto clear the selection', 2400);
+    await demo.click(bar(el, shown[shown.length - 1]), { double: true });
+    await demo.apply({ clusters: [] });
+    await caption;
   };
 
   // A structure of the tour: its genes shown, their transcripts large enough
@@ -349,36 +392,26 @@ export const atera_kidney_demo = (el) => {
       async (demo) => {
         await size_transcripts(demo);
         await go(demo, GLOMERULI);
-        const [first, ...more] = leading(demo, 3).clusters;
-        if (!first) return;
+        // Without the transcripts drawn over them, the cells show.
         let caption = demo.say(
-          "Click a cell cluster's bar to show\n" +
-            `only its cells, here cluster ${first}`,
-          3000
+          'Click TRX to hide the transcripts,\n' +
+            'for a clearer view of the cells',
+          2800
         );
-        await demo.click(bar(el, first));
-        await demo.apply({ clusters: [first] });
+        await show_transcripts(demo, false);
         await caption;
-        caption = demo.say('Shift-click more bars\nto add cell clusters', 3600);
-        const shown = [first];
-        for (const name of more) {
-          await demo.click(bar(el, name));
-          shown.push(name);
-          await demo.apply({ clusters: [...shown] });
-          await demo.wait(300);
-        }
-        await caption;
-        // The first click leaves that cluster alone; the second, none.
-        caption = demo.say('Click a bar twice\nto clear the selection', 2400);
-        await demo.click(bar(el, shown[shown.length - 1]), { double: true });
-        await demo.apply({ clusters: [] });
+        const [first, ...more] = leading(demo, 3).clusters;
+        if (first) await select_clusters(demo, first, more);
+        caption = demo.say('Click TRX again to\nshow the transcripts', 2200);
+        await show_transcripts(demo, true);
         await caption;
       },
-      12000
+      17000
     ),
     step(
       'Select genes',
       async (demo) => {
+        await show_transcripts(demo, true);
         await go(demo, GLOMERULI);
         const [gene, added] = BAR_GENES;
         let caption = demo.say(
@@ -397,10 +430,10 @@ export const atera_kidney_demo = (el) => {
         await demo.click(bar(el, added));
         await demo.apply({ genes: [gene, added] });
         await caption;
-        // Selecting a gene slid the TRX slider to full size; it goes on from
-        // there.
+        // Selecting a gene slid the TRX slider to a larger size; it goes on
+        // from there.
         caption = demo.say(
-          'Drag the TRX slider to make\nthe transcripts larger',
+          'Drag the TRX slider to make\nthe transcripts even larger',
           3200
         );
         const slider = trx_slider();
@@ -433,8 +466,9 @@ export const atera_kidney_demo = (el) => {
       async (demo) => {
         await demo.view(overview(demo), 1200);
         let caption = demo.say(
-          'Search for several genes,\nseparated by commas',
-          3600
+          'To look for T cells, search for two\n' +
+            'T cell marker genes, separated by commas',
+          4200
         );
         await demo.type(search(), SEARCH_GENES.join(', '));
         await demo.apply({ genes: SEARCH_GENES });
@@ -444,15 +478,15 @@ export const atera_kidney_demo = (el) => {
             'this colors cells by what they express',
           4400
         );
-        caption = demo.say(
-          'Zoomed in where it is strongest,\n' +
-            "the genes' transcripts show\nwithin the cell boundaries",
-          5000
-        );
+        // Where they are strongest; what shows there is said once it has.
+        caption = demo.say('Zoom in where it is strongest', 2400);
         await size_transcripts(demo, GENE_SIZE);
         await go(demo, SEARCH_REGION, CLOSER, 2800);
-        await demo.wait(1200);
         await caption;
+        await demo.say(
+          "There the genes' transcripts show\nwithin the cell boundaries",
+          3600
+        );
       },
       17500
     ),
@@ -476,13 +510,20 @@ export const atera_kidney_demo = (el) => {
           'A tubule: its cells are full of\nAQP2 transcripts, with little AQP1',
           CLOSE
         );
+        // The cells between them, with a third gene.
+        await demo.apply({ genes: TUBULE_GENES });
+        await demo.say(
+          `Adding ${TUBULE.added} shows the tubule's\n` +
+            'intercalated cells, between those',
+          3600
+        );
       },
-      20000
+      24000
     ),
     step(
       'Image channels',
       async (demo) => {
-        await show_genes(demo, TUBULE.genes);
+        await show_genes(demo, TUBULE_GENES);
         await size_transcripts(demo, GENE_SIZE);
         await go(demo, TUBULE.at, CLOSE);
         const slider = el.querySelector('.ui_container input[name="DAPI"]');

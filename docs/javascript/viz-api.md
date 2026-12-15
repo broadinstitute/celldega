@@ -137,11 +137,12 @@ await landscape.apply_state({
 `get_state()` returns these four layer fields in the same shape. Channel visibility
 is preserved independently of the master image toggle. Cell and neighborhood slider
 values range from 0–100. Transcript `opacity` ranges from 0–150. Transcript `size`
-is the TRX slider's position: 100 is full size (what a gene selection slides to),
-and the slider goes to three times full size, so up to 300 close up. While
-transcripts are loaded on demand at intermediate zoom (`transcripts_on_demand`),
-full size is larger by the square root of `intermediate_zoom_limit` (3 by
-default, so full size is 300 there and the slider goes to 900). Both transcript modes
+is the TRX slider's position, a hundredth of the transcripts' radius in image
+pixels: a gene selection slides it to 200, and the slider goes to twice that, so
+up to 400 close up. While transcripts are loaded on demand at intermediate zoom
+(`transcripts_on_demand`), both are larger by the square root of
+`intermediate_zoom_limit` (3 by default: a selection slides to 600, and the
+slider goes to 1,200). Both transcript modes
 are saved, including the inactive mode. Older single-mode transcript sliders use
 `trx: {value: ...}` instead. Fields describe the available controls, so do not assume
 every dataset exposes the same channels or layers.

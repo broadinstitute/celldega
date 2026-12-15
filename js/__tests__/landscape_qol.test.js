@@ -384,6 +384,10 @@ describe('ini_selected_gene_trx_focus', () => {
       const is_trx_force_shown = (viz_state) =>
         viz_state.trx_zone === 'forceable' && Boolean(viz_state.trx_forced);
       const trx_forced_size_scale = () => 3;
+      // (The slider's logic is tested with a full size of 100 and a top of
+      // three times it; the sizes Celldega ships are trx_handle.js's, see
+      // trx_handle.test.js.)
+      const TRX_FULL_SIZE = 100;
       const TRX_SIZE_HEADROOM = 3;
       const has_gene_selection = (viz_state) =>
         (viz_state.genes?.selected_genes ?? []).length > 0;
@@ -446,6 +450,17 @@ describe('ini_selected_gene_trx_focus', () => {
     expect(radius_calls.at(-1)).toBeCloseTo(0.3);
     jest.advanceTimersByTime(500);
     expect(radius_calls.length).toBe(calls_before_clear + 1);
+  });
+
+  it('a slider that ends before full size goes to its top (the Yearbook)', () => {
+    const { slider, viz_state } = setup(30);
+    slider.max = '60';
+    viz_state.obs_store.selected_genes.set(['NPHS2']);
+    jest.advanceTimersByTime(500);
+    expect(Number(slider.value)).toBe(60);
+    expect(radius_calls.at(-1)).toBeCloseTo(0.6);
+    viz_state.obs_store.selected_genes.set([]);
+    expect(Number(slider.value)).toBe(30);
   });
 
   it('animates through intermediate sizes', () => {

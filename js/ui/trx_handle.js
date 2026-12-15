@@ -47,12 +47,19 @@ export const trx_forced_size_scale = (viz_state) =>
   Math.sqrt(trx_force_tile_factor(viz_state));
 
 /**
- * How far past full size the TRX slider goes. Full size is what selecting a
- * gene slides transcripts to; at the far edge of close-up a transcript of that
- * size is still under a pixel wide, so the top of the slider is this many
- * times it, for a view where transcripts are to stand out.
+ * Full transcript size in close-up, as a TRX slider position (a hundredth of
+ * the radius in image pixels): what selecting a gene slides transcripts to.
+ * Large enough that a few genes' transcripts show in a view of several
+ * hundred cells, where a radius of one image pixel is under a pixel on screen.
  */
-export const TRX_SIZE_HEADROOM = 3;
+export const TRX_FULL_SIZE = 200;
+
+/**
+ * How far past full size the TRX slider goes: its top is this many times full
+ * size, for a view where the selected genes' transcripts are to stand out
+ * more still.
+ */
+export const TRX_SIZE_HEADROOM = 2;
 
 const TRX_DISABLED_COLOR = '#c8c8c8';
 const TRX_DISABLED_OPACITY = 0.45;

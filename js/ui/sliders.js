@@ -20,6 +20,7 @@ import {
   is_trx_force_shown,
   sync_trx_slider,
   trx_forced_size_scale,
+  TRX_FULL_SIZE,
   TRX_SIZE_HEADROOM,
   update_expression_note,
 } from './trx_handle';
@@ -558,7 +559,7 @@ export const toggle_slider = (slider, state) => {
  * slide to it (see ini_selected_gene_trx_focus); the slider goes on past it
  * (see trx_size_slider_max).
  */
-export const TRX_FOCUS_SLIDER_VALUE = 100;
+export const TRX_FOCUS_SLIDER_VALUE = TRX_FULL_SIZE;
 const TRX_FOCUS_DURATION_MS = 300;
 
 /**
@@ -681,7 +682,13 @@ export const ini_selected_gene_trx_focus = (
         Array.isArray(selected_genes) && selected_genes.length > 0;
       if (focused && restore_value === null) {
         restore_value = current_size();
-        animate_to(trx_full_size(viz_state));
+        // (A slider that ends before full size, the Yearbook's, goes to its
+        // top.)
+        animate_to(
+          sliding_size()
+            ? Math.min(trx_full_size(viz_state), Number(slider.max))
+            : trx_full_size(viz_state)
+        );
       } else if (!focused && restore_value !== null) {
         // Within range: it may be from intermediate zoom's wider one.
         const target = Math.min(restore_value, trx_size_slider_max(viz_state));

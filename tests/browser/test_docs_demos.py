@@ -49,11 +49,13 @@ STRUCTURES = {
 INTRO = "Celldega's Landscape visualization lets users"
 CLOUD_ZOOM = 0.3
 SINGLE_ZOOM = 2
-# Transcript sizes, as the TRX slider counts them: what a Landscape starts with, full
-# size (what a gene selection slides to), and the top of the slider.
+# Transcript sizes, as the TRX slider counts them: what a Landscape starts with, what
+# the demo sets for single transcripts, what a gene selection slides to (full size),
+# and the top of the slider.
 DEFAULT_SIZE = 25
-FULL_SIZE = 100
-LARGEST_SIZE = 300
+SINGLE_SIZE = 100
+FULL_SIZE = 200
+LARGEST_SIZE = 400
 
 # What a person's input must leave alone while a demo holds the Landscape.
 HELD = ("zoom", "target", "color_by", "clusters", "genes", "search", "dapi", "path")
@@ -373,7 +375,7 @@ def test_paused_up_close_the_visitor_hovers_a_transcript_and_resume_puts_the_vie
     guide.wait_exploring(timeout=60)
     held = guide.probe()
     assert held["demo"] == "paused" and unlocked(held) and at(held, TUBULES) and drawn(held)
-    assert held["trx_size"] == FULL_SIZE and held["tooltip"] == ""
+    assert held["trx_size"] == SINGLE_SIZE and held["tooltip"] == ""
 
     # A transcript near the middle of the view, under the visitor's own mouse: the
     # Landscape names its gene.
@@ -401,7 +403,7 @@ def test_paused_up_close_the_visitor_hovers_a_transcript_and_resume_puts_the_vie
     guide.wait_demo("playing", timeout=60)
     back = guide.probe()
     assert locked(back) and zoomed(back, SINGLE_ZOOM) and at(back, TUBULES)
-    assert back["counter"] == "3 / 11" and back["trx_size"] == FULL_SIZE
+    assert back["counter"] == "3 / 11" and back["trx_size"] == SINGLE_SIZE
     assert guide.errors() == []
 
 
@@ -424,7 +426,7 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     # Single transcripts: the script points at one, as a mouse resting on it does,
     # and the Landscape names its gene; the caption comes once it has.
     cloud = part(3)
-    assert all(at(probe, TUBULES) and probe["trx_size"] == FULL_SIZE for probe in cloud)
+    assert all(at(probe, TUBULES) and probe["trx_size"] == SINGLE_SIZE for probe in cloud)
     pointed = [probe for probe in cloud if probe["tooltip"]]
     assert pointed, "no transcript's tooltip showed"
     assert all(probe["tooltip"].startswith("transcript: ") for probe in pointed)
@@ -456,7 +458,17 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     )
     assert all(probe["outlines"] == 0 for probe in playing if step(probe) > 4)
 
-    # Cell clusters: one, more with Shift-clicks, then none.
+    # Cell clusters: the transcripts are hidden first, for a clearer view of the
+    # cells; then one cell cluster, more with Shift-clicks, then none; and the
+    # transcripts are shown again.
+    assert said(part(5), "Click TRX to hide the transcripts")
+    selecting = [probe for probe in part(5) if probe["clusters"]]
+    assert selecting and not any(probe["layers"]["transcripts"] for probe in selecting)
+    assert all(
+        probe["layers"]["transcripts"]
+        for probe in said(part(5), "Click TRX again to show the transcripts")[-2:]
+    )
+    assert all(probe["layers"]["transcripts"] for probe in playing if step(probe) > 5)
     selections = []
     for probe in part(5):
         if not selections or selections[-1] != probe["clusters"]:
@@ -465,9 +477,9 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     assert selections == [[], leading[:1], leading[:2], leading, []]
     assert all(at(probe, GLOMERULI) and probe["zoom"] == -1 for probe in part(5))
 
-    # Genes: one from its bar, another added, their transcripts at full size; then
-    # the TRX slider is dragged to its top, three times that. Then the whole tissue
-    # by their sum.
+    # Genes: one from its bar, another added, their transcripts at full size (larger
+    # than every gene's were); then the TRX slider is dragged to its top, twice
+    # that. Then the whole tissue by their sum.
     colored = []
     for probe in part(6):
         if not colored or colored[-1] != probe["color_by"]:
@@ -484,6 +496,7 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
 
     # The search: typed with commas, then to where the genes are strongest.
     search = part(8)
+    assert said(search, "To look for T cells, search for two T cell marker genes")
     assert any(probe["search"] == "TRAC, CD8A" for probe in search)
     named = said(search, "this colors cells by what they express")[0]
     assert named["color_by"] == "TRAC + CD8A" and at(named, OVERVIEW)
@@ -498,6 +511,10 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
         for probe in said(part(9), name):
             assert at(probe, place) and probe["color_by"] == genes and drawn(probe), name
             assert probe["trx_size"] == LARGEST_SIZE, name
+    # The tubule again, with CA12 added to its two genes.
+    for probe in said(part(9), "Adding CA12 shows the tubule's intercalated cells"):
+        assert at(probe, STRUCTURES["A tubule"][0]) and drawn(probe)
+        assert probe["color_by"] == "AQP1 + AQP2 + CA12"
 
     # The image: the DAPI slider moves, and is put back.
     image = part(10)

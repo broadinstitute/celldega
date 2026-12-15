@@ -66,6 +66,9 @@ const fixture = () => {
     new_toggle_cell_layer_visibility: toggle('cell_layer'),
     toggle_path_layer_visibility: toggle('path_layer'),
     toggle_trx_layer_visibility: toggle('trx_layer'),
+    update_trx_layer_radius: jest.fn((object, radius) => {
+      object.trx_layer.props.getRadius = radius;
+    }),
     toggle_nbhd_layer_visibility: toggle('nbhd_layer'),
     toggle_visibility_image_layers: jest.fn((object, visible) => {
       object.image_layers.forEach((l) => {
@@ -84,6 +87,7 @@ const fixture = () => {
       viz_state.trx_zone === 'forceable' && Boolean(viz_state.trx_forced),
     sync_trx_button: jest.fn(),
     trx_forced_size_scale: () => 2,
+    TRX_SIZE_HEADROOM: 3,
     toggle_slider: jest.fn(),
     refresh_layer: jest.fn(),
   };
@@ -125,6 +129,33 @@ test('layer controls round trip through render helpers and awaited slider callba
   await api.apply_landscape_layers(state, context, saved);
   expect(api.get_landscape_layers(state)).toEqual(saved);
   expect(state.trx_forced).toBe(false);
+});
+
+test('a transcript size up to three times full size, at either zoom', async () => {
+  const { state, layers, shims, api, context } = fixture();
+  // Full size is 100 close up and (here) 200 on demand: the slider's top is
+  // three times each.
+  api.validate_landscape_layers(state, { sliders: { trx: { size: 300 } } });
+  api.validate_landscape_layers(state, { sliders: { trx: { size: 600 } } });
+
+  // Close up, the slider's own callback sizes the transcripts.
+  await api.apply_landscape_layers(state, context, {
+    sliders: { trx: { size: 250 } },
+  });
+  expect(state.sliders.trx.apply_value).toHaveBeenCalledWith(250);
+  expect(shims.update_trx_layer_radius).not.toHaveBeenCalled();
+
+  // Zoomed out the slider shows opacity: the size is kept for the next
+  // close-up, and the transcript layer has it already.
+  state.trx_slider_mode = 'opacity';
+  state.sliders.trx.apply_value.mockClear();
+  await api.apply_landscape_layers(state, context, {
+    sliders: { trx: { size: 40 } },
+  });
+  expect(state.sliders.trx.apply_value).not.toHaveBeenCalled();
+  expect(state.trx_slider_values.size).toBe(40);
+  expect(layers.trx_layer.props.getRadius).toBeCloseTo(0.4);
+  expect(shims.refresh_layer).toHaveBeenCalledWith(state, layers, 'trx_layer');
 });
 
 describe('transcripts loaded on demand', () => {
@@ -291,7 +322,7 @@ test.each([
   { channels: { MISSING: { visible: true } } },
   { channels: { DAPI: { intensity: 101 } } },
   { sliders: { cell: -1 } },
-  { sliders: { trx: { size: 201 } } },
+  { sliders: { trx: { size: 601 } } },
   { sliders: { trx: { opacity: 151 } } },
   { image_source: 'he' },
 ])(

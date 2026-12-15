@@ -242,6 +242,23 @@ Moves the camera at once: one frame of a move under way, such as an animation's.
 
 ---
 
+#### `pick`
+
+Finds what the Landscape draws at a place in its view.
+
+##### Parameters
+- **`x`**, **`y`** (`number`): The place, in pixels from the view's top left.
+- **`radius`** (`number`, optional): How far from it to look, in pixels. Default: `0`.
+- **`layers`** (`string[]`, optional): `'transcripts'` and/or `'cells'`. Default: every layer drawn.
+
+##### Returns
+- `{layer, name, x, y}` for the nearest object found, or `null`: `layer` is
+  `'transcripts'`, `'cells'` or a deck.gl layer id; `name` is a transcript's gene
+  or a cell's name; `x`, `y` say where it is drawn (the middle of a transcript or
+  of a cell's dot), in pixels from the view's top left.
+
+---
+
 #### `update_layers`
 
 Updates all visualization layers.

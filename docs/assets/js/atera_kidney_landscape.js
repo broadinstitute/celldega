@@ -2,7 +2,7 @@
 // preview and the landing page show the same dataset and play the same demo.
 
 import celldega from './celldega.js';
-import { bar, bar_charts, step } from './demo_helpers.js';
+import { bar, bar_charts, by_text, step } from './demo_helpers.js';
 
 export const ATERA_KIDNEY =
   'https://raw.githubusercontent.com/broadinstitute/' +
@@ -65,9 +65,28 @@ const VESSEL = { at: [5026, 16354], genes: ['MYH11', 'TAGLN'] };
 const TUBULE = { at: [4225, 17025], genes: ['AQP1', 'AQP2'] };
 
 // Zooms at which single transcripts and cell boundaries are drawn: a view of
-// tubules or of a whole glomerulus, and closer, where each transcript shows.
+// tubules or of a whole glomerulus, and closer, where a few cells fill it.
 const CLOSE = -1;
 const CLOSER = -0.2;
+// Closer still: a dozen cells across, each holding a cloud of transcripts, and
+// one cell or two, where each transcript is a dot apart from the next.
+const CLOUD = 0.3;
+const SINGLE = 2;
+// Transcript sizes, as the TRX slider counts them: 100 is full size (what a
+// gene selection slides to), the slider goes to 300, and a Landscape starts
+// smaller. For the cloud of every gene's transcripts, for single transcripts,
+// and for a few genes' transcripts in a view of many cells.
+const CLOUD_SIZE = 50;
+const SINGLE_SIZE = 100;
+const GENE_SIZE = 300;
+// Places in the view (fractions of it) near which a transcript is pointed at:
+// clear of the captions above and of the bar below, with room for its tooltip.
+const POINTED_AT = [
+  [0.3, 0.58],
+  [0.56, 0.7],
+];
+// A transcript's tooltip waits for its gene's description, this long at most.
+const TOOLTIP_MS = 6500;
 // On screen, how far a place may be to pan there; farther, the camera zooms
 // out, crosses and zooms in again.
 const PAN_PX = 1400;
@@ -132,6 +151,42 @@ const overview = (demo) => {
   return { target: [target[0], target[1]], zoom };
 };
 
+// Transcripts at this size (unless they are), or at the size the Landscape
+// started with.
+const size_transcripts = async (demo, size) => {
+  const wanted = size ?? demo.initial().sliders?.trx?.size;
+  if (wanted != null && demo.settings().sliders?.trx?.size !== wanted)
+    await demo.apply({ sliders: { trx: { size: wanted } } });
+};
+
+// The transcript drawn nearest a place in the view ([x, y], fractions of it):
+// where its dot is, in pixels from the view's top left.
+const transcript_near = (el, viz, [x, y]) => {
+  const [view] = [...el.querySelectorAll('canvas')]
+    .map((canvas) => canvas.getBoundingClientRect())
+    .sort((a, b) => b.width * b.height - a.width * a.height);
+  if (!view || typeof viz?.pick !== 'function') return null;
+  try {
+    return viz.pick({
+      x: x * view.width,
+      y: y * view.height,
+      radius: 60,
+      layers: ['transcripts'],
+    });
+  } catch {
+    return null;
+  }
+};
+// Whether the Landscape's tooltip shows.
+const tooltip_shown = (el) => {
+  const tip = el.querySelector('.deck-tooltip');
+  return Boolean(
+    tip?.textContent.trim() &&
+      tip.style.display !== 'none' &&
+      tip.style.visibility !== 'hidden'
+  );
+};
+
 const same = (a, b) =>
   a.length === b.length && a.every((name, index) => name === b[index]);
 // Shows these genes (their transcripts, and cells by their expression), unless
@@ -142,18 +197,31 @@ const show_genes = async (demo, genes) => {
 
 /**
  * The demo's steps: from the whole section to transcripts and cell
- * boundaries, the bar charts of the current viewport, selecting cell clusters
- * and genes, expression across the tissue, a search for several genes, three
- * kidney structures, and an image channel. Each step goes where it takes
- * place first, so it plays the same when the progress bar jumps to it.
+ * boundaries, the cloud of transcripts and a transcript's tooltip, the bar
+ * charts of the current viewport, selecting cell clusters and genes, the
+ * transcript size, expression across the tissue, a search for several genes,
+ * three kidney structures, and an image channel. Each step goes where it
+ * takes place first, and sets the transcript size it shows, so it plays the
+ * same when the progress bar jumps to it.
  */
 export const atera_kidney_demo = (el) => {
   const search = () =>
     el.querySelector('.ui_container input[placeholder="Gene search"]');
+  // The TRX slider: the one beside the TRX button.
+  const trx_slider = () => {
+    let box = by_text(el, 'TRX')?.parentElement;
+    for (let up = 0; box && up < 3; up += 1, box = box.parentElement) {
+      const slider = box.querySelector('input[type="range"]');
+      if (slider) return slider;
+    }
+    return null;
+  };
 
-  // A structure of the tour: its genes shown, there, then named.
+  // A structure of the tour: its genes shown, their transcripts large enough
+  // to see among many cells, there, then named.
   const visit = async (demo, { at, genes }, text, zoom = -1.2) => {
     await show_genes(demo, genes);
+    await size_transcripts(demo, GENE_SIZE);
     await go(demo, at, zoom, 1700);
     await demo.say(text, 3100);
   };
@@ -163,14 +231,16 @@ export const atera_kidney_demo = (el) => {
       'Introduction',
       async (demo) => {
         await demo.say(
-          'Landscape lets you visualize large spatial\n' +
-            'transcriptomics datasets across scales,\n' +
-            'from whole tissue to subcellular detail',
-          4400
+          // (Lines short enough for a phone's width.)
+          "Celldega's Landscape visualization lets\n" +
+            'users visualize large (>1B transcript)\n' +
+            'datasets across vast distance scales,\n' +
+            'from whole tissue to sub-cellular',
+          5600
         );
         await demo.say("Here we're exploring\nan Atera kidney dataset", 2300);
       },
-      8000
+      9500
     ),
     step(
       'Zoom in to transcripts',
@@ -180,21 +250,61 @@ export const atera_kidney_demo = (el) => {
           3200
         );
         await demo.wait(500);
-        await go(demo, TUBULES, CLOSE, 2600);
+        await size_transcripts(demo, CLOUD_SIZE);
+        await go(demo, TUBULES, CLOUD, 3000);
         await caption;
-        // Said once they are drawn.
+        // Said once they are drawn, with how many there are.
+        const loaded = close_up(demo)?.transcripts;
         await demo.say(
-          'At high zoom you see transcripts,\n' +
-            'colored by gene, and cell boundaries,\n' +
-            'colored by cell cluster',
-          4200
+          'At high zoom, Celldega loads all\n' +
+            'the transcripts in view' +
+            (loaded ? `: ${loaded.toLocaleString('en-US')} here` : ''),
+          4000
+        );
+        await demo.say(
+          'Transcripts are colored by gene,\n' +
+            'cell boundaries by cell cluster',
+          3400
         );
       },
-      11000
+      15000
+    ),
+    step(
+      'The transcript cloud',
+      async (demo, viz) => {
+        await size_transcripts(demo, SINGLE_SIZE);
+        let caption = demo.say(
+          'Zoom in further to see the transcript cloud\n' +
+            'and explore the local distribution of transcripts',
+          4600
+        );
+        await demo.wait(400);
+        await go(demo, TUBULES, SINGLE, 2200);
+        await caption;
+        // A transcript, and then another of a different gene where there is
+        // one: each named by its tooltip.
+        const found = POINTED_AT.map((place) => transcript_near(el, viz, place))
+          .filter(Boolean)
+          .filter(
+            (each, index, all) =>
+              all.findIndex((other) => other.name === each.name) === index
+          );
+        if (!found.length) return;
+        for (const [index, transcript] of found.entries()) {
+          const leave = await demo.hover({ px: [transcript.x, transcript.y] });
+          await demo.until(() => tooltip_shown(el), TOOLTIP_MS);
+          // Said once the first tooltip shows.
+          if (index) await demo.wait(2200);
+          else await demo.say('Hover over a transcript\nto see its gene', 3000);
+          leave();
+        }
+      },
+      17000
     ),
     step(
       'Bar charts of the viewport',
       async (demo) => {
+        await size_transcripts(demo);
         await go(demo, TUBULES);
         const [cluster_chart, gene_chart] = bar_charts(el);
         // Each chart is outlined while it is explained, and both while they
@@ -237,6 +347,7 @@ export const atera_kidney_demo = (el) => {
     step(
       'Select cell clusters',
       async (demo) => {
+        await size_transcripts(demo);
         await go(demo, GLOMERULI);
         const [first, ...more] = leading(demo, 3).clusters;
         if (!first) return;
@@ -286,8 +397,19 @@ export const atera_kidney_demo = (el) => {
         await demo.click(bar(el, added));
         await demo.apply({ genes: [gene, added] });
         await caption;
+        // Selecting a gene slid the TRX slider to full size; it goes on from
+        // there.
+        caption = demo.say(
+          'Drag the TRX slider to make\nthe transcripts larger',
+          3200
+        );
+        const slider = trx_slider();
+        if (slider)
+          await demo.drag(slider, [GENE_SIZE], { ms: 900, hold: 500 });
+        await size_transcripts(demo, GENE_SIZE);
+        await caption;
       },
-      8000
+      12000
     ),
     step(
       'Expression across the tissue',
@@ -327,6 +449,7 @@ export const atera_kidney_demo = (el) => {
             "the genes' transcripts show\nwithin the cell boundaries",
           5000
         );
+        await size_transcripts(demo, GENE_SIZE);
         await go(demo, SEARCH_REGION, CLOSER, 2800);
         await demo.wait(1200);
         await caption;
@@ -360,6 +483,7 @@ export const atera_kidney_demo = (el) => {
       'Image channels',
       async (demo) => {
         await show_genes(demo, TUBULE.genes);
+        await size_transcripts(demo, GENE_SIZE);
         await go(demo, TUBULE.at, CLOSE);
         const slider = el.querySelector('.ui_container input[name="DAPI"]');
         const start = Number(slider?.value ?? 50);

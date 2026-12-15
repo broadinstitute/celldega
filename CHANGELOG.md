@@ -250,6 +250,16 @@ All notable changes to Celldega are documented here. This project follows
 - **`set_view(view)`** on a Landscape (web page API) moves the camera at once,
   as one frame of an animation, without loading what the views passed through
   hold; `apply_state({view})` ends the move and loads the view it rests on.
+- **`pick({x, y, radius, layers})`** on a Landscape (web page API) says what it
+  draws at a place in its view: the nearest transcript (by its gene) or cell (by
+  its name) within `radius` pixels, and where it is drawn.
+- **Transcripts can be made larger:** the TRX slider now goes to three times
+  full size. Selecting a gene still slides it to full size (now a third of the
+  way along), and dragging further enlarges the transcripts, close up and with
+  transcripts loaded on demand at intermediate zoom (where full size is already
+  larger). `apply_state`'s `sliders: {trx: {size}}` takes the same range (100 is
+  full size, up to 300 close up), a size set that way is not overridden by the
+  slide to full size, and one set while zoomed out now reaches the transcripts.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be
   given: its views, cluster names, cell attributes and image sources. The state
   of a Landscape of several datasets names the one shown (`dataset`: its
@@ -444,25 +454,32 @@ All notable changes to Celldega are documented here. This project follows
   guide's interactions with captions, then puts the view back. A dot shows each
   click, drag, pan and zoom where a person would make it; a bar along the bottom
   grows a segment a section, names a section when pointed at and plays it when
-  clicked. While a demo plays, is paused, or puts the view back, the
-  visualization takes no input of the visitor's own (clicks, drags, scrolling,
-  pinching, touches, keys on its controls), in every view of a linked demo.
-  **Pause** holds the demo where it is (caption, camera move, loading,
-  progress) and **Resume** goes on from there; the × alone stops it (a click on
-  the view or Escape does not) and gives back the view from before the demo.
-  Both buttons work from the keyboard. The large play button is gone once
+  clicked. While a demo plays, or puts the view back, the visualization takes
+  no input of the visitor's own (clicks, drags, scrolling, pinching, touches,
+  keys on its controls), in every view of a linked demo. **Pause** holds the
+  demo where it is (caption, camera move, loading, progress) and gives the
+  visualization to the visitor to explore as the demo left it: to hover, zoom,
+  pan and select in. **Resume** asks the visualization for its settings, puts
+  back the ones the visitor changed, and goes on from where the demo paused.
+  The × alone stops a demo (a click on the view or Escape does not) and gives
+  back the view from before it, unless the visitor changed the view during a
+  pause, which then stays as they left it. Both buttons work from the
+  keyboard. The large play button is gone once
   pressed: after a demo, a small **Replay** button at the lower right of the
   view plays it again, and pointing at it (or reaching it with the keyboard)
   unfolds the sections beside it, where a click on one plays the demo from
   there.
 - **The Landscape demo and the landing page show the Atera kidney section:**
-  the Landscape guide's demo, about two minutes long, goes from the whole
-  tissue to transcripts and cell boundaries (described once they have loaded),
+  the Landscape guide's demo, about two and a half minutes long, goes from the
+  whole tissue to cells with their transcripts and boundaries (it says how many
+  transcripts the view loaded, once they have), then closer to single
+  transcripts, where it points at one and the Landscape shows its tooltip. It
   pans between two regions while the outlined bar charts of the current
-  viewport change, selects cell clusters and genes from the bars, colors the
-  whole tissue by expression, searches for `TRAC, CD8A` and zooms in where
-  their summed expression is strongest, visits a glomerulus, a blood vessel
-  and a tubule, adjusts the DAPI slider, and ends on the whole tissue. The
+  viewport change, selects cell clusters and genes from the bars, drags the TRX
+  slider to enlarge the transcripts, colors the whole tissue by expression,
+  searches for `TRAC, CD8A` and zooms in where their summed expression is
+  strongest, visits a glomerulus, a blood vessel and a tubule, adjusts the DAPI
+  slider, and ends on the whole tissue. The
   landing page shows the same Landscape, in place of the Xenium one, with the
   same demo.
 - The Landscape and Yearbook guides show the dataset menu, a group landscape and a
@@ -490,8 +507,10 @@ All notable changes to Celldega are documented here. This project follows
   widths (the first zoom drawing transcripts and cell boundaries, the bar
   charts changing after the pan, the selections, the final overview), the lock
   on the visitor's input, Pause and Resume during a caption, a camera move and
-  loading, the × while playing and while paused, every other demo's lock, and
-  a gene whose request fails with HTTP 503 and loads when asked for again.
+  loading, exploring during a pause (scrolling, selecting, hovering a
+  transcript for its tooltip) and the view put back on Resume, the × while
+  playing and while paused, every other demo's lock, and a gene whose request
+  fails with HTTP 503 and loads when asked for again.
 
 ## [0.30.0a1] - 2026-11-25
 

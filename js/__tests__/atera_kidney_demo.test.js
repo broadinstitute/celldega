@@ -40,12 +40,20 @@ const {
 const TRANSCRIPT_ZOOM = -1.6;
 const OVERVIEW = { target: [28965, 16350, 0], zoom: -6.5 };
 
-// A control panel with the Landscape's bar charts and search box.
+// The size a Landscape draws transcripts at to begin with, as its TRX slider
+// counts it.
+const DEFAULT_SIZE = 25;
+
+// A control panel with the Landscape's sliders, bar charts and search box, and
+// its view (684 by 450) with the tooltip it draws over it.
 const make_page = () => {
   const el = document.createElement('div');
   el.innerHTML = `
     <div class="ui_container">
       <input name="DAPI" type="range" min="0" max="100" value="50">
+      <div class="trx"><div><div class="label">TRX</div></div>
+        <div><input class="trx_size" type="range" min="0" max="300" value="25"></div>
+      </div>
       <div class="bar_container clusters"><svg>
         ${['5', '20', '16', '27'].map((name) => `<g><text>${name}</text></g>`).join('')}
       </svg></div>
@@ -54,7 +62,9 @@ const make_page = () => {
       </svg></div>
       <input type="text" placeholder="X gene">
       <input type="text" placeholder="Gene search">
-    </div>`;
+    </div>
+    <canvas></canvas>
+    <div class="deck-tooltip" style="display: none"></div>`;
   document.body.replaceChildren(el);
   // Laid out: jsdom gives no element a size.
   const box = (top, bottom) => () => ({
@@ -69,14 +79,45 @@ const make_page = () => {
   el.querySelectorAll('.bar_container').forEach((chart) => {
     chart.getBoundingClientRect = box(20, 90);
   });
+  el.querySelector('.label').getBoundingClientRect = box(0, 20);
+  el.querySelector('canvas').getBoundingClientRect = () => ({
+    left: 0,
+    top: 100,
+    width: 684,
+    height: 450,
+  });
   return el;
+};
+
+// The Landscape's part: `pick` finds a transcript 5 px right of and below
+// where it looks, of another gene at each place.
+const make_viz = () => {
+  const viz = {
+    picked: [],
+    pick: (asked) => {
+      viz.picked.push(asked);
+      return {
+        layer: 'transcripts',
+        name: `T${Math.round(asked.x)}`,
+        x: asked.x + 5,
+        y: asked.y + 5,
+      };
+    },
+  };
+  return viz;
 };
 
 // The demo controller's part: every action is recorded, and the Landscape
 // answers as one that has loaded what the view needs.
-const play = async (el) => {
+const play = async (el, viz = make_viz()) => {
   const log = [];
-  const settings = { view: { ...OVERVIEW }, clusters: [] };
+  const sized = (size) => ({ trx: { size, opacity: 100 } });
+  const settings = {
+    view: { ...OVERVIEW },
+    clusters: [],
+    sliders: sized(DEFAULT_SIZE),
+  };
+  const tooltip = el.querySelector('.deck-tooltip');
   const name_of = (target) =>
     (target?.classList?.contains('bar_container') ? target.className : null) ??
     target?.querySelector?.('text')?.textContent ??
@@ -93,7 +134,22 @@ const play = async (el) => {
     click: async (target, options) =>
       log.push(['click', name_of(target), ...(options ? [options] : [])]),
     type: async (target, text) => log.push(['type', name_of(target), text]),
-    drag: async (target, stops) => log.push(['drag', name_of(target), stops]),
+    drag: async (target, stops) => {
+      log.push(['drag', name_of(target), stops]);
+      // The TRX slider sets the transcript size.
+      if (target?.className === 'trx_size')
+        settings.sliders = sized(stops[stops.length - 1]);
+    },
+    // The Landscape shows its tooltip for what is pointed at, until it is not.
+    hover: async (target) => {
+      log.push(['hover', target]);
+      tooltip.textContent = 'transcript: G';
+      tooltip.style.display = 'block';
+      return () => {
+        log.push(['hover left']);
+        tooltip.style.display = 'none';
+      };
+    },
     outline: (...targets) => {
       const names = targets.map(name_of);
       log.push(['outline', ...names]);
@@ -103,7 +159,15 @@ const play = async (el) => {
       log.push(['apply', changes]);
       if (changes.genes?.length) delete settings.clusters;
       else if (changes.genes) settings.clusters = [];
-      Object.assign(settings, changes);
+      // A gene selection slides the transcripts to full size, and clearing it
+      // puts them back.
+      if (changes.genes?.length && !settings.genes?.length)
+        settings.sliders = sized(100);
+      else if (changes.genes && !changes.genes.length && settings.genes?.length)
+        settings.sliders = sized(DEFAULT_SIZE);
+      Object.assign(settings, JSON.parse(JSON.stringify(changes)));
+      if (changes.sliders?.trx)
+        settings.sliders = sized(changes.sliders.trx.size);
       if (!settings.genes?.length) delete settings.genes;
     },
     view: async (to) => {
@@ -115,7 +179,11 @@ const play = async (el) => {
       settings.view = { target: [...to.target, 0].slice(0, 3), zoom: to.zoom };
     },
     settings: () => JSON.parse(JSON.stringify(settings)),
-    initial: () => ({ view: { ...OVERVIEW }, clusters: [] }),
+    initial: () => ({
+      view: { ...OVERVIEW },
+      clusters: [],
+      sliders: sized(DEFAULT_SIZE),
+    }),
     state: ({ max_bars = 3 } = {}) => {
       const close = settings.view.zoom > TRANSCRIPT_ZOOM;
       // Other bars lead each view.
@@ -129,7 +197,7 @@ const play = async (el) => {
             .map((name) => ({ name, value: 9 }))
             .slice(0, max_bars),
           ...(close
-            ? { close_up: { transcripts: 1000, cell_boundaries: 100 } }
+            ? { close_up: { transcripts: 468888, cell_boundaries: 100 } }
             : {}),
         },
       };
@@ -140,9 +208,9 @@ const play = async (el) => {
   for (const step of steps) {
     marks.push([step.topic, log.length]);
     // eslint-disable-next-line no-await-in-loop -- the steps play in order
-    await step.run(demo);
+    await step.run(demo, viz);
   }
-  return { log, steps, marks, settings };
+  return { log, steps, marks, settings, viz };
 };
 
 const part = (played, topic) => {
@@ -219,6 +287,7 @@ describe('the demo of the Atera kidney Landscape', () => {
     expect(played.steps.map((step) => step.topic)).toEqual([
       'Introduction',
       'Zoom in to transcripts',
+      'The transcript cloud',
       'Bar charts of the viewport',
       'Select cell clusters',
       'Select genes',
@@ -235,8 +304,9 @@ describe('the demo of the Atera kidney Landscape', () => {
   test('introduces the Landscape and the dataset', () => {
     const intro = said(part(played, 'Introduction')).map(one_line);
     expect(intro).toEqual([
-      'Landscape lets you visualize large spatial transcriptomics datasets ' +
-        'across scales, from whole tissue to subcellular detail',
+      "Celldega's Landscape visualization lets users visualize large (>1B " +
+        'transcript) datasets across vast distance scales, from whole tissue ' +
+        'to sub-cellular',
       "Here we're exploring an Atera kidney dataset",
     ]);
     // Nothing moves before it has been said.
@@ -246,12 +316,17 @@ describe('the demo of the Atera kidney Landscape', () => {
     ]);
   });
 
-  test('the first zoom goes deep enough for transcripts and cell boundaries, and waits for them', () => {
+  test('the first zoom goes to where cells hold a cloud of transcripts, and waits for them', () => {
     const zoom = part(played, 'Zoom in to transcripts');
     const moves = zoom.filter(([kind]) => kind === 'view');
-    expect(moves).toHaveLength(1);
+    expect(moves).toEqual([['view', [17350, 16125], 0.3]]);
     expect(moves[0][2]).toBeGreaterThan(TRANSCRIPT_ZOOM);
-    // They are described only once the view holds them.
+    // Larger than a Landscape starts with, so that the cloud shows.
+    expect(zoom.filter(([kind]) => kind === 'apply')).toEqual([
+      ['apply', { sliders: { trx: { size: 50 } } }],
+    ]);
+    // They are described only once the view holds them: that every one in
+    // view is loaded, with how many that is.
     const kinds = zoom.map(([kind]) => kind);
     const described = zoom.findIndex(
       ([kind, text]) => kind === 'say' && /transcripts/.test(text)
@@ -259,15 +334,93 @@ describe('the demo of the Atera kidney Landscape', () => {
     expect(kinds.indexOf('view')).toBeLessThan(kinds.indexOf('until'));
     expect(kinds.indexOf('until')).toBeLessThan(described);
     expect(zoom[kinds.indexOf('until')]).toEqual(['until', true]);
-    expect(one_line(zoom[described][1])).toBe(
-      'At high zoom you see transcripts, colored by gene, and cell ' +
-        'boundaries, colored by cell cluster'
-    );
+    expect(said(zoom).map(one_line)).toEqual([
+      'Scroll to zoom in, from the whole tissue',
+      'At high zoom, Celldega loads all the transcripts in view: 468,888 here',
+      'Transcripts are colored by gene, cell boundaries by cell cluster',
+    ]);
+  });
+
+  test('then closer, to single transcripts, and points at two for their tooltips', () => {
+    const cloud = part(played, 'The transcript cloud');
+    // Before the bar charts, and with nothing selected.
+    expect(
+      played.steps.map((step) => step.topic).indexOf('The transcript cloud')
+    ).toBe(2);
+    expect(cloud.filter(([kind]) => kind === 'view')).toEqual([
+      ['view', [17350, 16125], 2],
+    ]);
+    expect(cloud.filter(([kind]) => kind === 'apply')).toEqual([
+      ['apply', { sliders: { trx: { size: 100 } } }],
+    ]);
+    expect(said(cloud).map(one_line)).toEqual([
+      'Zoom in further to see the transcript cloud and explore the local ' +
+        'distribution of transcripts',
+      'Hover over a transcript to see its gene',
+    ]);
+    // Transcripts alone are looked for, near two places in the lower part of
+    // the view, once the view holds them.
+    expect(played.viz.picked).toEqual([
+      { x: 0.3 * 684, y: 0.58 * 450, radius: 60, layers: ['transcripts'] },
+      { x: 0.56 * 684, y: 0.7 * 450, radius: 60, layers: ['transcripts'] },
+    ]);
+    const kinds = cloud.map(([kind]) => kind);
+    expect(kinds.indexOf('until')).toBeLessThan(kinds.indexOf('hover'));
+    // Each is pointed at where the Landscape draws it, until its tooltip has
+    // shown; then the pointer leaves it.
+    expect(cloud.filter(([kind]) => kind.startsWith('hover'))).toEqual([
+      ['hover', { px: [0.3 * 684 + 5, 0.58 * 450 + 5] }],
+      ['hover left'],
+      ['hover', { px: [0.56 * 684 + 5, 0.7 * 450 + 5] }],
+      ['hover left'],
+    ]);
+    // The caption comes once the first tooltip shows.
+    expect(kinds.slice(kinds.indexOf('hover'))).toEqual([
+      'hover',
+      'until',
+      'say',
+      'hover left',
+      'hover',
+      'until',
+      'hover left',
+    ]);
+    const shown = cloud.filter(([kind]) => kind === 'until').slice(-2);
+    expect(shown).toEqual([
+      ['until', true],
+      ['until', true],
+    ]);
+  });
+
+  test('a Landscape that finds no transcript there, or cannot look, is not pointed at', async () => {
+    for (const viz of [{ pick: () => null }, {}]) {
+      // eslint-disable-next-line no-await-in-loop -- one play after another
+      const without = await play(make_page(), viz);
+      const cloud = part(without, 'The transcript cloud');
+      expect(cloud.filter(([kind]) => kind.startsWith('hover'))).toEqual([]);
+      expect(said(cloud)).toHaveLength(1);
+      // The demo goes on to the bar charts all the same.
+      expect(said(part(without, 'Bar charts of the viewport'))).toHaveLength(4);
+    }
+  });
+
+  test('two transcripts of one gene: one tooltip says it', async () => {
+    const viz = {
+      pick: ({ x, y }) => ({ layer: 'transcripts', name: 'FTL', x, y }),
+    };
+    const same = await play(make_page(), viz);
+    expect(
+      part(same, 'The transcript cloud').filter(([kind]) => kind === 'hover')
+    ).toHaveLength(1);
   });
 
   test('pans at high zoom with the bar charts outlined, then removes the outlines', () => {
     const bars = part(played, 'Bar charts of the viewport');
     const kinds = bars.map(([kind]) => kind);
+    // Back out to a view of many cells, at the size the Landscape started with.
+    expect(bars.slice(0, 2)).toEqual([
+      ['apply', { sliders: { trx: { size: DEFAULT_SIZE } } }],
+      ['view', [17350, 16125], -1],
+    ]);
     // Each chart while it is explained, then both while the view moves.
     expect(bars.filter(([kind]) => kind.startsWith('outline'))).toEqual([
       ['outline', 'bar_container clusters'],
@@ -277,17 +430,17 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['outline', 'bar_container clusters', 'bar_container genes'],
       ['outline removed', 'bar_container clusters', 'bar_container genes'],
     ]);
-    const pan = bars.find(([kind]) => kind === 'view');
+    const pan = bars.filter(([kind]) => kind === 'view')[1];
     // A pan: the zoom stays where transcripts show.
-    expect(pan[2]).toBe(-1);
-    expect(kinds.indexOf('view')).toBeGreaterThan(
+    expect(pan).toEqual(['view', [19150, 16125], -1]);
+    expect(bars.indexOf(pan)).toBeGreaterThan(
       bars.findIndex(
         ([kind, ...names]) => kind === 'outline' && names.length === 2
       )
     );
     // The charts are waited for, then what leads them is named, before the
     // outlines go.
-    expect(kinds.lastIndexOf('until')).toBeGreaterThan(kinds.indexOf('view'));
+    expect(kinds.lastIndexOf('until')).toBeGreaterThan(bars.indexOf(pan));
     const last_said = bars.map(([kind]) => kind).lastIndexOf('say');
     expect(last_said).toBeLessThan(kinds.lastIndexOf('outline removed'));
     expect(one_line(bars[last_said][1])).toBe(
@@ -325,15 +478,37 @@ describe('the demo of the Atera kidney Landscape', () => {
     ]);
   });
 
-  test('selects a gene from its bar and adds another', () => {
+  test('selects a gene from its bar, adds another, and drags the TRX slider to make them larger', () => {
     const genes = part(played, 'Select genes');
+    // The slider is dragged to its top, three times full size: nothing more
+    // is asked of the Landscape for that.
     expect(
-      genes.filter(([kind]) => kind === 'click' || kind === 'apply')
+      genes.filter(([kind]) => ['click', 'apply', 'drag'].includes(kind))
     ).toEqual([
       ['click', 'PODXL'],
       ['apply', { genes: ['PODXL'] }],
       ['click', 'CLIC5'],
       ['apply', { genes: ['PODXL', 'CLIC5'] }],
+      ['drag', 'trx_size', [300]],
+    ]);
+    expect(one_line(said(genes)[2])).toBe(
+      'Drag the TRX slider to make the transcripts larger'
+    );
+    expect(played.settings.sliders).toBeDefined();
+  });
+
+  test('without its TRX slider, the transcripts are made larger all the same', async () => {
+    const el = make_page();
+    el.querySelector('.trx').remove();
+    const without = await play(el);
+    expect(
+      part(without, 'Select genes').filter(([kind]) =>
+        ['apply', 'drag'].includes(kind)
+      )
+    ).toEqual([
+      ['apply', { genes: ['PODXL'] }],
+      ['apply', { genes: ['PODXL', 'CLIC5'] }],
+      ['apply', { sliders: { trx: { size: 300 } } }],
     ]);
   });
 
@@ -361,6 +536,7 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['view', [6563, 17082], -0.2],
       ['until', true],
     ]);
+    // (The transcripts are as large as the slider left them.)
     const captions = said(search).map(one_line);
     expect(captions[0]).toBe('Search for several genes, separated by commas');
     // Expression coloring, not identities.
@@ -435,7 +611,8 @@ describe('the demo of the Atera kidney Landscape', () => {
     const steps = atera_kidney_demo(el);
     const from_overview = async (topic) => {
       const log = [];
-      const settings = { view: { ...OVERVIEW }, clusters: [] };
+      const sliders = { trx: { size: DEFAULT_SIZE, opacity: 100 } };
+      const settings = { view: { ...OVERVIEW }, clusters: [], sliders };
       const demo = {
         say: async () => {},
         wait: async () => {},
@@ -443,17 +620,18 @@ describe('the demo of the Atera kidney Landscape', () => {
         click: async () => {},
         type: async () => {},
         drag: async () => {},
+        hover: async () => () => {},
         outline: () => () => {},
         apply: async (changes) => {
           log.push(['apply', changes]);
-          Object.assign(settings, changes);
+          Object.assign(settings, JSON.parse(JSON.stringify(changes)));
         },
         view: async (to) => {
           log.push(['view', to.target, to.zoom]);
           settings.view = { target: [...to.target, 0], zoom: to.zoom };
         },
         settings: () => JSON.parse(JSON.stringify(settings)),
-        initial: () => ({ view: { ...OVERVIEW } }),
+        initial: () => ({ view: { ...OVERVIEW }, sliders }),
         state: () => ({
           viewport: {
             clusters: [{ name: '5' }, { name: '20' }, { name: '16' }],
@@ -462,9 +640,15 @@ describe('the demo of the Atera kidney Landscape', () => {
           },
         }),
       };
-      await steps.find((step) => step.topic === topic).run(demo);
+      await steps.find((step) => step.topic === topic).run(demo, make_viz());
       return log;
     };
+    // The transcript size it shows comes with it.
+    const larger = ['apply', { sliders: { trx: { size: 300 } } }];
+    expect((await from_overview('The transcript cloud')).slice(0, 2)).toEqual([
+      ['apply', { sliders: { trx: { size: 100 } } }],
+      ['view', [17350, 16125], 2],
+    ]);
     expect((await from_overview('Bar charts of the viewport'))[0]).toEqual([
       'view',
       [17350, 16125],
@@ -484,9 +668,22 @@ describe('the demo of the Atera kidney Landscape', () => {
       'apply',
       { genes: ['PODXL', 'CLIC5'] },
     ]);
-    expect((await from_overview('Image channels')).slice(0, 2)).toEqual([
+    expect((await from_overview('Kidney structures')).slice(0, 3)).toEqual([
+      ['apply', { genes: ['NPHS2'] }],
+      larger,
+      ['view', [7825, 15675], -1.2],
+    ]);
+    expect((await from_overview('Image channels')).slice(0, 3)).toEqual([
       ['apply', { genes: ['AQP1', 'AQP2'] }],
+      larger,
       ['view', [4225, 17025], -1],
+    ]);
+    // A search from the whole tissue: larger before the view goes in.
+    const searched = await from_overview('Search for several genes');
+    expect(searched.slice(-3)).toEqual([
+      ['apply', { genes: ['TRAC', 'CD8A'] }],
+      larger,
+      ['view', [6563, 17082], -0.2],
     ]);
   });
 });

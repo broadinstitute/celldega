@@ -23,14 +23,16 @@ using tissue regions and gates.
 </div>
 
 *Interactive preview: an Atera whole-transcriptome kidney section. Press the
-**play button** for a guided demo of about two minutes: from the whole tissue down
-to transcripts and cell boundaries, the bar charts of the current viewport,
-selecting cell clusters and genes, a search for several genes, and a glomerulus, a
-blood vessel and a tubule. While it plays the Landscape takes no input of your
-own; **Pause** holds it until you press **Resume**, and **×** stops it and gives
-back the view you had. After the demo, a small **Replay** button at the lower
-right plays it again. Or explore it yourself: scroll to zoom, drag to pan, and
-click a cell cluster or gene. Open a
+**play button** for a guided demo of about two and a half minutes: from the whole
+tissue down to transcripts and cell boundaries, the cloud of transcripts in a
+cell and a transcript's tooltip, the bar charts of the current viewport,
+selecting cell clusters and genes, a search for several genes, and a glomerulus,
+a blood vessel and a tubule. While it plays the Landscape takes no input of your
+own. **Pause** holds the demo and gives you the Landscape to explore where it
+stopped (hover, zoom, pan, select); **Resume** puts the view back and goes on
+from there, and **×** stops the demo. After the demo, a small **Replay** button
+at the lower right plays it again. Or explore it yourself: scroll to zoom, drag
+to pan, and click a cell cluster or gene. Open a
 [larger view](../../gallery/gallery_atera_kidney.md) in the Gallery.*
 
 ## Reading a Landscape
@@ -150,7 +152,10 @@ The **TRX** button and slider are an example of semantic zoom:
 Zoomed out, a selected gene colors cells, and the slider sets how strongly; the
 gene box shows the expression that reaches full color, such as
 `Full opacity at ≥ 145`. Close up, the same selection shows only those genes'
-transcripts, each colored by gene, and the slider sets their size.
+transcripts, each colored by gene, and the slider sets their size. Selecting a
+gene slides the slider to full size, a third of the way along: drag it further
+to make transcripts up to three times larger, which helps when a few genes'
+transcripts are spread over a view of many cells.
 
 [![Kidney section colored by NPHS2 and EMCN expression, zoomed out](../../assets/img/visualizations/landscape/genes_zoomed_out.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/genes_zoomed_out.webp)
 

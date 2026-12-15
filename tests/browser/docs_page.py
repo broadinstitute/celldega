@@ -33,8 +33,17 @@ DEMO = """(selector) => {
     return getComputedStyle(node).display !== 'none' && within(node);
   };
   const play = el.querySelector('.viz-demo-play');
+  const tip = el.querySelector('.deck-tooltip');
   return {
     demo: el.demo.state(),
+    // Paused, and the visitor's to explore.
+    exploring: el.demo.exploring(),
+    // The tooltip the visualization shows for what is pointed at, and whether
+    // the demo's cursor is a ring around it.
+    tooltip: tip && tip.style.display !== 'none' && tip.style.visibility !== 'hidden'
+      ? tip.textContent.trim() : '',
+    ring: el.querySelector('.viz-demo-dot').style.fill === 'none'
+      && getComputedStyle(el.querySelector('.viz-demo-cursor')).opacity > 0.5,
     counter: el.querySelector('.viz-demo-counter').textContent,
     caption: Number(getComputedStyle(caption).opacity) > 0.5
       ? lines.map((line) => line.textContent).join(' ') : '',
@@ -80,10 +89,21 @@ LANDSCAPE = """(selector) => {
       state.viewport.genes.map((bar) => bar.name).join(','),
     ],
     layers: state.layers,
+    // The transcript size, as the TRX slider counts it (100 is full size).
+    trx_size: el.viz.get_replay_state().sliders?.trx?.size ?? null,
     search: el.querySelector('.ui_container input[placeholder="Gene search"]').value,
     dapi: Number(el.querySelector('.ui_container input[name="DAPI"]').value),
     panel_scroll: panel.scrollLeft,
   };
+}"""
+
+# What a Landscape draws nearest a place in its view (fractions of it).
+PICK = """([selector, x, y, layers]) => {
+  const el = document.querySelector(selector);
+  const canvas = [...el.querySelectorAll('canvas')]
+    .map((each) => each.getBoundingClientRect())
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  return el.viz.pick({ x: x * canvas.width, y: y * canvas.height, radius: 80, layers });
 }"""
 
 APPLY = """([selector, changes]) =>
@@ -175,6 +195,15 @@ class DocsPage:
     def wait_demo(self, state: str, timeout: float = 30) -> None:
         self.wait(f"(el) => el.demo.state() === '{state}'", timeout)
 
+    def wait_exploring(self, timeout: float = 20) -> None:
+        """Until a paused demo has given the visualization to the visitor."""
+        self.wait("(el) => el.demo.exploring()", timeout)
+
+    def pick(self, x: float, y: float, layers: list[str] | None = None) -> dict | None:
+        """What a Landscape draws nearest a place in its view (fractions of it):
+        ``{"layer", "name", "x", "y"}``, in pixels from the view's top left."""
+        return self.page.evaluate(PICK, [self.selector, x, y, layers])
+
     def wait_caption_gone(self, timeout: float = 3) -> None:
         """Until the caption has faded out (which may outlast the demo's last moment)."""
         self.wait(
@@ -240,6 +269,24 @@ class DocsPage:
             }""",
             self.selector,
         )
+
+    def wheel(self, delta: float, at=(0.5, 0.5)) -> None:
+        """Scroll the mouse wheel over a place in the view (fractions of it): up
+        (negative) zooms in."""
+        self.in_view()
+        box = self.canvas_box()
+        self.page.mouse.move(box["x"] + at[0] * box["width"], box["y"] + at[1] * box["height"])
+        self.page.mouse.wheel(0, delta)
+
+    def mouse_to(self, x: float, y: float) -> None:
+        """Move the mouse to a place in the view, in pixels from its top left."""
+        self.in_view()
+        box = self.canvas_box()
+        self.page.mouse.move(box["x"] + x, box["y"] + y, steps=4)
+
+    def mouse_away(self) -> None:
+        """Move the mouse off the visualization (what it hovered shows no tooltip)."""
+        self.page.mouse.move(2, 2)
 
     def poke(self) -> None:
         """What a person might do to a Landscape, with a real mouse and keyboard:

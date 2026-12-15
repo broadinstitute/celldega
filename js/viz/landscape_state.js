@@ -425,6 +425,99 @@ export const view_for_cells = (
   return { target: [(x0 + x1) / 2, (y0 + y1) / 2, 0], zoom };
 };
 
+// What `pick` looks among, by name: the deck.gl layers whose ids start so.
+const PICK_LAYERS = {
+  transcripts: ['trx-layer'],
+  cells: ['cell-layer', 'path-layer'],
+};
+
+/**
+ * The deck.gl layer ids a pick looks among: every layer drawn (undefined), or
+ * those of the names asked for.
+ * @param {object[]} layers - The layers drawn (deck.gl's `layers` prop).
+ * @param {string[]} [names] - 'transcripts' and/or 'cells'.
+ * @returns {string[]|undefined}
+ */
+export const pick_layer_ids = (layers, names) => {
+  if (!Array.isArray(names)) return undefined;
+  const unknown = names.filter((name) => !(name in PICK_LAYERS));
+  if (unknown.length)
+    throw new Error(
+      `unknown layer(s) to pick from: ${unknown.join(', ')}; supported: ${Object.keys(PICK_LAYERS).join(', ')}`
+    );
+  const prefixes = names.flatMap((name) => PICK_LAYERS[name]);
+  return (layers || [])
+    .flat(Infinity)
+    .map((layer) => layer?.id)
+    .filter((id) => id && prefixes.some((prefix) => id.startsWith(prefix)));
+};
+
+// Where a layer draws the point at `index` (a transcript, a cell's dot): the
+// middle of it, in px from the view's top left. Null for a layer that draws
+// no points (cell boundaries).
+const drawn_at = (info) => {
+  const positions = info.layer.props?.data?.attributes?.getPosition;
+  if (!positions?.value || typeof info.layer.project !== 'function')
+    return null;
+  const size = positions.size || 2;
+  const at = Array.from(
+    positions.value.slice(info.index * size, info.index * size + size)
+  );
+  if (at.length < 2 || !at.every(Number.isFinite)) return null;
+  try {
+    const [x, y] = info.layer.project(at);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: x + (info.viewport?.x || 0), y: y + (info.viewport?.y || 0) };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * What a deck.gl pick found, in the Landscape's terms.
+ * @param {object} viz_state - The Landscape's state.
+ * @param {object|null} info - deck.gl's picking info.
+ * @param {{x: number, y: number, height: number}} asked - Where the pick
+ *   looked (px from the view's top left), and the canvas's height in device
+ *   pixels.
+ * @returns {{layer: string, name: string, x: number, y: number}|null} The
+ *   layer ('transcripts', 'cells', or a deck.gl layer id), what was found (a
+ *   transcript's gene, a cell's name), and where in the view it is drawn: the
+ *   middle of a transcript or a cell's dot, and for a cell boundary the place
+ *   on it that was found.
+ */
+export const picked_object = (viz_state, info, asked) => {
+  if (!info?.layer || !(info.index >= 0)) return null;
+  const { id } = info.layer;
+  const layer =
+    Object.keys(PICK_LAYERS).find((name) =>
+      PICK_LAYERS[name].some((prefix) => id.startsWith(prefix))
+    ) || id;
+  let name = '';
+  if (id.startsWith('trx-layer')) {
+    const gene = viz_state.genes?.trx_gene_ids?.[info.index];
+    name = viz_state.genes?.g_nameMapping_inv?.[gene] ?? '';
+  } else if (id.startsWith('path-layer')) {
+    name = viz_state.cats?.polygon_cell_names?.[info.index] ?? '';
+  } else if (id.startsWith('cell-layer')) {
+    name = viz_state.cats?.cell_names_array?.[info.index] ?? '';
+  }
+  // A pick within a radius finds the nearest object: deck.gl says at which
+  // device pixel (counted from the canvas's bottom row, 0) it found it. A pick
+  // at the place this gives looks at that same pixel.
+  const ratio = info.pixelRatio || 1;
+  const [device_x, device_y] = info.devicePixel || [];
+  const found =
+    drawn_at(info) ||
+    (Number.isFinite(device_x) && Number.isFinite(asked.height)
+      ? {
+          x: device_x / ratio,
+          y: (asked.height - 1 - device_y) / ratio,
+        }
+      : { x: asked.x, y: asked.y });
+  return { layer, name: String(name), x: found.x, y: found.y };
+};
+
 /**
  * The camera after a `view` change: the view the Landscape has now, with the
  * change's target, zoom and (in an orbit view) rotation.

@@ -109,7 +109,7 @@ SETTINGS: dict[str, tuple[Setting, ...]] = {
             "sliders",
             '"sliders": {"cell": 40, "nbhd": 50, "trx": {"size": 100, "opacity": 100}} sets '
             "the CELL slider (cell size, 0 to 100), the NBHD slider (neighborhood opacity, 0 "
-            "to 100) and the TRX slider's transcript size (100 is full size) and opacity (0 "
+            "to 100) and the TRX slider's transcript size (100 is full size, up to 300) and opacity (0 "
             "to 150; past 100 it dims cells for genes many cells express highly); give only "
             "the ones to change. The Landscape state lists their current values.",
         ),

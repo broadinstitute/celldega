@@ -1,8 +1,9 @@
 /* global require */
 
-// The docs' guided demos (docs/assets/js/viz_demo.js): while one plays, is
-// paused, or puts the view back, the visualization takes no input; Pause
-// holds the script where it is and Resume goes on from there; the × alone
+// The docs' guided demos (docs/assets/js/viz_demo.js): while one plays, or
+// puts the view back, the visualization takes no input; Pause holds the
+// script where it is and gives the visualization to the visitor to explore,
+// and Resume puts back what they changed and goes on from there; the × alone
 // stops it. The large play button is there until a demo has played; after it
 // a small Replay button in the bar plays the demo again. Played over a
 // stand-in for a visualization, on fake timers.
@@ -316,8 +317,11 @@ describe('the lock: no input reaches a visualization whose demo plays', () => {
     const played = page.demo.play();
     await advance(700);
     expect(page.locked()).toEqual(LOCKED(3));
+    // Paused, every one of them is the visitor's; resumed, the script's.
     page.demo.pause();
     await advance(500);
+    expect(page.locked()).toEqual(UNLOCKED(3));
+    page.demo.resume();
     expect(page.locked()).toEqual(LOCKED(3));
     page.demo.stop();
     await advance(100);
@@ -610,10 +614,11 @@ describe('Pause and Resume', () => {
     expect(said).toEqual(['one']);
     expect(page.part('counter').textContent).toBe(counter);
     expect(page.viz.applied).toHaveLength(applied);
-    expect(page.locked()).toEqual(LOCKED());
 
-    // 500 ms of the caption had passed: 750 ms are left, not 1250.
+    // 500 ms of the caption had passed: 750 ms are left, not 1250. Nothing
+    // was changed in the meantime, so nothing is asked of the visualization.
     page.demo.resume();
+    expect(page.viz.applied).toHaveLength(applied);
     await advance(600);
     expect(page.caption()).toBe('One');
     expect(said).toEqual(['one']);
@@ -699,11 +704,25 @@ describe('Pause and Resume', () => {
     expect(held).toBeLessThan(3.8);
     expect(viz.held).toHaveLength(0);
 
+    // Paused in the middle of the move: the view loads what it holds there
+    // (the frames of a move load nothing), and is the visitor's once it has.
     page.demo.pause();
     const frames = viz.frames.length;
     await advance(5000);
     expect(viz.frames).toHaveLength(frames);
+    expect(viz.held).toHaveLength(1);
+    expect(viz.applied[viz.applied.length - 1]).toEqual({
+      view: { target: [0, 0, 0], zoom: held },
+    });
+    expect(page.demo.exploring()).toBe(false);
+    expect(page.locked()).toEqual(LOCKED());
+    viz.release();
+    await advance(500);
+    expect(page.demo.exploring()).toBe(true);
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(viz.settings.view.zoom).toBe(held);
     page.demo.resume();
+    expect(page.locked()).toEqual(LOCKED());
 
     await advance(3000);
     // At its end, one request for the view it rests on, which the script waits for.
@@ -759,7 +778,7 @@ describe('Pause and Resume', () => {
     await played;
   });
 
-  test('nothing is asked of the visualization while paused', async () => {
+  test('the script asks nothing of the visualization while paused', async () => {
     const page = make_demo([
       async (demo) => {
         await demo.wait(500);
@@ -824,6 +843,436 @@ describe('Pause and Resume', () => {
     await advance(8000);
     await played;
     expect(page.demo.state()).toBe('idle');
+  });
+});
+
+describe("paused, the visualization is the visitor's to explore", () => {
+  // What a visitor does to the visualization, as its own controls would.
+  const visit = (page, changes) => {
+    const { view, ...rest } = changes;
+    Object.assign(page.viz.settings, copy(rest));
+    if (view) Object.assign(page.viz.settings.view, copy(view));
+  };
+  const two_captions = (said = []) => [
+    async (demo) => {
+      await demo.apply({ view: { zoom: 2 }, clusters: ['1'] });
+      said.push('one');
+      await demo.say('One', 1000);
+      said.push('two');
+      await demo.say('Two', 1000);
+      said.push('end');
+    },
+  ];
+
+  test('given to the visitor a moment after the pause, and taken back on Resume', async () => {
+    const page = make_demo(two_captions());
+    const played = page.demo.play();
+    await advance(1000);
+    expect(page.demo.exploring()).toBe(false);
+
+    page.demo.pause();
+    // Not at once: what follows the script's last change by itself is over.
+    await advance(300);
+    expect(page.locked()).toEqual(LOCKED());
+    expect(page.demo.exploring()).toBe(false);
+    await advance(200);
+    expect(page.demo.state()).toBe('paused');
+    expect(page.demo.exploring()).toBe(true);
+    expect(page.locked()).toEqual(UNLOCKED());
+    // The bar is still there, to resume or stop with.
+    expect(page.bar()).toEqual(PLAYING_BAR);
+    expect(page.part('pause').textContent).toBe('Resume');
+    // A person's input reaches the visualization: nothing listens ahead of it.
+    const guards = () =>
+      page.listened.mock.calls.filter(([, , options]) => options?.capture);
+    const guarded = guards().length;
+    expect(guarded).toBeGreaterThan(10);
+    guards().forEach(([type, listener]) =>
+      expect(page.unlistened).toHaveBeenCalledWith(type, listener, {
+        capture: true,
+      })
+    );
+
+    page.demo.resume();
+    expect(page.demo.state()).toBe('playing');
+    expect(page.demo.exploring()).toBe(false);
+    expect(page.locked()).toEqual(LOCKED());
+    // The script's again: a person's input is stopped as before.
+    expect(guards()).toHaveLength(guarded * 2);
+    page.demo.stop();
+    await advance(100);
+    await played;
+  });
+
+  test('what the script asked for arrives first', async () => {
+    const page = make_demo([
+      async (demo) => {
+        page.viz.hold = true;
+        await demo.apply({ genes: ['G'] });
+        await demo.say('Loaded', 1000);
+      },
+    ]);
+    const played = page.demo.play();
+    await advance(800);
+    expect(page.viz.held).toHaveLength(1);
+
+    page.demo.pause();
+    await advance(5000);
+    // Still loading: the visualization is not the visitor's yet.
+    expect(page.demo.exploring()).toBe(false);
+    expect(page.locked()).toEqual(LOCKED());
+    page.viz.hold = false;
+    page.viz.release();
+    await advance(300);
+    expect(page.locked()).toEqual(LOCKED());
+    await advance(200);
+    expect(page.demo.exploring()).toBe(true);
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.caption()).toBe('');
+
+    page.demo.resume();
+    await advance(400);
+    expect(page.caption()).toBe('Loaded');
+    await advance(3000);
+    await played;
+  });
+
+  test('resumed and paused again before then: from that pause on', async () => {
+    const page = make_demo(two_captions());
+    const played = page.demo.play();
+    await advance(1000);
+    page.demo.pause();
+    await advance(100);
+    page.demo.resume();
+    await advance(100);
+    page.demo.pause();
+    // 400 ms after the first pause, 200 after the second.
+    await advance(250);
+    expect(page.demo.exploring()).toBe(false);
+    expect(page.locked()).toEqual(LOCKED());
+    await advance(200);
+    expect(page.demo.exploring()).toBe(true);
+    page.demo.stop();
+    await advance(100);
+    await played;
+  });
+
+  test('Resume puts back what the visitor changed, then goes on', async () => {
+    const said = [];
+    const page = make_demo(two_captions(said));
+    const played = page.demo.play();
+    await advance(1100);
+    expect(page.caption()).toBe('One');
+    page.demo.pause();
+    await advance(500);
+    const left = copy(page.viz.settings);
+    expect(left).toEqual({
+      view: { target: [0, 0, 0], zoom: 2 },
+      clusters: ['1'],
+    });
+
+    // The visitor zooms in, picks another cluster and types in the search box.
+    visit(page, { view: { target: [40, 60, 0], zoom: 5 }, clusters: ['7'] });
+    page.search.value = 'CD3E';
+    const applied = page.viz.applied.length;
+    // (The view takes a while to load again.)
+    page.viz.hold = true;
+    page.demo.resume();
+    await advance(20);
+    expect(page.demo.state()).toBe('resuming');
+    expect(page.locked()).toEqual(LOCKED());
+    expect(page.search.value).toBe('');
+    expect(page.viz.applied).toHaveLength(applied + 1);
+    expect(page.viz.applied[applied]).toEqual(left);
+    // Pause waits with it: neither Pause nor Resume does anything meanwhile.
+    expect(page.part('pause').getAttribute('aria-disabled')).toBe('true');
+    page.part('pause').click();
+    page.demo.pause();
+    page.demo.resume();
+    await advance(5000);
+    expect(page.demo.state()).toBe('resuming');
+    expect(page.viz.applied).toHaveLength(applied + 1);
+    expect(page.caption()).toBe('One');
+    expect(said).toEqual(['one']);
+
+    page.viz.hold = false;
+    page.viz.release();
+    await advance(20);
+    expect(page.demo.state()).toBe('playing');
+    expect(page.part('pause').hasAttribute('aria-disabled')).toBe(false);
+    expect(page.viz.settings).toEqual(left);
+    // From where it paused: the caption's time goes on.
+    expect(said).toEqual(['one']);
+    await advance(1500);
+    expect(said).toEqual(['one', 'two']);
+    await advance(4000);
+    await played;
+    expect(said).toEqual(['one', 'two', 'end']);
+  });
+
+  test('a view that cannot be put back does not hold the demo', async () => {
+    const said = [];
+    const page = make_demo(two_captions(said));
+    const played = page.demo.play();
+    await advance(1100);
+    page.demo.pause();
+    await advance(500);
+    visit(page, { clusters: ['7'] });
+    page.viz.fail = () => true;
+    page.demo.resume();
+    await advance(20);
+    expect(page.demo.state()).toBe('playing');
+    expect(warn).toHaveBeenCalledWith(
+      '[demo] could not put the view back',
+      expect.any(Error)
+    );
+    page.viz.fail = null;
+    await advance(6000);
+    await played;
+    expect(said).toEqual(['one', 'two', 'end']);
+  });
+
+  test('the × after exploring leaves the view as the visitor has it', async () => {
+    const page = make_demo(two_captions());
+    const played = page.demo.play();
+    await advance(1100);
+    page.demo.pause();
+    await advance(500);
+    visit(page, { view: { target: [40, 60, 0], zoom: 5 }, clusters: ['7'] });
+    const applied = page.viz.applied.length;
+
+    page.part('stop').click();
+    await advance(100);
+    await played;
+    expect(page.demo.state()).toBe('idle');
+    // Theirs: nothing is asked of the visualization, and it stays unlocked.
+    expect(page.viz.applied).toHaveLength(applied);
+    expect(page.viz.settings).toEqual({
+      view: { target: [40, 60, 0], zoom: 5 },
+      clusters: ['7'],
+    });
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.caption()).toBe('');
+    expect(page.bar()).toEqual(REPLAY_BAR);
+  });
+
+  test('the × on a paused view nobody changed puts it back as before the demo', async () => {
+    const page = make_demo(two_captions());
+    const played = page.demo.play();
+    await advance(1100);
+    page.demo.pause();
+    await advance(500);
+    expect(page.demo.exploring()).toBe(true);
+    page.part('stop').click();
+    await advance(100);
+    await played;
+    expect(page.viz.settings).toEqual({
+      view: { target: [0, 0, 0], zoom: 0 },
+      clusters: [],
+    });
+    expect(page.locked()).toEqual(UNLOCKED());
+  });
+
+  test('the × while the view is put back still stops the demo', async () => {
+    const page = make_demo(two_captions());
+    const played = page.demo.play();
+    await advance(1100);
+    page.demo.pause();
+    await advance(500);
+    visit(page, { clusters: ['7'] });
+    page.viz.hold = true;
+    page.demo.resume();
+    await advance(20);
+    expect(page.demo.state()).toBe('resuming');
+    page.part('stop').click();
+    await advance(100);
+    // Locked until the view is back.
+    expect(page.locked()).toEqual(LOCKED());
+    page.viz.hold = false;
+    page.viz.release();
+    await advance(100);
+    await played;
+    expect(page.demo.state()).toBe('idle');
+    expect(page.viz.settings).toEqual({
+      view: { target: [0, 0, 0], zoom: 0 },
+      clusters: [],
+    });
+    expect(page.locked()).toEqual(UNLOCKED());
+    expect(page.part('pause').hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  test('a step picked on the timeline while exploring plays from its own settings', async () => {
+    const said = [];
+    const page = make_demo([
+      {
+        topic: 'First',
+        run: async (demo) => {
+          await demo.apply({ clusters: ['1'] });
+          await demo.say('One', 3000);
+        },
+      },
+      {
+        topic: 'Second',
+        run: async (demo) => {
+          said.push(copy(demo.settings().clusters));
+          await demo.say('Two', 1000);
+        },
+      },
+    ]);
+    const played = page.demo.play();
+    await advance(1100);
+    page.demo.pause();
+    await advance(500);
+    visit(page, { clusters: ['7'] });
+
+    const segments = [...page.part('progress').querySelectorAll('button')];
+    segments[1].click();
+    await advance(400);
+    expect(page.demo.state()).toBe('playing');
+    expect(page.locked()).toEqual(LOCKED());
+    // Not what the visitor left, and not what the first step paused on: the
+    // view that step starts from (it was not reached, so the first view).
+    expect(said).toEqual([[]]);
+    expect(page.caption()).toBe('Two');
+    await advance(4000);
+    await played;
+  });
+});
+
+describe('hover: the script points at a place in the view', () => {
+  // A view 600 by 400, 10 from the left of the page and 20 from its top.
+  const make_hover_demo = (steps) => {
+    const page = make_demo(steps);
+    const box = {
+      left: 10,
+      top: 20,
+      width: 600,
+      height: 400,
+      right: 610,
+      bottom: 420,
+    };
+    page.el.getBoundingClientRect = () => box;
+    const [canvas] = page.el.querySelectorAll('canvas');
+    canvas.getBoundingClientRect = () => box;
+    page.mouse = [];
+    ['mousemove', 'mouseleave'].forEach((type) =>
+      // Where a visualization listens: above its canvas.
+      page.el.addEventListener(type, (event) =>
+        page.mouse.push([
+          event.type,
+          event.target === canvas,
+          event.clientX,
+          event.clientY,
+        ])
+      )
+    );
+    page.dot = () => page.part('cursor').querySelector('.viz-demo-dot');
+    return page;
+  };
+
+  test('a mouse rests there until the step ends', async () => {
+    const page = make_hover_demo([
+      async (demo) => {
+        await demo.hover({ px: [100, 50] });
+        await demo.say('A transcript', 1000);
+      },
+      (demo) => demo.say('Next', 1000),
+    ]);
+    const played = page.demo.play();
+    // (The lock takes the visitor's pointer off the view first.)
+    page.mouse.length = 0;
+    await advance(1200);
+    // On the view's own canvas, at the place on the page; it is not a
+    // person's, so the lock lets it through.
+    expect(page.mouse).toEqual([['mousemove', true, 110, 70]]);
+    expect(page.locked()).toEqual(LOCKED());
+    // The cursor is a ring around the place, which shows through it.
+    expect(page.dot().style.fill).toBe('none');
+    expect(page.part('cursor').style.opacity).toBe('1');
+
+    await advance(1500);
+    expect(page.caption()).toBe('Next');
+    expect(page.mouse).toEqual([
+      ['mousemove', true, 110, 70],
+      ['mouseleave', true, 110, 70],
+    ]);
+    expect(page.dot().style.fill).not.toBe('none');
+    await advance(3000);
+    await played;
+  });
+
+  test('or until the script says', async () => {
+    const page = make_hover_demo([
+      async (demo) => {
+        const leave = await demo.hover({ px: [100, 50] });
+        await demo.wait(500);
+        leave();
+        // (Once is enough.)
+        leave();
+        await demo.wait(60000);
+      },
+    ]);
+    const played = page.demo.play();
+    // (The lock takes the visitor's pointer off the view first.)
+    page.mouse.length = 0;
+    await advance(1000);
+    expect(page.mouse.map(([type]) => type)).toEqual(['mousemove']);
+    await advance(600);
+    expect(page.mouse.map(([type]) => type)).toEqual([
+      'mousemove',
+      'mouseleave',
+    ]);
+    expect(page.dot().style.fill).not.toBe('none');
+    page.demo.stop();
+    await advance(100);
+    await played;
+    expect(page.mouse).toHaveLength(2);
+  });
+
+  test('pointed at again after a pause, the visitor having moved their own mouse', async () => {
+    const page = make_hover_demo([
+      async (demo) => {
+        await demo.hover({ px: [100, 50] });
+        await demo.wait(60000);
+      },
+    ]);
+    const played = page.demo.play();
+    // (The lock takes the visitor's pointer off the view first.)
+    page.mouse.length = 0;
+    await advance(1200);
+    page.demo.pause();
+    await advance(500);
+    expect(page.demo.exploring()).toBe(true);
+    expect(page.mouse).toHaveLength(1);
+    page.demo.resume();
+    // The visitor's pointer is taken off the view (a tooltip it showed goes),
+    // and the script's is back where it was.
+    expect(page.mouse).toEqual([
+      ['mousemove', true, 110, 70],
+      ['mouseleave', true, 0, 0],
+      ['mousemove', true, 110, 70],
+    ]);
+    // A stopped demo points at nothing.
+    page.demo.stop();
+    await advance(100);
+    await played;
+    expect(page.mouse[page.mouse.length - 1][0]).toBe('mouseleave');
+    expect(page.dot().style.fill).not.toBe('none');
+  });
+
+  test('a place outside every view is not pointed at', async () => {
+    const page = make_hover_demo([
+      async (demo) => {
+        await demo.hover({ px: [900, 50] });
+        await demo.wait(500);
+      },
+    ]);
+    const played = page.demo.play();
+    // (The lock takes the visitor's pointer off the view first.)
+    page.mouse.length = 0;
+    await advance(3000);
+    await played;
+    expect(page.mouse).toEqual([]);
   });
 });
 

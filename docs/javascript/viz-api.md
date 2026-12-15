@@ -136,8 +136,12 @@ await landscape.apply_state({
 
 `get_state()` returns these four layer fields in the same shape. Channel visibility
 is preserved independently of the master image toggle. Cell and neighborhood slider
-values range from 0–100. Transcript `opacity` ranges from 0–150; `size` uses the
-dataset's slider range (100 times its transcript size scale). Both transcript modes
+values range from 0–100. Transcript `opacity` ranges from 0–150. Transcript `size`
+is the TRX slider's position: 100 is full size (what a gene selection slides to),
+and the slider goes to three times full size, so up to 300 close up. While
+transcripts are loaded on demand at intermediate zoom (`transcripts_on_demand`),
+full size is larger by the square root of `intermediate_zoom_limit` (3 by
+default, so full size is 300 there and the slider goes to 900). Both transcript modes
 are saved, including the inactive mode. Older single-mode transcript sliders use
 `trx: {value: ...}` instead. Fields describe the available controls, so do not assume
 every dataset exposes the same channels or layers.
@@ -362,6 +366,14 @@ of the new view have loaded. To animate the camera on a web page, move it frame 
 frame with the Landscape's `set_view(view)` (the same `view`), which moves it at
 once and loads nothing, and end with `apply_state({view})`; `viewport.close_up` in
 `get_state()` then says what the view has loaded.
+
+A web page can also ask a Landscape what it draws at a place in its view:
+`pick({x, y, radius, layers})`, with `x` and `y` in pixels from the view's top
+left, returns `{layer, name, x, y}` for the nearest transcript or cell within
+`radius` pixels (`layer` is `'transcripts'` or `'cells'`, `name` the transcript's
+gene or the cell's name, and `x`, `y` where it is drawn), or `null`. `layers`
+(`['transcripts']`, `['cells']`) limits what is looked for. The docs' Landscape
+demo uses it to point at a transcript and show its tooltip.
 
 ### Coverage boundaries
 

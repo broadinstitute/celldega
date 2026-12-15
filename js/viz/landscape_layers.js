@@ -6,13 +6,17 @@ import {
 } from '../deck-gl/layers/image_layers';
 import { toggle_nbhd_layer_visibility } from '../deck-gl/layers/nbhd_layer';
 import { toggle_path_layer_visibility } from '../deck-gl/layers/path_layer';
-import { toggle_trx_layer_visibility } from '../deck-gl/layers/trx_layer';
+import {
+  toggle_trx_layer_visibility,
+  update_trx_layer_radius,
+} from '../deck-gl/layers/trx_layer';
 import { get_aligned_he } from '../global_variables/image_info';
 import { toggle_slider } from '../ui/sliders';
 import {
   is_trx_force_shown,
   sync_trx_button,
   trx_forced_size_scale,
+  TRX_SIZE_HEADROOM,
 } from '../ui/trx_handle';
 import { refresh_layer } from '../utils/refresh_layer';
 
@@ -151,7 +155,11 @@ export const validate_landscape_layers = (state, changes) => {
               !number(
                 value[mode],
                 mode === 'size'
-                  ? 100 * trx_forced_size_scale(state)
+                  ? // The slider's top at intermediate zoom with transcripts
+                    // loaded on demand, its widest range: a size past the
+                    // slider's top in the view it is applied to is drawn at
+                    // that top.
+                    100 * trx_forced_size_scale(state) * TRX_SIZE_HEADROOM
                   : mode === 'opacity'
                     ? 150
                     : 100
@@ -279,6 +287,12 @@ export const apply_landscape_layers = async (state, context, changes) => {
       if (state.trx_slider_mode in value)
         // eslint-disable-next-line no-await-in-loop -- callbacks update shared render state
         await state.sliders.trx.apply_value(value[state.trx_slider_mode]);
+      // Zoomed out the slider shows opacity: the size goes to the transcript
+      // layer itself, which draws at it once the view is close up again.
+      if ('size' in value && state.trx_slider_mode !== 'size') {
+        update_trx_layer_radius(layers, value.size / 100);
+        refresh_layer(state, layers, 'trx_layer');
+      }
     } else
       // eslint-disable-next-line no-await-in-loop -- callbacks update shared render state
       await state.sliders[key].apply_value(key === 'trx' ? value.value : value);

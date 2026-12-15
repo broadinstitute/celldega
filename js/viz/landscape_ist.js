@@ -159,6 +159,8 @@ import {
   get_landscape_state,
   get_landscape_replay_state,
   moved_view,
+  pick_layer_ids,
+  picked_object,
   wait_for_expression,
 } from './landscape_state';
 import {
@@ -1918,6 +1920,29 @@ export const landscape_ist = async (
       if (viz_state.scale_bar) {
         viz_state.obs_store.scale_bar_view_state.set(next);
       }
+    },
+    /**
+     * What the Landscape draws at a place in its view, as a pointer there
+     * finds it (the object a hover names in its tooltip): with a `radius`, the
+     * nearest one within that many px.
+     * @param {{x: number, y: number, radius?: number, layers?: string[]}} at -
+     *   The place, in px from the view's top left; and the layers to look
+     *   among ('transcripts', 'cells'; all that are drawn, without).
+     * @returns {{layer: string, name: string, x: number, y: number}|null} The
+     *   layer, what was found (a transcript's gene, a cell's name) and where
+     *   in the view it is drawn; null where there is nothing.
+     */
+    pick: ({ x, y, radius = 0, layers } = {}) => {
+      if (viz_state.disposed || !Number.isFinite(x) || !Number.isFinite(y))
+        return null;
+      const layerIds = pick_layer_ids(deck_ist.props.layers, layers);
+      if (layerIds && !layerIds.length) return null;
+      const info = deck_ist.pickObject({ x, y, radius, layerIds });
+      return picked_object(viz_state, info, {
+        x,
+        y,
+        height: deck_ist.getCanvas?.()?.height,
+      });
     },
     update_layers: () => {},
     /**

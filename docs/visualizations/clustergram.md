@@ -27,8 +27,10 @@ dendrograms, the number of markers, the marks' size, searching and cropping),
 with a caption for each step and a green circle where a click would go, and
 then puts the Clustergram back as it was. While a demo plays, the Clustergram
 takes no clicks, drags, scrolling or keys of your own. **Pause** holds the demo
-where it is until you press **Resume**, and **×** stops it and gives back the
-view you had. Both buttons also work from the keyboard. The play button is gone
+where it is and gives you the Clustergram to explore; **Resume** puts back what
+you changed and goes on from there. **×** stops the demo and gives back the view
+you had before it (or leaves the view as it is, if you changed it during a
+pause). Both buttons also work from the keyboard. The play button is gone
 once pressed: after the demo, a small **Replay** button at the lower right of
 the preview plays it again, and pointing at it shows the demo's sections, where
 a click on one plays the demo from there.

@@ -29,11 +29,15 @@
 // click.
 //
 // A demo starts from the view as it first loaded (the visitor may have zoomed
-// in). While it plays, while it is paused and until the view is back, the
-// visualization takes no input: no click, drag, scroll, pinch, touch or key
-// reaches it, only the script does. The × alone stops a demo (a click on the
-// view or Escape does not): the view then returns to what it was before the
-// demo. A demo that plays to its end leaves the view as it first loaded.
+// in). While it plays, and until the view is back after it, the visualization
+// takes no input: no click, drag, scroll, pinch, touch or key reaches it, only
+// the script does. Paused, the visualization is the visitor's to explore, as
+// the demo left it: Resume asks it for its settings (`get_replay_state`), puts
+// back the ones the visitor changed (`apply_state`), and goes on from where the
+// demo paused. The × alone stops a demo (a click on the view or Escape does
+// not): the view then returns to what it was before the demo, unless the
+// visitor changed it during a pause (it is theirs then, and stays). A demo
+// that plays to its end leaves the view as it first loaded.
 
 const SVG = 'http://www.w3.org/2000/svg';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -51,6 +55,8 @@ const CAPTION_SIZE = 26;
 const DOT_COLOR = '#007f00';
 const DOT_RADIUS = 7;
 const DOT_HELD_RADIUS = 10;
+// Pointing at something small (demo.hover), the dot is a ring around it.
+const DOT_RING_RADIUS = 12;
 const RING_RADIUS = 24;
 const RING_MS = 500;
 const ZOOM_RING_EVERY_MS = 380;
@@ -78,6 +84,11 @@ const CAPTION_MIN_SIZE = 15;
 const CAPTION_FULL_WIDTH = 640;
 // How often demo.until looks.
 const UNTIL_EVERY_MS = 100;
+// A paused demo gives the visualization to the visitor this long after what
+// the script last asked of it has arrived: what follows an answer by itself (a
+// slider sliding to a selection's size) is over by then, and is not taken for
+// the visitor's doing.
+const HAND_OVER_MS = 400;
 // What a person can do to a visualization: none of it reaches one while its
 // demo plays, is paused, or puts the view back.
 const USER_INPUT = [
@@ -150,7 +161,8 @@ const pointer = (type) =>
  *   now, and gives the view back as it was when the demo started).
  * @param {Array<(demo: object, viz: object) => Promise<void>>|Function} script -
  *   The demo's steps, each awaiting the methods of `demo` (`say`, `wait`,
- *   `until`, `click`, `type`, `drag`, `outline`, `apply`, `view`), in order; or
+ *   `until`, `click`, `hover`, `type`, `drag`, `outline`, `apply`, `view`), in
+ *   order; or
  *   one function. The progress bar has a segment for each: a step may be
  *   `{topic, run, ms}`, its name there and how long it is expected to take. A
  *   step waits through those methods only: they are what a pause holds and the
@@ -167,9 +179,12 @@ const pointer = (type) =>
  *   `el`; `el` itself for a demo across several linked views.
  * @returns {{play: (from?: number) => Promise<void>, pause: () => void,
  *   resume: () => void, stop: () => void, remove: () => void,
- *   state: () => string}} `play(from)` plays the demo from the step at that
- *   index (from the first without one). `state()` is 'idle', 'playing',
- *   'paused' or 'restoring' (the view being put back).
+ *   state: () => string, exploring: () => boolean}} `play(from)` plays the
+ *   demo from the step at that index (from the first without one). `state()`
+ *   is 'idle', 'playing', 'paused', 'resuming' (a paused demo's view being put
+ *   back where it paused) or 'restoring' (the view being put back after the
+ *   demo). `exploring()` says whether a paused demo's visualization takes the
+ *   visitor's input.
  */
 export const add_demo = (
   el,
@@ -756,6 +771,7 @@ export const add_demo = (
       if (halted()) return reject(new Stopped());
       const asked_by = run;
       let finish = null;
+      asked_by.asking += 1;
       const wait = {
         cancel: () => asked_by.waits.delete(wait),
         hold: () => {},
@@ -767,6 +783,10 @@ export const add_demo = (
       };
       asked_by.waits.add(wait);
       const settle = (settled) => (value) => {
+        // Arrived, whether or not the script hears of it yet.
+        asked_by.asking -= 1;
+        if (!asked_by.asking)
+          asked_by.landed.splice(0).forEach((tell) => tell());
         const done = () => {
           wait.cancel();
           settled(value);
@@ -845,6 +865,12 @@ export const add_demo = (
         rect.top - box.top + rect.height / 2,
       ];
     }
+    // A place in the view, in pixels from its top left: {px: [x, y]} (what a
+    // visualization's own `pick` gives).
+    if (target.px) {
+      const view = canvas_box();
+      return [view.left + target.px[0], view.top + target.px[1]];
+    }
     // [x, y] as fractions of the view's area.
     const { left, top, width, height } = area();
     return [left + target[0] * width, top + target[1] * height];
@@ -855,9 +881,15 @@ export const add_demo = (
     { class: 'viz-demo-cursor' },
     { opacity: '0', transition: 'opacity 250ms' }
   );
+  // (Under the dot while it is a ring: the ring's edges, see ring_dot.)
+  const dot_halo = svg_el(
+    'circle',
+    { r: DOT_RING_RADIUS },
+    { fill: 'none', stroke: DOT_COLOR, strokeWidth: '6px', display: 'none' }
+  );
   const dot_circle = svg_el(
     'circle',
-    { r: DOT_RADIUS },
+    { class: 'viz-demo-dot', r: DOT_RADIUS },
     {
       fill: DOT_COLOR,
       stroke: 'white',
@@ -865,7 +897,7 @@ export const add_demo = (
       filter: 'drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.6))',
     }
   );
-  dot.append(dot_circle);
+  dot.append(dot_halo, dot_circle);
   svg.append(dot);
   let dot_at = null;
   let dot_shown = false;
@@ -892,6 +924,15 @@ export const add_demo = (
   };
   const hold_dot = (held) => {
     dot_circle.setAttribute('r', held ? DOT_HELD_RADIUS : DOT_RADIUS);
+  };
+  // Pointing at something small (a hover): a ring around it, so that it shows
+  // through; white between edges of the dot's color, to stand out on a view
+  // of any color.
+  const ring_dot = (ringed) => {
+    dot_circle.setAttribute('r', ringed ? DOT_RING_RADIUS : DOT_RADIUS);
+    dot_circle.style.fill = ringed ? 'none' : DOT_COLOR;
+    dot_circle.style.strokeWidth = ringed ? '2.5px' : '2px';
+    dot_halo.style.display = ringed ? '' : 'none';
   };
   // To `to`: gliding from where it is, or appearing there after a rest.
   const glide = async (to) => {
@@ -1055,6 +1096,51 @@ export const add_demo = (
       }
       await sleep(CLICK_HOLD_MS);
       rest_dot();
+    },
+    /**
+     * Point at a place in the view, as a mouse resting there does: the dot
+     * glides to it (`target` as `click`'s, or `{px: [x, y]}`, pixels from the
+     * view's top left) and rings it, and what the visualization draws there
+     * shows its tooltip. Until the function this resolves to is called, the
+     * step ends, or the demo does.
+     */
+    hover: async (target) => {
+      const at = point(target);
+      if (!at) return () => {};
+      await glide(at);
+      const box = el.getBoundingClientRect();
+      const [x, y] = [box.left + at[0], box.top + at[1]];
+      // The view under the place: the pointer's events are its own.
+      const view = [...el.querySelectorAll('canvas')].find((canvas) => {
+        const rect = canvas.getBoundingClientRect();
+        return (
+          x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+        );
+      });
+      if (!view) return () => {};
+      const mouse = (type) =>
+        view.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+          })
+        );
+      const hovering = {
+        point: () => mouse('mousemove'),
+        leave: () => mouse('mouseleave'),
+      };
+      const hovered_by = run;
+      hovered_by.hovers.add(hovering);
+      ring_dot(true);
+      hovering.point();
+      return () => {
+        if (!hovered_by.hovers.delete(hovering)) return;
+        hovering.leave();
+        if (!hovered_by.hovers.size) ring_dot(false);
+        if (run === hovered_by) rest_dot();
+      };
     },
     /**
      * Type `text` into a search box (an `<input>`, or a CSS selector for one)
@@ -1339,6 +1425,10 @@ export const add_demo = (
       const start = now();
       const duration = slow(ms);
       let ringed = -Infinity;
+      const moved_by = run;
+      // Frames that load nothing: a pause among them loads what its view
+      // holds (see hand_over).
+      if (frame) moved_by.moving += 1;
       try {
         for (;;) {
           const at = now();
@@ -1358,6 +1448,7 @@ export const add_demo = (
           await sleep(16);
         }
       } finally {
+        if (frame) moved_by.moving -= 1;
         hold_dot(false);
         rest_dot();
       }
@@ -1418,6 +1509,13 @@ export const add_demo = (
     );
     KEYS.forEach((type) => window.addEventListener(type, guard_keys, true));
     locked = { made_inert };
+    // The visitor's pointer is over the view no longer, as far as the
+    // visualization can tell: a tooltip it showed for it goes.
+    el.querySelectorAll('canvas').forEach((canvas) =>
+      canvas.dispatchEvent(
+        new MouseEvent('mouseleave', { bubbles: true, cancelable: true })
+      )
+    );
   };
   const unlock = () => {
     if (!locked) return;
@@ -1435,19 +1533,97 @@ export const add_demo = (
   // Pausing holds the script wherever it waits: the caption stays up, the dot
   // and the camera stand still, the bar stops growing, and the next action
   // does not start. Something the visualization was asked for just before (a
-  // gene loading) arrives, and the script waits after it. The visualization
-  // stays locked.
+  // gene loading) arrives, and the script waits after it. Then the
+  // visualization is the visitor's (see hand_over).
   const pause = () => {
-    if (!run || run.stopped || run.paused) return;
+    if (!run || run.stopped || run.paused || run.resuming) return;
     run.paused = true;
     paused_at = performance.now();
     [...run.waits].forEach((wait) => wait.hold());
     hold_progress();
     label_pause(true);
+    hand_over();
   };
-  // From the same point: nothing starts again, and nothing is skipped.
-  const resume = () => {
-    if (!run || run.stopped || !run.paused) return;
+  // The visualization's settings, to tell whether the visitor changed them.
+  const settings_key = () => JSON.stringify(viz.get_replay_state());
+  // What the visitor may type in, or scroll: text boxes, and the panels the
+  // demo scrolled.
+  const text_boxes = () =>
+    [...el.querySelectorAll('input')].filter(
+      (input) =>
+        !own.some((part) => part.contains(input)) &&
+        ['text', 'search', ''].includes(input.getAttribute('type') || '')
+    );
+  // A paused demo's visualization is the visitor's to explore, as the demo
+  // left it: to hover, zoom, pan and select in. First what the script last
+  // asked of it arrives, and a view paused in the middle of a camera move
+  // loads what it holds (the frames of a move load nothing); then its
+  // settings are noted, for Resume to put back (see put_back).
+  const hand_over = async () => {
+    const pausing = run;
+    // (Resumed and paused again since: that pause's own turn comes.)
+    pausing.pauses += 1;
+    const turn = pausing.pauses;
+    const still_paused = () =>
+      run === pausing &&
+      pausing.pauses === turn &&
+      pausing.paused &&
+      !pausing.stopped &&
+      !pausing.resuming &&
+      !pausing.exploring;
+    if (pausing.asking)
+      await new Promise((resolve) => {
+        pausing.landed.push(resolve);
+      });
+    if (!still_paused()) return;
+    if (pausing.moving) {
+      try {
+        const { view } = viz.get_replay_state();
+        if (view) await viz.apply_state({ view });
+      } catch (error) {
+        console.warn('[demo] could not load the paused view', error);
+      }
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, HAND_OVER_MS);
+    });
+    if (!still_paused()) return;
+    pausing.held = {
+      settings: viz.get_replay_state(),
+      key: settings_key(),
+      typed: text_boxes().map((input) => [input, input.value]),
+      scrolled: [...pausing.scrolled.keys()].map((box) => [
+        box,
+        box.scrollLeft,
+        box.scrollTop,
+      ]),
+    };
+    pausing.exploring = true;
+    unlock();
+  };
+  // Whether the visualization's settings are as they were noted.
+  const settings_matches = (held) => settings_key() === held.key;
+  // Whether the visitor changed the visualization's settings during a pause.
+  const explored = () =>
+    Boolean(run?.exploring && run.held && !settings_matches(run.held));
+  // The visualization as the demo left it when it paused: asked for its
+  // settings, and given back the ones that changed.
+  const put_back = async ({ settings, key, typed, scrolled }) => {
+    typed.forEach(([input, value]) => {
+      input.value = value;
+    });
+    scrolled.forEach(([box, left, top]) => {
+      box.scrollLeft = left;
+      box.scrollTop = top;
+    });
+    if (settings_matches({ key })) return;
+    try {
+      await viz.apply_state(defined(settings));
+    } catch (error) {
+      console.warn('[demo] could not put the view back', error);
+    }
+  };
+  const go_on = () => {
     paused_for += performance.now() - paused_at;
     paused_at = null;
     run.paused = false;
@@ -1455,10 +1631,52 @@ export const add_demo = (
     grow_progress();
     [...run.waits].forEach((wait) => wait.go());
   };
+  // From the same point: nothing starts again, and nothing is skipped. The
+  // visualization is the script's again, and first as the demo left it
+  // (unless the demo jumps to another step, which starts from its own
+  // settings).
+  const resume = ({ as_paused = true } = {}) => {
+    if (!run || run.stopped || !run.paused || run.resuming) return;
+    const resuming = run;
+    if (!resuming.exploring) {
+      go_on();
+      return;
+    }
+    const held = resuming.held;
+    resuming.exploring = false;
+    resuming.held = null;
+    lock();
+    // The pointer is the script's again: on what it pointed at when it paused
+    // (the visitor's own pointer has been over the view since).
+    const point_again = () =>
+      resuming.hovers.forEach((hovering) => hovering.point());
+    if (!as_paused || settings_matches(held)) {
+      if (as_paused) {
+        put_back(held);
+        point_again();
+      }
+      go_on();
+      return;
+    }
+    resuming.resuming = true;
+    pause_button.setAttribute('aria-disabled', 'true');
+    pause_button.style.opacity = '0.5';
+    resuming.putting_back = put_back(held).then(() => {
+      resuming.resuming = false;
+      resuming.putting_back = null;
+      pause_button.removeAttribute('aria-disabled');
+      pause_button.style.opacity = '1';
+      if (run !== resuming || resuming.stopped) return;
+      point_again();
+      go_on();
+    });
+  };
   // The × alone stops a demo: while it plays, while it is paused, and while it
-  // waits for the visualization (which is not waited for any longer).
+  // waits for the visualization (which is not waited for any longer). A view
+  // the visitor changed during a pause is theirs: it stays as it is.
   const stop = () => {
     if (!run || run.stopped) return;
+    run.keep_view = explored();
     run.stopped = true;
     run.cancelled = true;
     [...run.waits].forEach((wait) => (wait.stop ?? wait.cancel)());
@@ -1466,12 +1684,18 @@ export const add_demo = (
   // To another step: the one playing stops where it is, then that one plays
   // (a paused demo resumes with it).
   const jump = (index) => {
-    if (!run || run.stopped) return;
+    if (!run || run.stopped || run.resuming) return;
     run.jump = index;
-    resume();
+    resume({ as_paused: false });
     [...run.waits].forEach((wait) => (wait.stop ?? wait.cancel)());
   };
-  // The outlines a step left up go with it.
+  // What the script pointed at is pointed at no longer.
+  const end_hovers = () => {
+    run.hovers.forEach((hovering) => hovering.leave());
+    run.hovers.clear();
+    ring_dot(false);
+  };
+  // The outlines a step left up go with it, and what it pointed at.
   const clear_outlines = () => {
     [...run.marks]
       .filter((mark) => mark.classList?.contains('viz-demo-outline'))
@@ -1479,11 +1703,13 @@ export const add_demo = (
         mark.remove();
         run.marks.delete(mark);
       });
+    end_hovers();
   };
   // Clears what a step left half done: its caption, marks, outlines and typing.
   const tidy = () => {
     run.marks.forEach((mark) => mark.remove());
     run.marks.clear();
+    end_hovers();
     hide_dot();
     hold_dot(false);
     caption.style.opacity = '0';
@@ -1515,8 +1741,26 @@ export const add_demo = (
       waits: new Set(),
       marks: new Set(),
       typed: new Set(),
+      // What the script points at (see demo.hover).
+      hovers: new Set(),
       // Panels the demo scrolled, and where each was.
       scrolled: new Map(),
+      // What the visualization was asked for and has not answered, and who
+      // waits for the last of it to arrive.
+      asking: 0,
+      landed: [],
+      // How many times it has been paused.
+      pauses: 0,
+      // Camera moves under way whose frames load nothing.
+      moving: 0,
+      // Paused, and the visitor's to explore: its settings as the demo left
+      // them (`held`), until Resume puts them back (`resuming`).
+      exploring: false,
+      held: null,
+      resuming: false,
+      putting_back: null,
+      // Stopped with the view the visitor's own: it stays as it is.
+      keep_view: false,
     };
     paused_at = null;
     paused_for = 0;
@@ -1591,13 +1835,24 @@ export const add_demo = (
       tip.style.display = 'none';
       bar.style.opacity = '0';
       run.restoring = true;
+      // (Stopped while paused: the visualization was the visitor's.)
+      run.exploring = false;
+      run.held = null;
+      lock();
+      // A view on its way back to where the demo paused gets there first.
+      await run.putting_back;
+      pause_button.removeAttribute('aria-disabled');
+      pause_button.style.opacity = '1';
       // Played to its end: the view as it first loaded (the whole of it, a
       // script's last step having moved the camera there). Stopped, or failed:
-      // the view as it was before the demo.
-      try {
-        await viz.apply_state(completed ? defined(initial) : before);
-      } catch (error) {
-        console.warn('[demo] could not restore the view', error);
+      // the view as it was before the demo, unless the visitor changed it
+      // during a pause.
+      if (!run.keep_view) {
+        try {
+          await viz.apply_state(completed ? defined(initial) : before);
+        } catch (error) {
+          console.warn('[demo] could not restore the view', error);
+        }
       }
       run.scrolled.forEach(([left, top], box) => {
         box.scrollLeft = left;
@@ -1652,8 +1907,10 @@ export const add_demo = (
     state: () => {
       if (!run) return 'idle';
       if (run.restoring) return 'restoring';
+      if (run.resuming) return 'resuming';
       return run.paused ? 'paused' : 'playing';
     },
+    exploring: () => Boolean(run?.exploring),
     remove: () => {
       stop();
       resized.disconnect();

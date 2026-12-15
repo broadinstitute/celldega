@@ -21,7 +21,7 @@ const load_landscape_state = (shims) => {
      const cell_attribute_options = (viz_state) => viz_state.attribute_options || [];
      const normalize_cell_attribute = (viz_state, name) => String(name ?? '');
      ${source}
-     return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells, moved_view };`
+     return { get_landscape_state, get_landscape_replay_state, apply_landscape_state, view_for_cells, moved_view, pick_layer_ids, picked_object };`
   )(shims);
 };
 
@@ -755,4 +755,143 @@ test('a 2D view at a custom zoom round-trips without camera rotation', async () 
       view: { ...saved.view, rotationX: 30 },
     })
   ).rejects.toThrow('Camera rotation requires an orbit view');
+});
+
+describe('pick: what the Landscape draws at a place in its view', () => {
+  const { pick_layer_ids, picked_object } = load_landscape_state(make_shims());
+  const drawn = [
+    { id: 'image-layer' },
+    [{ id: 'path-layer-0' }, { id: 'path-layer-1' }],
+    { id: 'cell-layer' },
+    null,
+    { id: 'trx-layer' },
+  ];
+
+  test('looks among every layer, or the ones named', () => {
+    expect(pick_layer_ids(drawn)).toBeUndefined();
+    expect(pick_layer_ids(drawn, ['transcripts'])).toEqual(['trx-layer']);
+    expect(pick_layer_ids(drawn, ['cells'])).toEqual([
+      'path-layer-0',
+      'path-layer-1',
+      'cell-layer',
+    ]);
+    expect(pick_layer_ids(drawn, ['cells', 'transcripts'])).toHaveLength(4);
+    // Named, and not drawn: nothing to look among.
+    expect(pick_layer_ids([{ id: 'image-layer' }], ['transcripts'])).toEqual(
+      []
+    );
+    expect(() => pick_layer_ids(drawn, ['nuclei'])).toThrow(
+      'unknown layer(s) to pick from: nuclei; supported: transcripts, cells'
+    );
+  });
+
+  const viz_state = {
+    genes: {
+      trx_gene_ids: [7, 3, 7],
+      g_nameMapping_inv: { 3: 'NPHS2', 7: 'UMOD' },
+    },
+    cats: {
+      polygon_cell_names: ['cell-a', 'cell-b'],
+      cell_names_array: ['cell-a', 'cell-b', 'cell-c'],
+    },
+  };
+  const asked = { x: 100, y: 50, height: 800 };
+
+  test('nothing drawn there', () => {
+    expect(picked_object(viz_state, null, asked)).toBeNull();
+    expect(picked_object(viz_state, { layer: null, index: -1 }, asked)).toBe(
+      null
+    );
+    expect(
+      picked_object(viz_state, { layer: { id: 'trx-layer' }, index: -1 }, asked)
+    ).toBeNull();
+  });
+
+  test('a transcript is named by its gene, a cell by its name', () => {
+    expect(
+      picked_object(viz_state, { layer: { id: 'trx-layer' }, index: 1 }, asked)
+    ).toEqual({ layer: 'transcripts', name: 'NPHS2', x: 100, y: 50 });
+    expect(
+      picked_object(
+        viz_state,
+        { layer: { id: 'path-layer-1' }, index: 1 },
+        asked
+      )
+    ).toMatchObject({ layer: 'cells', name: 'cell-b' });
+    expect(
+      picked_object(viz_state, { layer: { id: 'cell-layer' }, index: 2 }, asked)
+    ).toMatchObject({ layer: 'cells', name: 'cell-c' });
+    // Another layer keeps its own id, and has no name.
+    expect(
+      picked_object(viz_state, { layer: { id: 'nbhd-layer' }, index: 0 }, asked)
+    ).toMatchObject({ layer: 'nbhd-layer', name: '' });
+  });
+
+  test('a transcript or a dot is found at its middle', () => {
+    // Points 0 and 1, at [10, 20] and [30, 40] in the layer's own
+    // coordinates; the layer says where on screen it draws a place.
+    const layer = {
+      id: 'trx-layer',
+      props: {
+        data: {
+          attributes: {
+            getPosition: { value: new Float32Array([10, 20, 30, 40]), size: 2 },
+          },
+        },
+      },
+      project: jest.fn(([x, y]) => [x * 2 + 0.25, y * 2 + 0.75]),
+    };
+    // Found at its edge, a few pixels from where the pick looked.
+    const info = { layer, index: 1, pixelRatio: 2, devicePixel: [118, 636] };
+    expect(picked_object(viz_state, info, asked)).toEqual({
+      layer: 'transcripts',
+      name: 'NPHS2',
+      x: 60.25,
+      y: 80.75,
+    });
+    expect(layer.project).toHaveBeenCalledWith([30, 40]);
+    // In a view that does not start at the canvas's corner.
+    expect(
+      picked_object(viz_state, { ...info, viewport: { x: 100, y: 5 } }, asked)
+    ).toMatchObject({ x: 160.25, y: 85.75 });
+    // A layer that cannot say: the pixel it was found at.
+    layer.project.mockImplementation(() => {
+      throw new Error('not drawn');
+    });
+    expect(picked_object(viz_state, info, asked)).toMatchObject({
+      x: 59,
+      y: 81.5,
+    });
+  });
+
+  test('otherwise where it was found: the place a pick looks at that same pixel', () => {
+    // deck.gl looks at device pixel [round(x * ratio), height - 1 -
+    // round(y * ratio)] for a place x, y: its rows count from the bottom.
+    const device = (x, y, ratio, height) => [
+      Math.round(x * ratio),
+      height - 1 - Math.round(y * ratio),
+    ];
+    for (const ratio of [1, 2]) {
+      const height = 400 * ratio;
+      // Found a few pixels from where the pick looked (within its radius).
+      const devicePixel = device(103, 47, ratio, height);
+      const found = picked_object(
+        viz_state,
+        {
+          layer: { id: 'trx-layer' },
+          index: 0,
+          pixelRatio: ratio,
+          devicePixel,
+        },
+        { x: 100, y: 50, height }
+      );
+      expect(found).toEqual({
+        layer: 'transcripts',
+        name: 'UMOD',
+        x: 103,
+        y: 47,
+      });
+      expect(device(found.x, found.y, ratio, height)).toEqual(devicePixel);
+    }
+  });
 });

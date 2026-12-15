@@ -315,8 +315,10 @@ async function initialize_linked_example() {
       },
       get_state: () => ({}),
     };
-    // (Kept on the element for the browser console, and for checks of the
-    // page.) While it plays, every one of the linked views is locked.
+    // (Kept on the element, as the views' settings are, for the browser
+    // console and for checks of the page.) While it plays, every one of the
+    // linked views is locked.
+    root.viz = views;
     root.demo = add_demo(root, views, linked_demo(root, clustergram), {
       frame: root,
       // Captions and the button over the views, below their control panels.

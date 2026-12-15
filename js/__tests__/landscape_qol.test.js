@@ -384,6 +384,7 @@ describe('ini_selected_gene_trx_focus', () => {
       const is_trx_force_shown = (viz_state) =>
         viz_state.trx_zone === 'forceable' && Boolean(viz_state.trx_forced);
       const trx_forced_size_scale = () => 3;
+      const TRX_SIZE_HEADROOM = 3;
       const has_gene_selection = (viz_state) =>
         (viz_state.genes?.selected_genes ?? []).length > 0;
     `;
@@ -537,7 +538,8 @@ describe('ini_selected_gene_trx_focus', () => {
   it('allows larger transcripts while forced, and shrinks them after', () => {
     const slider = document.createElement('input');
     slider.type = 'range';
-    slider.max = '100';
+    // Close up: three times full size (100).
+    slider.max = '300';
     slider.value = '100';
     const viz_state = {
       trx_slider_mode: 'size',
@@ -547,17 +549,28 @@ describe('ini_selected_gene_trx_focus', () => {
     };
     const layers_obj = { trx_layer: {} };
 
+    // Forced, full size is 300, and the slider goes to three times that.
     sliders.sync_trx_slider_range(layers_obj, viz_state);
-    expect(slider.max).toBe('300');
+    expect(slider.max).toBe('900');
     expect(slider.value).toBe('100');
     expect(radius_calls).toHaveLength(0);
 
-    slider.value = '300';
+    // A size within close-up's range is kept; one past it shrinks to its top.
+    slider.value = '250';
     viz_state.trx_zone = 'auto';
     sliders.sync_trx_slider_range(layers_obj, viz_state);
-    expect(slider.max).toBe('100');
-    expect(slider.value).toBe('100');
-    expect(radius_calls.at(-1)).toBeCloseTo(1.0);
+    expect(slider.max).toBe('300');
+    expect(slider.value).toBe('250');
+    expect(radius_calls).toHaveLength(0);
+
+    viz_state.trx_zone = 'forceable';
+    sliders.sync_trx_slider_range(layers_obj, viz_state);
+    slider.value = '900';
+    viz_state.trx_zone = 'auto';
+    sliders.sync_trx_slider_range(layers_obj, viz_state);
+    expect(slider.max).toBe('300');
+    expect(slider.value).toBe('300');
+    expect(radius_calls.at(-1)).toBeCloseTo(3.0);
   });
 
   it('scales cell opacity only while the slider shows it', () => {
@@ -619,14 +632,16 @@ describe('ini_selected_gene_trx_focus', () => {
     expect(slider.max).toBe('150');
 
     viz_state.obs_store.close_up.set(true);
-    expect(slider.max).toBe('300');
+    expect(slider.max).toBe('900');
     expect(slider.value).toBe('30');
   });
 
-  // A Landscape's TRX slider at intermediate zoom: forced transcripts widen
-  // the size range, and its top is full size.
-  const make_landscape = ({ close_up, trx_zone, trx_forced }) => {
-    const slider = document.createElement('input');
+  // A Landscape's TRX slider: its size range goes to three times full size,
+  // and forced transcripts at intermediate zoom widen both.
+  const make_landscape_with = (
+    slider,
+    { close_up = true, trx_zone = 'auto', trx_forced = false } = {}
+  ) => {
     slider.type = 'range';
     slider.value = '30';
     const viz_state = {
@@ -651,14 +666,70 @@ describe('ini_selected_gene_trx_focus', () => {
     };
     return { slider, viz_state, layers_obj, select };
   };
+  const make_landscape = (zoom) =>
+    make_landscape_with(document.createElement('input'), zoom);
 
-  it('slides to the top of the wider range at intermediate zoom', () => {
+  it('goes past full size close up: a gene selection slides to a third of it', () => {
+    const { slider, select } = make_landscape({
+      close_up: true,
+      trx_zone: 'auto',
+      trx_forced: false,
+    });
+    expect(slider.max).toBe('300');
+    select(['UMOD']);
+    jest.advanceTimersByTime(500);
+    expect(slider.value).toBe('100');
+    expect(radius_calls.at(-1)).toBeCloseTo(1.0);
+  });
+
+  it('keeps a size past full in proportion as intermediate zoom starts and ends', () => {
+    const { slider, viz_state, layers_obj, select } = make_landscape({
+      close_up: true,
+      trx_zone: 'auto',
+      trx_forced: true,
+    });
+    select(['UMOD']);
+    jest.advanceTimersByTime(500);
+    // Twice full size, close up.
+    slider.value = '200';
+
+    viz_state.trx_zone = 'forceable';
+    sliders.sync_trx_slider_range(layers_obj, viz_state);
+    expect(slider.value).toBe('600');
+    expect(radius_calls.at(-1)).toBeCloseTo(6.0);
+
+    viz_state.trx_zone = 'auto';
+    sliders.sync_trx_slider_range(layers_obj, viz_state);
+    expect(slider.value).toBe('200');
+    expect(radius_calls.at(-1)).toBeCloseTo(2.0);
+  });
+
+  it('a size set by name stops the slide to full size, and stays', () => {
+    // As ini_slider gives every slider: the state API sets a value with it.
+    const slider = document.createElement('input');
+    slider.apply_value = (value) => {
+      slider.value = String(value);
+    };
+    const { select } = make_landscape_with(slider);
+    select(['UMOD']);
+    // The slide to full size (100) is under way.
+    jest.advanceTimersByTime(100);
+    slider.apply_value(250);
+    jest.advanceTimersByTime(600);
+    expect(slider.value).toBe('250');
+
+    // Clearing the selection still returns to the size from before it.
+    select([]);
+    expect(slider.value).toBe('30');
+  });
+
+  it('slides to the larger full size at intermediate zoom', () => {
     const { slider, select } = make_landscape({
       close_up: true,
       trx_zone: 'forceable',
       trx_forced: true,
     });
-    expect(slider.max).toBe('300');
+    expect(slider.max).toBe('900');
 
     select(['NPHS2']);
     jest.advanceTimersByTime(500);
@@ -712,7 +783,7 @@ describe('ini_selected_gene_trx_focus', () => {
     // Clicking TRX.
     viz_state.trx_forced = true;
     viz_state.obs_store.close_up.set(true);
-    expect(slider.max).toBe('300');
+    expect(slider.max).toBe('900');
     expect(slider.value).toBe('300');
     expect(radius_calls.at(-1)).toBeCloseTo(3.0);
 
@@ -726,7 +797,7 @@ describe('ini_selected_gene_trx_focus', () => {
       trx_zone: 'forceable',
       trx_forced: true,
     });
-    slider.value = '250';
+    slider.value = '850';
     select(['UMOD']);
     jest.advanceTimersByTime(500);
 
@@ -736,7 +807,7 @@ describe('ini_selected_gene_trx_focus', () => {
     sliders.sync_trx_slider_range(layers_obj, viz_state);
     viz_state.obs_store.close_up.set(false);
     select([]);
-    expect(viz_state.trx_slider_values.size).toBe(100);
-    expect(radius_calls.at(-1)).toBeCloseTo(1.0);
+    expect(viz_state.trx_slider_values.size).toBe(300);
+    expect(radius_calls.at(-1)).toBeCloseTo(3.0);
   });
 });

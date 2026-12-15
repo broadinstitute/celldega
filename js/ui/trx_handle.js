@@ -15,8 +15,9 @@
  *
  * Intermediate zoom with transcripts loaded by a click is its own view (see
  * is_trx_force_shown): cells keep their cluster colors, since the transcripts
- * show the selected genes, and the slider can make transcripts up to
- * trx_forced_size_scale times larger than in close-up.
+ * show the selected genes, and full transcript size is trx_forced_size_scale
+ * times larger than in close-up. In both, the slider goes past full size (see
+ * TRX_SIZE_HEADROOM).
  */
 
 /**
@@ -44,6 +45,14 @@ export const trx_force_tile_factor = (viz_state) => {
  */
 export const trx_forced_size_scale = (viz_state) =>
   Math.sqrt(trx_force_tile_factor(viz_state));
+
+/**
+ * How far past full size the TRX slider goes. Full size is what selecting a
+ * gene slides transcripts to; at the far edge of close-up a transcript of that
+ * size is still under a pixel wide, so the top of the slider is this many
+ * times it, for a view where transcripts are to stand out.
+ */
+export const TRX_SIZE_HEADROOM = 3;
 
 const TRX_DISABLED_COLOR = '#c8c8c8';
 const TRX_DISABLED_OPACITY = 0.45;

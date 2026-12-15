@@ -584,8 +584,6 @@
       
         
       
-        
-      
     
     
     
@@ -1197,6 +1195,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#several-matrices-about-the-same-clusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several matrices about the same clusters
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1295,6 +1304,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -1345,6 +1420,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1368,7 +1451,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1390,14 +1473,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4544,6 +4627,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#several-matrices-about-the-same-clusters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several matrices about the same clusters
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4593,15 +4687,13 @@
 
 <h1 id="clustergram">Clustergram</h1>
 <p><code>Clustergram</code> uses <strong>hierarchical bi-clustering</strong> to organize both axes of a
-high-dimensional matrix: genes/features by their expression patterns, and
-cells, clusters, neighborhoods, or samples by their similarity. The heatmap
-or dot plot makes these relationships visible alongside dendrograms.</p>
-<p>For single-cell expression, a common workflow starts by identifying cell
-groups with tools such as
-<a href="https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html">Scanpy's Leiden clustering</a>.
-Celldega can summarize expression within those groups, then hierarchically
-cluster the genes and groups to explore marker programs and relationships
-between cell populations.</p>
+high-dimensional matrix, genes or features by their expression patterns and
+cells, clusters, neighborhoods or samples by their similarity, and shows the
+result as a heatmap or dot plot with dendrograms. For single-cell expression,
+a common workflow finds cell groups first, for example with
+<a href="https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html">Scanpy's Leiden clustering</a>,
+then summarizes expression within each group and clusters the genes and groups
+to explore marker programs and how cell populations relate.</p>
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
   <div id="preview-clustergram"></div>
@@ -4613,6 +4705,19 @@ expressing the gene. Use </em><em>DIM</em><em> to change the number of markers p
 Data: Tabula Sapiens Consortium, via
 <a href="https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5">CZ CELLxGENE Discover</a>
 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</em></p>
+<p>Press the <strong>play button</strong> in the middle of the preview for a short demo. It
+walks through the interactions this page describes (zooming, reordering,
+dendrograms, the number of markers, the marks' size, searching and cropping),
+with a caption for each step and a green circle where a click would go, and
+then puts the Clustergram back as it was. While a demo plays, the Clustergram
+takes no clicks, drags, scrolling or keys of your own. <strong>Pause</strong> holds the demo
+where it is and gives you the Clustergram to explore; <strong>Resume</strong> puts back what
+you changed and goes on from there. <strong>×</strong> stops the demo and gives back the view
+you had before it (or leaves the view as it is, if you changed it during a
+pause). Both buttons also work from the keyboard. The play button is gone
+once pressed: after the demo, a small <strong>Replay</strong> button at the lower right of
+the preview plays it again, and pointing at it shows the demo's sections, where
+a click on one plays the demo from there.</p>
 <h2 id="reading-a-clustergram">Reading a Clustergram</h2>
 <p>A Clustergram arranges a matrix so that similar rows sit next to each other, and
 so do similar columns. In the marker dot plot below, rows are genes and columns
@@ -4647,8 +4752,8 @@ such as <em>PPBP</em> and <em>PF4</em> in cluster 8, and NK-cell genes such as <
 </tr>
 <tr>
 <td>3</td>
-<td><strong>CROP</strong> · <strong>UNDO</strong> · <strong>PROP</strong> · <strong>UNIT</strong></td>
-<td>Crop to a region and undo the crop; switch dot-plot marks between proportional and full size.</td>
+<td><strong>CROP</strong> · <strong>UNDO</strong> · <strong>PROP</strong> · <strong>UNIT</strong> · <strong>SNAP</strong></td>
+<td>Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a <a href="../#snapshots">Snapshot</a>.</td>
 </tr>
 <tr>
 <td>4</td>
@@ -5090,6 +5195,34 @@ precomputed views, colors, and marker rankings. See
 for what is saved before and after clustering, and
 <a href="../../getting-started/file_formats/#anndata-zarr-before-and-after-matrix-clustering">File Formats</a>
 for the AnnData Zarr schema and JavaScript readers.</p>
+<h3 id="several-matrices-about-the-same-clusters">Several matrices about the same clusters</h3>
+<p>One Clustergram can hold several matrices about the same objects, for example
+clusters by genes (their expression) and clusters by clusters (how often they
+are spatial neighbors). Pass them as a dictionary; a small MAT dropdown switches
+between them in the browser, without the kernel:</p>
+<div class="highlight"><pre><span></span><code><span class="n">expression</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">clust</span><span class="o">.</span><span class="n">Matrix</span><span class="o">.</span><span class="n">read_zarr</span><span class="p">(</span><span class="s2">"marker_dotplot.zarr"</span><span class="p">)</span>
+<span class="n">enrichment</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">clust</span><span class="o">.</span><span class="n">Matrix</span><span class="p">(</span>
+    <span class="n">zscores</span><span class="p">,</span>  <span class="c1"># a clusters x clusters DataFrame</span>
+    <span class="n">row_entity</span><span class="o">=</span><span class="s2">"cluster"</span><span class="p">,</span>
+    <span class="n">col_entity</span><span class="o">=</span><span class="s2">"cluster"</span><span class="p">,</span>
+    <span class="n">description</span><span class="o">=</span><span class="s2">"Neighborhood enrichment z-scores: positive when two clusters "</span>
+    <span class="s2">"are neighbors more often than chance."</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">enrichment</span><span class="o">.</span><span class="n">cluster</span><span class="p">()</span>
+<span class="n">cgm</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Clustergram</span><span class="p">(</span>
+    <span class="n">matrix</span><span class="o">=</span><span class="p">{</span><span class="s2">"Gene expression"</span><span class="p">:</span> <span class="n">expression</span><span class="p">,</span> <span class="s2">"Neighborhood enrichment"</span><span class="p">:</span> <span class="n">enrichment</span><span class="p">},</span>
+    <span class="n">manual_col_cat</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">cgm</span><span class="o">.</span><span class="n">active_matrix</span> <span class="o">=</span> <span class="s2">"Neighborhood enrichment"</span>  <span class="c1"># or choose it in the dropdown</span>
+</code></pre></div>
+<p>Each matrix keeps its own zoom, order and marker level between visits. A
+matrix's <code>description</code> shows when hovering its name, is saved with
+<code>write_zarr</code>, and tells <a href="../clerk/#several-matrices">Clerk</a> how to read its
+values. Manual labels follow the objects: cell types of the first matrix's
+clusters also show on every axis of clusters, and <code>manual_cat</code> stays in the first
+matrix's rows and columns. Clicks report each matrix's own entities, so a click
+on a cluster in either matrix highlights it in a linked Landscape. In a web page,
+pass <code>matrices: [{name, url}, ...]</code> to <code>clustergram()</code>.</p>
 <h2 id="examples-and-source-code">Examples and source code</h2>
 <p>Link a Clustergram to a Landscape, CellCloud, or NeighborhoodCloud with
 <a href="../../python/viz/api/"><code>dega.viz.spatial_clustergram</code></a>. Gene clicks color cells
@@ -5106,7 +5239,7 @@ and <a href="https://github.com/broadinstitute/celldega/blob/main/js/ui/ui_conta
 <p>Screenshots and animations show the PBMC 3k marker dot plot that the
 <a href="../../examples/tutorial_notebooks/Scanpy_Chromium/">Chromium PBMC tutorial</a>
 saves with <code>Matrix.write_zarr</code> (<code>pbmc3k_leiden_markers.zarr</code>), from 10x Genomics
-PBMC 3k data. They were captured with Celldega 0.28.0 using
+PBMC 3k data. They were captured with Celldega 0.30.0 using
 <a href="https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots"><code>scripts/docs_screenshots/capture.py</code></a>.</p>
 
 
@@ -5218,6 +5351,8 @@ PBMC 3k data. They were captured with Celldega 0.28.0 using
         <script src="../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

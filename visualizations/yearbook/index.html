@@ -584,8 +584,6 @@
       
         
       
-        
-      
     
     
     
@@ -920,6 +918,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#multiverse-yearbook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiverse Yearbook
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#portraits-of-datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portraits of datasets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cells-from-several-datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cells from several datasets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#examples" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1096,6 +1127,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -1146,6 +1243,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1169,7 +1274,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1191,14 +1296,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4152,6 +4257,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#multiverse-yearbook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiverse Yearbook
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#portraits-of-datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portraits of datasets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cells-from-several-datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cells from several datasets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#examples" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4197,7 +4335,13 @@
 <p><code>Yearbook</code> shows a grid of cell <strong>portraits</strong>: small, zoomed-in views of the
 tissue, each centered on one cell. Use it to compare many individual cells side
 by side, such as the cells with the highest expression of a gene or a sample of
-a cluster, and to mark cells for review.</p>
+a cluster, and to mark cells for review. Its portraits can also show whole
+datasets: a <a href="#multiverse-yearbook">multiverse Yearbook</a> lets you view one dataset
+across a multiverse of different analysis approaches, and
+<a href="#portraits-of-datasets">portraits of datasets</a> compare the datasets of a
+cohort. Where a <a href="../landscape/">Landscape</a> is one view under one camera, a
+Yearbook is a page of portraits; see
+<a href="../#group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</a>.</p>
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
   <div id="preview-yearbook"></div>
@@ -4224,33 +4368,33 @@ same scale.</p>
 <tbody>
 <tr>
 <td>1</td>
-<td>Image</td>
-<td><strong>IMG</strong> shows or hides the image; each channel button toggles a channel, and its slider sets the channel's brightness.</td>
+<td>Query</td>
+<td>Find cells by <strong>CLUSTER</strong>, <strong>GENE</strong>, or both; see <a href="#querying-cells">Querying cells</a>.</td>
 </tr>
 <tr>
 <td>2</td>
+<td>Pages</td>
+<td>Under the query box: move between pages of portraits.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Image</td>
+<td><strong>IMG</strong> shows or hides the image, and <strong>SNAP</strong> saves a <a href="../#snapshots">Snapshot</a>; each channel button toggles a channel, and its slider sets the channel's brightness.</td>
+</tr>
+<tr>
+<td>4</td>
 <td><strong>CELL</strong></td>
 <td>Shows or hides the cells; the slider sets their size. The bars count the clusters of the cells shown; click a bar to show only that cluster's cells.</td>
 </tr>
 <tr>
-<td>3</td>
+<td>5</td>
 <td><strong>TRX</strong></td>
 <td>Shows or hides transcripts; the slider sets their size. Click a gene's bar, or shift-click several, to show only those genes' transcripts. Two or more genes get distinct colors, and typed genes turn the bars into their key (see <a href="../landscape/#genes-and-transcripts">Genes and transcripts</a>).</td>
 </tr>
 <tr>
-<td>4</td>
+<td>6</td>
 <td>Gene search</td>
 <td>Choose genes by name, as in a Landscape.</td>
-</tr>
-<tr>
-<td>5</td>
-<td><strong>Query Cells</strong></td>
-<td>Find cells by cluster, gene, or both; see <a href="#querying-cells">Querying cells</a>.</td>
-</tr>
-<tr>
-<td>6</td>
-<td>Pages</td>
-<td>Move between pages of portraits.</td>
 </tr>
 <tr>
 <td>7</td>
@@ -4274,24 +4418,26 @@ same scale.</p>
 on its own cell. Drag a portrait to look around its cell; the view re-centers
 when you zoom or change pages. Double-clicking does not zoom.</p>
 <h2 id="querying-cells">Querying cells</h2>
-<p>The <strong>Query Cells</strong> box finds cells in the browser, without Python:</p>
+<p>The query box, at the left of the control panel, finds cells in the browser,
+without Python:</p>
 <ul>
 <li><strong>Cluster only</strong>: a random sample of that cluster's cells.</li>
 <li><strong>Gene only</strong>: all cells, ranked by their expression of the gene, highest
   first; the portraits are colored by its expression.</li>
 <li><strong>Cluster and gene</strong>: that cluster's cells, ranked by the gene.</li>
 </ul>
-<p>Type a cluster or gene, choosing from the suggestions, and click <strong>Query</strong> or
-press <span class="keys"><kbd class="key-enter">Enter</kbd></span>. The status line reports how many cells were found. <strong>Clear</strong>
-empties the boxes without changing the portraits.</p>
+<p>Type a cluster or gene, choosing from the suggestions, and click <strong>QUERY</strong> or
+press <span class="keys"><kbd class="key-enter">Enter</kbd></span>. The status beside the buttons reports how many cells were
+found. <strong>CLEAR</strong> empties the boxes without changing the portraits.</p>
 <p><a href="../../assets/img/visualizations/yearbook/query_review.webp"><img alt="Querying glomerular endothelial cells by EMCN, zooming out, and checking cells across pages" loading="lazy" src="../../assets/img/visualizations/yearbook/query_review.webp" width="880" /></a></p>
 <p><em>Querying cluster 20, the glomerular endothelium, ranked by the endothelial
 marker EMCN, finds 3,967 cells. Zooming out shows each cell's glomerulus;
 checking cells on two pages and returning to the start shows that the checks
 are kept.</em></p>
 <h2 id="paging">Paging</h2>
-<p>The page indicator shows the current page and the total, such as <code>1 / 8</code>. Use
-◀ and ▶ to move one page, or <strong>START</strong>, <strong>MID</strong>, and <strong>END</strong> to jump.</p>
+<p>Under the query box, the page indicator shows the current page and the total,
+such as <code>1 / 8</code>. Use ◀ and ▶ to move one page, or <strong>START</strong>, <strong>MID</strong>, and
+<strong>END</strong> to jump.</p>
 <h2 id="marking-cells-for-review">Marking cells for review</h2>
 <p>Click a portrait's checkbox, at its bottom right, to mark or unmark its cell.
 Checked portraits have a blue border. The checks belong to the cells, not the
@@ -4321,7 +4467,10 @@ it in Python.</p>
 <p>A Yearbook linked to a Clustergram with
 <a href="../../python/viz/api/"><code>dega.viz.spatial_clustergram</code></a>, or to a Landscape with
 <code>dega.viz.landscape_yearbook</code>, updates its query through Python, so these links
-need a running kernel.</p>
+need a running kernel. Each Clustergram click replaces the query: a cluster's column
+shows a random sample of its cells, a gene's row the cells expressing it most, and a
+tile (outlined in blue) the cluster's cells ranked by the gene; the query's other
+settings, such as <code>max_cells</code>, stay.</p>
 <h2 id="choosing-which-cells-to-show">Choosing which cells to show</h2>
 <p>There are three ways to choose which cells <code>Yearbook</code> displays, in increasing
 order of power:</p>
@@ -4353,6 +4502,104 @@ are shown, each in its own color, as if typed into the gene search box. For
 example, <code>genes=["EMCN", "NPHS2"]</code> shows an endothelial marker beside a podocyte
 marker found in endothelial cells.</p>
 <p>For constructor arguments, see the <a href="../../python/viz/api/">Viz Module API reference</a>.</p>
+<h2 id="multiverse-yearbook">Multiverse Yearbook</h2>
+<p>The multiverse Yearbook lets you view one dataset across a multiverse of
+different analysis approaches. Each portrait shows the whole dataset rather
+than a cell, colored by one result: pass the cell attributes (<code>adata.obs</code>
+columns) as <code>multiverse</code>, such as clusterings at several resolutions or the
+domains of several spatial-domain methods. Each portrait shows the same cells
+colored by one attribute and is titled with the attribute and its number of
+categories. Hovering a cell lists its category in every portrait.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
+
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">degafiles_url</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
+    <span class="n">multiverse</span><span class="o">=</span><span class="p">[</span><span class="s2">"leiden_0.5"</span><span class="p">,</span> <span class="s2">"leiden_1"</span><span class="p">,</span> <span class="s2">"banksy_domain"</span><span class="p">],</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>A dictionary titles the portraits:
+<code>multiverse={"Leiden 0.5": "leiden_0.5", "BANKSY": "banksy_domain"}</code>.</p>
+<p>Categories from different runs don't correspond: cluster 3 of one clustering
+has nothing to do with cluster 3 of another, so shared colors would suggest
+links that aren't there. Match the colors to a reference first with
+<a href="../../python/set/api/#matching-colors"><code>dega.set.match_colors</code></a>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Clusterings at three resolutions, colored alike where their clusters match.</span>
+<span class="n">resolutions</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"leiden_0.5"</span><span class="p">,</span> <span class="s2">"leiden_1"</span><span class="p">,</span> <span class="s2">"leiden_2"</span><span class="p">]</span>
+<span class="n">clusterings</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">set</span><span class="o">.</span><span class="n">concat_sets</span><span class="p">(</span>
+    <span class="p">[</span><span class="n">dega</span><span class="o">.</span><span class="n">SetCollection</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">set_col</span><span class="o">=</span><span class="n">column</span><span class="p">)</span> <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="n">resolutions</span><span class="p">]</span>
+<span class="p">)</span>
+<span class="n">dega</span><span class="o">.</span><span class="n">set</span><span class="o">.</span><span class="n">match_colors</span><span class="p">(</span><span class="n">clusterings</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="s2">"leiden_1"</span><span class="p">,</span> <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">)</span>
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="n">degafiles_url</span><span class="p">,</span> <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span> <span class="n">multiverse</span><span class="o">=</span><span class="n">resolutions</span><span class="p">)</span>
+</code></pre></div>
+<p><a href="../../assets/img/visualizations/yearbook/multiverse.webp"><img alt="A multiverse Yearbook of a pancreas section: three portraits titled Leiden 0.2, Leiden 0.5 and Leiden 1" loading="lazy" src="../../assets/img/visualizations/yearbook/multiverse.webp" width="880" /></a></p>
+<p><em>One Xenium pancreas section across Leiden clusterings at resolutions 0.2, 0.5
+and 1, with colors matched to resolution 1.</em></p>
+<p>A multiverse Yearbook shows whole datasets, so it does not take <code>cells</code>,
+<code>selection</code>, or <code>front_end_query</code>.</p>
+<h2 id="portraits-of-datasets">Portraits of datasets</h2>
+<p>Several datasets make a portrait each, to compare the datasets of a cohort:
+pass the datasets' names as <code>datasets</code> and the folder that holds them as
+<code>base_url</code>, or a list of <code>base_url</code>, such as its sections. Each portrait shows
+one dataset, titled with its name.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># The sections of a cohort, each in a folder of cohort_url named after it, and</span>
+<span class="c1"># one AnnData whose obs names start with each section's name (cell_name_prefix).</span>
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
+    <span class="n">datasets</span><span class="o">=</span><span class="p">[</span><span class="s2">"section_1"</span><span class="p">,</span> <span class="s2">"section_2"</span><span class="p">,</span> <span class="s2">"section_3"</span><span class="p">],</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
+    <span class="n">color</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
+    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<p><code>multiverse</code>, or several datasets, set <code>entity="dataset"</code> on their own, so
+<code>entity</code> rarely needs to be given. A Yearbook shows one of them at a time: not
+several datasets across a multiverse, and not cells in several colors.</p>
+<p>In a multiverse Yearbook and in portraits of datasets, the portraits share one
+camera: pan or zoom one and every portrait follows, each on its own dataset.
+Each portrait works like a <a href="../landscape/">Landscape</a>, with the same
+control panel, gene search, and bars. With several datasets, only the dataset
+in focus (its title in bold) loads transcripts and cell boundaries; zoom in on
+another, or click one of its cells, to bring it into focus. A multiverse
+Yearbook draws them in every portrait, so its portraits share half the tiles
+one Landscape loads at a time: the more portraits, the further in they load.
+The grid is as square as fits unless <code>rows</code> or <code>cols</code> set it, and it is not
+paged. Portraits of several datasets color genes and cell attributes as a
+<a href="../landscape/#several-datasets-in-one-view">group landscape</a> does: on one
+expression scale, and with one color per category in every dataset. Newly
+selected genes show in every portrait together, once each dataset has loaded
+them; a loading mark covers a portrait while its dataset loads.</p>
+<p>A <a href="../#snapshots">Snapshot</a> of a multiverse Yearbook, or of portraits of
+datasets, records what its portraits show, and <code>dega.viz.from_png</code> reopens it as
+the same Yearbook, on the dataset that was in focus. Pass the AnnData again
+where its attributes came from one: <code>dega.viz.from_png(path, adata=adata)</code>.</p>
+<p>A Clustergram linked with <a href="../../python/viz/api/"><code>dega.viz.spatial_clustergram</code></a>
+works as it does with a Landscape, in the browser without a kernel. Its clusters
+show in every portrait. In a Clustergram of the overlaps of several methods'
+domains, a group of domains shows each method's domains in that method's
+portrait (see <a href="../../python/set/api/#consensus-sets-across-yearbook-portraits">consensus sets</a>).
+To lay several datasets out side by side in one view instead, a group landscape
+under a single camera, use a Landscape's
+<a href="../landscape/#several-datasets-in-one-view"><code>grid</code></a>.</p>
+<h2 id="cells-from-several-datasets">Cells from several datasets</h2>
+<p>Portraits of cells come from one dataset at a time. To review cells across a
+cohort, give the datasets with <code>entity="cell"</code>: the Yearbook names the dataset
+shown under the <strong>IMG</strong> row, with a ▾, and picking another shows that
+dataset's cells. Each dataset opens on the current query (a cluster's cells,
+or the cells ranked by a gene), else on random cells.</p>
+<div class="highlight"><pre><span></span><code><span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
+    <span class="n">datasets</span><span class="o">=</span><span class="p">[</span><span class="s2">"section_1"</span><span class="p">,</span> <span class="s2">"section_2"</span><span class="p">,</span> <span class="s2">"section_3"</span><span class="p">],</span>
+    <span class="n">entity</span><span class="o">=</span><span class="s2">"cell"</span><span class="p">,</span>
+    <span class="n">front_end_query</span><span class="o">=</span><span class="p">{</span><span class="s2">"gene"</span><span class="p">:</span> <span class="s2">"EPCAM"</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">yb</span><span class="o">.</span><span class="n">dataset_index</span> <span class="o">=</span> <span class="mi">1</span>  <span class="c1"># show section_2 from Python</span>
+</code></pre></div>
+<p>With one AnnData whose obs names start with each dataset's name
+(<code>cell_name_prefix=True</code>), <code>cells</code> and <code>selection</code> can name cells of any
+dataset: each dataset shows its own cells of the list, and none when it has
+none of them. The cells checked for review are kept per dataset, and
+<code>selected_cells</code> holds those of the dataset shown.</p>
 <h2 id="examples">Examples</h2>
 <p>The <a href="../../examples/tutorial_notebooks/Atera_Kidney_Landscape-Clustergram/">Atera kidney tutorial</a>
 includes a Yearbook for inspecting individual cells alongside a Landscape. The
@@ -4365,9 +4612,11 @@ before applying it, and
 <a href="../../examples/brief_notebooks/Atera_Kidney_Ectopic_Expression_Review/">review ectopic expression</a>
 to judge whether it looks like spillover from neighboring cells.</p>
 <h2 id="screenshot-sources">Screenshot sources</h2>
-<p>The screenshot and animation show the
+<p>The screenshots and animation show the
 <a href="https://github.com/broadinstitute/Celldega_Atera_v1_WTA_Kidney_non_diseased_FFPE">Atera whole-transcriptome kidney DegaFiles</a>,
-captured with Celldega 0.28.0 using
+and, for the multiverse Yearbook, the Xenium pancreas DegaFiles with the
+<a href="https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/blob/main/Xenium_V1_human_Pancreas_FFPE_outs.h5ad">hosted Scanpy AnnData</a>,
+captured with Celldega 0.30.0 using
 <a href="https://github.com/broadinstitute/celldega/tree/main/scripts/docs_screenshots"><code>scripts/docs_screenshots/capture.py</code></a>.</p>
 
 
@@ -4479,6 +4728,8 @@ captured with Celldega 0.28.0 using
         <script src="../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

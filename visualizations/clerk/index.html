@@ -584,8 +584,6 @@
       
         
       
-        
-      
     
     
     
@@ -939,6 +937,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -989,6 +1053,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1014,7 +1086,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -1036,14 +1108,14 @@
             </a>
             
               
-              <label class="md-nav__link md-nav__link--active" for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link md-nav__link--active" for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3993,6 +4065,39 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#several-matrices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several matrices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#captions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Captions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stacks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stacks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#sidecar-or-wide" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4092,6 +4197,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#finding-structures-in-the-tissue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding structures in the tissue
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#letting-clerk-change-the-views" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4132,6 +4248,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Snapshots">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sending-snapshots-to-clerk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending Snapshots to Clerk
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4256,6 +4389,11 @@ which needs no Python, or reopen the same case in the
 <li><strong>Look at single cells.</strong> With a linked <a href="#looking-at-single-cells-in-a-yearbook">Yearbook</a>,
   Clerk sees its cell portraits and can choose which cells it shows. Its main evidence
   stays the cluster signatures; single cells are small samples it looks at.</li>
+<li><strong>Find structures in the tissue.</strong> Given an AnnData with cell positions, Clerk can
+  find where cells it chooses gather (an aggregate of immune cells, a vessel, a layer)
+  and show you each region. See <a href="#finding-structures-in-the-tissue">Finding structures in the tissue</a>.</li>
+<li><strong>Read the Snapshots you send.</strong> Send several views from SNAP, each with a note, then
+  ask about them together. See <a href="#sending-snapshots-to-clerk">Sending Snapshots to Clerk</a>.</li>
 <li><strong>Answer questions from several kinds of evidence at once</strong>: the tissue image, gene
   expression, enrichment and papers, with the evidence behind each claim.</li>
 <li><strong>Annotate.</strong> It records tentative cell types, offers to label the Clustergram with
@@ -4369,12 +4507,14 @@ unpublished data, or leave dataset names out of <code>context_info</code>.</p>
 Each later call resumes the session and sends only what is new:</p>
 <ul>
 <li><strong>A follow-up round</strong> (after a lookup, or a view change Clerk asked to see) sends
-  the lookup results, any view that changed, and a screenshot only if the view moved.</li>
+  the lookup results, any view that changed, a screenshot only if the view moved, and
+  the Yearbook's portraits only if it shows other cells.</li>
 <li><strong>A new question</strong> sends only the linked views whose state changed since Clerk last
   saw them, and names the others as unchanged. It also sends what happened in the
   panel in between, such as labels applied or an analysis that ran. The Landscape's
-  screenshot goes only with a changed Landscape. "Sent with" under your question marks
-  the views that weren't resent "(unchanged)".</li>
+  screenshot goes only with a changed Landscape, and the Yearbook's portraits only with
+  a changed Yearbook. "Sent with" under your question marks the views that weren't
+  resent "(unchanged)".</li>
 </ul>
 <p>The API caches the conversation so far, so each later call re-reads it at about a
 tenth of the price. In a test with a 34k-token prompt, a follow-up cost $0.008 instead
@@ -4412,6 +4552,66 @@ usual case is Landscape + Clustergram (optionally Enrich). Link from the constru
 <div class="highlight"><pre><span></span><code><span class="n">clerk</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Clerk</span><span class="p">()</span>
 <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">link_clerk</span><span class="p">(</span><span class="n">clerk</span><span class="p">,</span> <span class="n">landscape</span><span class="o">=</span><span class="n">landscape</span><span class="p">,</span> <span class="n">clustergram</span><span class="o">=</span><span class="n">cgm</span><span class="p">)</span>
 </code></pre></div>
+<h3 id="several-matrices">Several matrices</h3>
+<p>A Clustergram can hold several matrices about the same clusters, for example their
+gene expression and how often they are spatial neighbors (such as Squidpy's
+<code>nhood_enrichment</code> z-scores). Give each Matrix a <code>description</code> saying what its values
+are and how to read them, then pass them as a dictionary:</p>
+<div class="highlight"><pre><span></span><code><span class="n">expression</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">clust</span><span class="o">.</span><span class="n">Matrix</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">groupby</span><span class="o">=</span><span class="s2">"leiden"</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Mean expression ..."</span><span class="p">)</span>
+<span class="n">enrichment</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">clust</span><span class="o">.</span><span class="n">Matrix</span><span class="p">(</span>
+    <span class="n">zscores</span><span class="p">,</span> <span class="n">row_entity</span><span class="o">=</span><span class="s2">"cluster"</span><span class="p">,</span> <span class="n">col_entity</span><span class="o">=</span><span class="s2">"cluster"</span><span class="p">,</span>
+    <span class="n">description</span><span class="o">=</span><span class="s2">"Squidpy neighborhood enrichment z-scores: positive when two clusters ..."</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">cgm</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Clustergram</span><span class="p">(</span>
+    <span class="n">matrix</span><span class="o">=</span><span class="p">{</span><span class="s2">"Gene expression"</span><span class="p">:</span> <span class="n">expression</span><span class="p">,</span> <span class="s2">"Neighborhood enrichment"</span><span class="p">:</span> <span class="n">enrichment</span><span class="p">},</span>
+    <span class="n">manual_col_cat</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">clerk</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Clerk</span><span class="p">(</span><span class="n">landscape</span><span class="o">=</span><span class="n">landscape</span><span class="p">,</span> <span class="n">clustergram</span><span class="o">=</span><span class="n">cgm</span><span class="p">)</span>
+</code></pre></div>
+<p>The MAT dropdown switches matrices, and so do Clerk's links. With each question Clerk
+gets the list of matrices with their descriptions, the one on screen as usual, and the
+others summarized (a clusters by clusters matrix whole, with its dendrogram groups).
+Clerk's cited views can name the matrix they rest on, so clicking one shows it; a gene
+link shows the expression matrix, and marker lookups work whichever matrix is shown.
+Cell-type labels stay with the clusters in every matrix.</p>
+<h3 id="captions">Captions</h3>
+<p>A caption is Clerk without the conversation: one Markdown paragraph, under a figure,
+whose links change the figure. Gene names and "cluster N" become links as in Clerk's
+answers, and <code>[text](view:ID)</code> links a view, given as settings (like Clerk's cited
+views, including a Clustergram <code>matrix</code>) or as a Snapshot:</p>
+<div class="highlight"><pre><span></span><code><span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">caption</span><span class="p">(</span>
+    <span class="s2">"Cluster 20 cells express PODXL and [sit with the podocytes of cluster "</span>
+    <span class="s2">"16](view:glom)."</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"glom"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"landscape"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"zoom_to"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"clusters"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"16"</span><span class="p">]},</span> <span class="s2">"clusters"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"16"</span><span class="p">,</span> <span class="s2">"20"</span><span class="p">]},</span>
+              <span class="s2">"clustergram"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"matrix"</span><span class="p">:</span> <span class="s2">"Neighborhood enrichment"</span><span class="p">}}},</span>
+    <span class="n">landscape</span><span class="o">=</span><span class="n">landscape</span><span class="p">,</span>
+    <span class="n">clustergram</span><span class="o">=</span><span class="n">cgm</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>No AI is involved, and the links work in saved notebooks and web pages too.</p>
+<h3 id="stacks">Stacks</h3>
+<p>To keep a notebook readable, put views that take turns in one place with
+<code>dega.viz.Stack</code>: for example the Landscape and the Yearbook. A small switch, labeled
+with the widgets' names, shows one at a time; the others stay rendered. A view comes
+forward when one of Clerk's links (or a pin or Snapshot) opens something in it, or when
+Clerk changes it: a gene link shows the Landscape even while the Yearbook is in its
+place, and <strong>Return</strong> shows the Yearbook again. Clerk notes that a hidden view isn't in
+its evidence.</p>
+<p>Give the stack to <code>spatial_clustergram</code> in place of the Landscape. It links the
+Clustergram, Clerk and Enrich to each widget in the stack, and puts Clerk and Enrich in
+a stack of their own:</p>
+<div class="highlight"><pre><span></span><code><span class="n">spatial</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Stack</span><span class="p">({</span><span class="s2">"Tissue"</span><span class="p">:</span> <span class="n">landscape</span><span class="p">,</span> <span class="s2">"Cells"</span><span class="p">:</span> <span class="n">yearbook</span><span class="p">})</span>  <span class="c1"># TISSUE | CELLS</span>
+<span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">spatial_clustergram</span><span class="p">(</span><span class="n">spatial</span><span class="p">,</span> <span class="n">cgm</span><span class="p">,</span> <span class="n">enrich</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">clerk</span><span class="o">=</span><span class="n">clerk</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="s2">"518px"</span><span class="p">)</span>
+</code></pre></div>
+<p>A stack holds one kind of widget: spatial views, data (Clustergrams), or information
+panels (Clerk, Enrich). <code>spatial_clustergram</code> gives each widget in the spatial stack its
+<code>width</code>, so the row doesn't shift when the switch does: <code>"518px"</code> is where the
+Landscape's controls end, and the Yearbook's query box and pages then lead its
+controls. The stack of Clerk and Enrich fills what the row leaves (240 to 480 px). To
+line the row up, make the Clustergram's <code>height</code> (its canvas; its controls and
+dendrogram add about 200 px) about 200 px less than the stacks, which are their
+widgets' height plus 15 px for the switch. A list instead of a dict labels the switch
+by the widgets' types (LANDSCAPE | YEARBOOK).</p>
 <h3 id="sidecar-or-wide">Sidecar or wide</h3>
 <p>To lay Clerk out with the views, linked, pass it to <code>spatial_clustergram</code>. By default it
 becomes a <strong>sidecar</strong>: a narrow column at the end of the row, the row's height, the way
@@ -4422,8 +4622,9 @@ under the row instead.</p>
 <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">spatial_clustergram</span><span class="p">(</span><span class="n">landscape</span><span class="p">,</span> <span class="n">cgm</span><span class="p">,</span> <span class="n">clerk</span><span class="o">=</span><span class="n">clerk</span><span class="p">,</span> <span class="n">clerk_layout</span><span class="o">=</span><span class="s2">"wide"</span><span class="p">)</span>
 </code></pre></div>
 <p><code>clerk=True</code> creates a Clerk (pass its options as <code>clerk_kwargs</code>), or pass one you made.
-A sidecar sizes itself: it takes the room the row leaves, between 240 and 300 px, and
-the Landscape, Clustergram and Enrich keep their full widths. A row wider than the
+A sidecar sizes itself: it takes the room the row leaves, between 240 and 480 px
+(shared with an Enrich that <code>spatial_clustergram</code> made beside it), and the Landscape
+and Clustergram keep their full widths. A row wider than the
 notebook scrolls sideways, with room under it for the scrollbar. A Clerk with its own
 <code>width</code> keeps it. When the panel is narrow, the question box takes its own line, with
 the model and effort pickers below.</p>
@@ -4509,9 +4710,11 @@ it's still answering:</p>
   gave it; click to highlight it in the Landscape, shift-click to add more.</li>
 <li><strong>Gene lists</strong> in Clerk's work log ("Looked up 16 genes"): hover to list them, click
   to show them in the Landscape (up to 20).</li>
-<li><strong>Cited views</strong> ("[Fig 1A]"): for a point that needs a particular view (a zoom, genes
-  together, a marker level, a dendrogram group), Clerk defines the view and links it
-  like a figure. Hover for its caption and what it shows; click to apply it to the
+<li><strong>Cited views</strong> ("[Clerk-Fig 1A]"): for a point that needs a particular view (a zoom,
+  genes together, a marker level, a dendrogram group), Clerk defines the view and links
+  it like a figure, labeled "Clerk-Fig" so it isn't taken for one of your own figures
+  (conversations saved before 0.30.0, which said "Fig 1A", show the new label). Hover
+  for its caption and what it shows; click to apply it to the
   Landscape and Clustergram. Nothing changes until you click. Genes and clusters named
   inside a cited view's link are still links of their own.</li>
 <li><strong>Dendrogram groups</strong>: when Clerk discusses a group ("group 39"), it can cite a view
@@ -4523,7 +4726,7 @@ it's still answering:</p>
 and Landscape layers, channels and sliders. See the remaining
 <a href="../../javascript/viz-api/#replaying-supported-settings">replay limitations</a>. In an exported
 report, each cited view becomes a numbered figure under the answer with the
-<code>apply_state</code> code that applies its settings, and the "[Fig 1A]" link jumps to it.
+<code>apply_state</code> code that applies its settings, and the "[Clerk-Fig 1A]" link jumps to it.
 Cited views do not yet get their own rendered images on export.</p>
 <p>Back now validates the saved view's data fingerprint and waits for browser completion.
 If a dataset has changed or restoration fails, Clerk keeps the saved view for retry.
@@ -4589,8 +4792,12 @@ clusters without a proposal with <code>Unassigned</code>, and records the labels
 <code>adata.uns["clerk_cell_types"]</code>.</p>
 <h2 id="looking-at-single-cells-in-a-yearbook">Looking at single cells in a Yearbook</h2>
 <p>Link a <a href="../yearbook/">Yearbook</a> and each question also sends Clerk its portraits: the
-query, page, the cells on screen and an image of them, shown under your question. Clerk
-can choose which cells the Yearbook shows, in one of two ways:</p>
+query, page, the cells on screen and an image of them, shown under your question. The
+image goes to Claude with the Landscape's screenshot (on its own when the Yearbook stands
+in the Landscape's place in a <a href="#stacks">stack</a>), so Clerk can judge the cells' shape and
+size and where each gene's transcripts sit: through a cell, or at an edge it shares with
+a neighbor. A hidden Yearbook sends nothing. Clerk can choose which cells the Yearbook
+shows, in one of two ways:</p>
 <ul>
 <li><strong>The Yearbook's own query</strong>: a cluster's cells, ranked by a gene's expression. The
   Yearbook runs it in the browser, so no AnnData is needed.</li>
@@ -4613,6 +4820,38 @@ report records how its cells were chosen.</p>
 <p>An AnnData link is read the first time Clerk needs it (a local <code>.h5ad</code> in backed mode).
 It also tells the <a href="#analysis-notebooks">analysis notebooks</a> Clerk drafts where the
 data is. Without one, Clerk uses a linked Landscape's AnnData if it has one.</p>
+<h2 id="finding-structures-in-the-tissue">Finding structures in the tissue</h2>
+<p>Ask Clerk to show you a structure ("show me a tertiary lymphoid structure", "where
+are the vessels?") and it can find candidates from the cells' positions, with the
+same getters and setters as everything else. It needs an AnnData with cell positions
+(<code>obsm["spatial"]</code>): <code>Clerk(adata=...)</code>, or a linked Landscape's. Clerk:</p>
+<ol>
+<li><strong>Chooses the cells</strong> from the evidence, with a <code>celldega.select</code> query: clusters
+   whose markers fit the structure, for example, combined with a neighbor attribute
+   (cells with several neighbors of another type) when the AnnData has a spatial
+   neighbor graph.</li>
+<li><strong>Looks up regions</strong> (<code>lookup.regions</code>). The kernel runs
+   <code>dega.nbhd.find_regions</code>: matching cells closer than a radius (default three times
+   the typical distance between neighboring cells) are linked, and each connected
+   group of at least <code>min_cells</code> is a region. Clerk gets the largest few (R1, R2, ...),
+   each with its number of cells, size, center, shape (round, oval or elongated) and
+   the share of each cluster inside its outline. It never sees the cells' values or
+   positions, only these summaries.</li>
+<li><strong>Shows a region</strong>: <code>"zoom_to": {"region": "R1"}</code> frames it in the Landscape, and
+   <code>"selected_cells": {"region": "R1"}</code> highlights its cells. A view Clerk cites keeps
+   the region's cells, so the link works later. With a Landscape of several datasets,
+   regions are found in each dataset and named with it; Clerk can show a region only
+   while the Landscape shows its dataset, and asks you to bring another dataset into
+   view (the dataset menu, or zooming in on it in a group landscape).</li>
+</ol>
+<p>A structure is only as good as the cells chosen: Clerk is asked to say what the
+regions and views support and what they don't. You can run the same steps yourself:</p>
+<div class="highlight"><pre><span></span><code><span class="n">selector</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">select</span><span class="o">.</span><span class="n">Selector</span><span class="p">(</span><span class="n">adata</span><span class="p">)</span>
+<span class="n">query</span> <span class="o">=</span> <span class="n">selector</span><span class="o">.</span><span class="n">attr</span><span class="p">(</span><span class="s2">"leiden"</span><span class="p">)</span><span class="o">.</span><span class="n">isin</span><span class="p">([</span><span class="s2">"3"</span><span class="p">,</span> <span class="s2">"7"</span><span class="p">])</span>
+<span class="n">ids</span> <span class="o">=</span> <span class="n">selector</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">sampler</span><span class="o">=</span><span class="s2">"all"</span><span class="p">)</span><span class="o">.</span><span class="n">ids</span>
+<span class="n">regions</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">nbhd</span><span class="o">.</span><span class="n">find_regions</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">groupby</span><span class="o">=</span><span class="s2">"leiden"</span><span class="p">)</span>
+<span class="n">regions</span><span class="p">[[</span><span class="s2">"n_cells"</span><span class="p">,</span> <span class="s2">"area"</span><span class="p">,</span> <span class="s2">"elongation"</span><span class="p">,</span> <span class="s2">"composition"</span><span class="p">]]</span>
+</code></pre></div>
 <h2 id="letting-clerk-change-the-views">Letting Clerk change the views</h2>
 <p>Clerk can show you its evidence: highlight the clusters it is discussing in the
 Landscape, color it by genes, zoom to a cluster, or move the Clustergram's DIM slider.
@@ -4634,7 +4873,52 @@ genes" moves the DIM slider. A view change ends Clerk's
 reply, unless Clerk asked to look at the result and continue (<code>"continue": true</code> in its
 actions); lookups always continue with their results. Lookup results add up over a
 question, so Clerk remembers what it already checked, and an action identical to the
-previous one is not repeated.</p>
+previous one is not repeated: the panel says so if Clerk's reply held nothing else.</p>
+<p><strong>What Clerk can set.</strong> With each question Clerk gets the list of settings it may
+use, written from the same table that decides what is accepted
+(<code>celldega.clerk.settings</code>), with their limits and the names your session has: the
+Landscape's clusters, the views it has (spatial, UMAP, XY), the cell attributes and
+label sets its cells can be shown by, a second image where there is one, and the
+Clustergram's matrices and columns.</p>
+<table>
+<thead>
+<tr>
+<th>Widget</th>
+<th>Clerk can set</th>
+<th>Not in a cited view</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Landscape</td>
+<td><code>clusters</code>, <code>genes</code> (up to 20), <code>zoom_to</code> (clusters, cells or a region Clerk found), <code>view</code>, <code>reset_view</code> (one of these three at a time), <code>space</code>, <code>cell_attribute</code>, <code>xy</code>, <code>layers</code>, <code>image_source</code>, <code>channels</code>, <code>sliders</code>, <code>selected_cells</code></td>
+<td><code>selected_cells</code></td>
+</tr>
+<tr>
+<td>Clustergram</td>
+<td><code>matrix</code>, <code>marker_level</code>, <code>mode</code>, <code>size</code>, <code>focus_gene</code>, <code>order</code>, <code>crop</code>, <code>view</code> (the heatmap camera), <code>dendrogram</code>, <code>selection</code>, <code>dendrogram_group</code>, and <code>categories</code> and <code>annotations</code> when you ask for labels</td>
+<td><code>dendrogram</code>, <code>selection</code>, <code>categories</code>, <code>annotations</code></td>
+</tr>
+</tbody>
+</table>
+<p>Clerk can set everything the widgets' setters take but the dataset a Landscape of
+several shows (<code>dataset</code>): its requests are checked against the dataset shown, so
+it asks you to bring another one into view. A cited view leaves out edits
+(labels) and long lists of names; it selects a dendrogram group through
+<code>dendrogram_group</code>. <strong>Your labels stay yours</strong>: a request that would change or clear
+a Clustergram label you set (one Clerk didn't put there) is refused, and Clerk is
+told which labels are yours. Clerk may change the labels it set.</p>
+<p><strong>A request is checked whole.</strong> Before anything changes, Clerk's whole request is
+checked: every setting, every lookup, and cluster names against the Landscape's own
+where they are known. A request with one part that can't be done changes nothing.
+What only a browser can tell (whether a Landscape has a gene, say) is checked there,
+and a "↻ Changed …" line then lists what the browser reports it did, in its own
+words.</p>
+<p><strong>Clerk hears what went wrong.</strong> When a request is refused, you see "Couldn't do
+that: …" and Clerk is told the same, with anything that did change, and gets one
+chance to send a corrected request or to say what it couldn't do. It no longer
+carries on as if the view had changed. A problem Clerk wasn't told about in the same
+turn (a second refusal, a block it wrote badly) goes with your next question.</p>
 <p>Each lookup or change is one round, and Clerk makes at most <code>clerk.max_action_rounds</code>
 (default 6) per question. At that point it pauses with a <strong>Continue</strong> button rather
 than stopping: click it to let Clerk carry on with a fresh budget, or ask something
@@ -4646,10 +4930,14 @@ else.</p>
 <span class="n">cgm</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"order"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"row"</span><span class="p">:</span> <span class="s2">"rank"</span><span class="p">},</span> <span class="s2">"crop"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"col"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"4"</span><span class="p">,</span> <span class="s2">"5"</span><span class="p">]}})</span>
 <span class="n">cgm</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"view"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"target"</span><span class="p">:</span> <span class="p">[</span><span class="mi">250</span><span class="p">,</span> <span class="mi">250</span><span class="p">],</span> <span class="s2">"zoom"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]}})</span>
 <span class="n">landscape</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"layers"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"image"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"cells"</span><span class="p">:</span> <span class="kc">False</span><span class="p">}})</span>
+<span class="n">cgm</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"dendrogram"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"col"</span><span class="p">:</span> <span class="mi">40</span><span class="p">}})</span>  <span class="c1"># cut the column dendrogram at 40%</span>
+<span class="n">cgm</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"selection"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cols"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"4"</span><span class="p">,</span> <span class="s2">"5"</span><span class="p">]}})</span>
+<span class="n">landscape</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"space"</span><span class="p">:</span> <span class="s2">"umap"</span><span class="p">},</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># check it, change nothing</span>
 </code></pre></div>
 <p>Landscape also exposes image channels, layer sliders and the image source selector.
-See <a href="../../javascript/viz-api/">Viz API</a> for the complete shapes. Dendrogram cut and
-linked selections remain future controls.</p>
+See <a href="../../javascript/viz-api/">Viz API</a> for the complete shapes. <code>dry_run=True</code>
+validates a change and returns what it would do without sending it, which is how
+Clerk checks a whole request first.</p>
 <p>For a simple side-by-side layout of one Landscape + Clerk:</p>
 <div class="highlight"><pre><span></span><code><span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">landscape_clerk</span><span class="p">(</span><span class="n">landscape</span><span class="p">,</span> <span class="n">clerk</span><span class="p">)</span>
 </code></pre></div>
@@ -4676,7 +4964,8 @@ counterpart of a Snapshot: an artifact you can inspect, change, rerun and share.
    tools and commands are refused, and your Claude Code settings, hooks and MCP
    servers aren't loaded.</li>
 <li><strong>Clerk interprets the results.</strong> Claude Code's summary appears in the
-   conversation, so your next question can ask what it means.</li>
+   conversation and goes to Clerk with your next question, so you can ask what it
+   means.</li>
 </ol>
 <p>Tell Clerk where the data lives when the linked widgets don't say (for example an
 AnnData file behind an in-memory Landscape):</p>
@@ -4718,6 +5007,23 @@ in <code>clerk.screenshots</code>, and recorded in the conversation. Manual expo
 folder can be loaded as a briefing or configured to use a shared location. Clerk's
 <code>screenshot_dir</code> and <code>screenshots</code> attributes and its <code>screenshots/</code> folder retain
 their existing names.</p>
+<h3 id="sending-snapshots-to-clerk">Sending Snapshots to Clerk</h3>
+<p>Some questions need several views at once: a gene in one area at two zooms, or two
+areas of the tissue that differ. In a widget linked to Clerk, the <strong>SNAP</strong> dialog has
+<strong>SEND TO CLERK</strong> beside SAVE. Write what the view shows in its note and send it: the
+Snapshot is saved in Clerk's <code>screenshots/</code> folder (and the widget's own Snapshots) and
+waits above Clerk's question box, as a thumbnail with its name. Send a few, remove any
+with its <strong>×</strong>, then ask your question: Clerk receives each Snapshot's image, your note
+and the state of the view when you took it, after the screenshots of the views as they
+are now. The question shows the Snapshots it went with (<strong>Show this view</strong> returns to
+one), and the report records them.</p>
+<p>At most six wait at a time (<code>clerk.MAX_ATTACHMENTS</code>); each image is sent at most 1024
+pixels on its longest side (<code>clerk.ATTACHMENT_IMAGE_SIZE</code>). From Python, send a
+Snapshot PNG's path, a <code>Snapshot</code> card or an entry of a widget's <code>snap</code> collection:</p>
+<div class="highlight"><pre><span></span><code><span class="n">clerk</span><span class="o">.</span><span class="n">attach</span><span class="p">(</span><span class="s2">"clerk_files/screenshots/border.png"</span><span class="p">,</span> <span class="s2">"GENE1 is high along this border"</span><span class="p">)</span>
+<span class="n">clerk</span><span class="o">.</span><span class="n">attach</span><span class="p">(</span><span class="n">landscape</span><span class="o">.</span><span class="n">snap</span><span class="p">[</span><span class="s2">"Core"</span><span class="p">],</span> <span class="s2">"and low in the core"</span><span class="p">)</span>
+<span class="c1"># then ask: "Why does GENE1 differ between these two areas?"</span>
+</code></pre></div>
 <h2 id="taking-the-record-with-you">Taking the record with you</h2>
 <p>Clerk writes exported reports to <code>clerk_files/&lt;report name&gt;/</code> and Snapshots to
 <code>clerk_files/screenshots/</code>; change the parent folder with <code>clerk.output_dir</code>.
@@ -4777,7 +5083,7 @@ on when the name is taken.</p>
 <span class="n">clerk</span><span class="o">.</span><span class="n">load_conversation</span><span class="p">(</span><span class="n">saved</span><span class="p">)</span>          <span class="c1"># or the panel's Open button</span>
 </code></pre></div>
 <p>Reading a saved conversation needs no Claude, so it shows what a session looked like:
-click through the genes, clusters and cited views (<code>[Fig 1A]</code>) and they change the linked
+click through the genes, clusters and cited views (<code>[Clerk-Fig 1A]</code>) and they change the linked
 widgets, as they did when Clerk answered. The links need the same data loaded in those
 widgets. A new question continues the conversation, with the loaded one as its history.</p>
 <h3 id="reopening-a-case">Reopening a case</h3>
@@ -4918,6 +5224,8 @@ so lookups are real tools. See <code>celldega/clerk/ROADMAP.md</code> for the fu
         <script src="../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

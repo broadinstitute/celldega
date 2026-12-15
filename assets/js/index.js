@@ -1,38 +1,32 @@
-import celldega from './celldega.js';
+import {
+  atera_kidney_demo,
+  atera_kidney_landscape,
+} from './atera_kidney_landscape.js';
+import { DEMO_PACE } from './demo_helpers.js';
+import { add_demo } from './viz_demo.js';
 
-document.addEventListener("DOMContentLoaded", async () => {
-
-    // Use a homepage-specific id so section headings such as `## Landscape`
-    // on other docs pages cannot be mistaken for the demo container.
-    const landscape_el = document.getElementById('home-landscape');
-
-    if (landscape_el) {
-
-        // Use the imported functions
-        const token = '';
-        const ini_x = 21500;
-        const ini_y = 14200;
-        const ini_z = 0;
-        const ini_zoom = -6;
-        const base_url = 'https://raw.githubusercontent.com/broadinstitute/celldega_Xenium_Prime_Human_Skin_FFPE_outs/main/Xenium_Prime_Human_Skin_FFPE_outs';
-
-        // let el = document.querySelector("#landscape");
-
-        const landscape = await celldega.landscape_ist(
-            landscape_el,
-            {},
-            token,
-            ini_x,
-            ini_y,
-            ini_z,
-            ini_zoom,
-            base_url,
-            '',
-            0.25,
-            0,    // width (0 = 100%)
-            500   // height in pixels
-        );
-
+// The landing page's Landscape: the Atera kidney section, with the guided demo
+// the Landscape guide's preview plays (both from atera_kidney_landscape.js).
+document.addEventListener('DOMContentLoaded', async () => {
+  // A homepage-specific id, so that a heading such as `## Landscape` on
+  // another page is not taken for the container.
+  const el = document.getElementById('home-landscape');
+  if (!el) return;
+  const status = el.parentElement.querySelector('.viz-preview-status');
+  try {
+    const viz = await atera_kidney_landscape(el, { height: 450 });
+    if (status) status.hidden = true;
+    // For the browser console, and for checks of the page.
+    el.viz = viz;
+    el.demo = add_demo(el, viz, atera_kidney_demo(el, viz), {
+      pace: DEMO_PACE,
+    });
+  } catch (error) {
+    if (status) {
+      status.hidden = false;
+      status.textContent =
+        'The Landscape could not load. Please reload to try again.';
     }
-
+    console.error('Unable to load the landing page Landscape', error);
+  }
 });

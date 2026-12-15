@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1945,6 +2017,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#celldega.nbhd.cell_spacing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cell_spacing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#celldega.nbhd.filter_alpha_shapes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2002,6 +2085,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.nbhd.find_regions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find_regions
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5357,6 +5451,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#celldega.nbhd.cell_spacing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cell_spacing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#celldega.nbhd.filter_alpha_shapes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5414,6 +5519,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.nbhd.find_regions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find_regions
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5778,6 +5894,10 @@ around MuData; see <a href="../../collection/api/">Collections</a> for the share
 <td><code>calc_gradient</code></td>
 </tr>
 <tr>
+<td>Where chosen cells gather: groups of nearby cells, such as an aggregate or a vessel</td>
+<td><code>find_regions</code> (cells from a <code>celldega.select</code> query; <code>cell_spacing</code> gives the typical distance between neighbors)</td>
+</tr>
+<tr>
 <td>Regions drawn by hand on a Landscape</td>
 <td><code>landscape.nbhd</code></td>
 </tr>
@@ -5871,8 +5991,10 @@ them on a <code>Landscape</code>. Then summarize them against cell-level <code>A
 <code>MuData</code> into neighborhood-level <code>AnnData</code> ready for a Clustergram:
 <code>calc_nbhd_by_pop</code> (composition), <code>calc_nbhd_by_gene</code> (expression),
 <code>calc_nbhd_overlap</code> and <code>calc_nbhd_bordering</code> (relations between
-neighborhoods). <code>NeighborhoodCollection</code> stores a set of neighborhoods with
-their geometry and these summaries.</p>
+neighborhoods). <code>find_regions</code> finds where a set of cells gathers (for example
+the B and T cells of an aggregate, or the endothelial cells of a vessel) and
+returns those regions as neighborhoods. <code>NeighborhoodCollection</code> stores a set
+of neighborhoods with their geometry and these summaries.</p>
 
 
 
@@ -7688,6 +7810,111 @@ nbhd_col : str, default "name"
 <div class="doc doc-object doc-function">
 
 
+<h2 id="celldega.nbhd.cell_spacing" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">cell_spacing</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">spatial_key</span><span class="o">=</span><span class="s1">'spatial'</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The median distance from a cell to its nearest neighbor, in the units of
+<code>adata.obsm[spatial_key]</code> (from a sample of at most 50,000 cells).</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>adata</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>AnnData</code> (or <code>MuData</code>) with cell coordinates.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>spatial_key</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>obsm</code> key of the coordinates.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;spatial&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>seed</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Seed of the sample.</p>
+              </div>
+            </td>
+            <td>
+                  <code>0</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>float</code></td>            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The median nearest-neighbor distance (0 with fewer than two cells).</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h2 id="celldega.nbhd.filter_alpha_shapes" class="doc doc-heading">
             <code class="highlight language-python"><span class="n">filter_alpha_shapes</span><span class="p">(</span><span class="n">gdf_alpha</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">min_area</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">clean_names</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
 
@@ -7726,6 +7953,323 @@ gdf_filtered = dega.nbhd.filter_alpha_shapes(gdf_alpha, alpha=150)</p>
 </blockquote>
 </blockquote>
 </blockquote>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="celldega.nbhd.find_regions" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">find_regions</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">cells</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">radius</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">max_regions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">groupby</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">spatial_key</span><span class="o">=</span><span class="s1">'spatial'</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Find where the given cells gather in the tissue.</p>
+<p>The cells are linked when they lie within <code>radius</code> of each other, and each
+connected group of at least <code>min_cells</code> cells is a region. A region's
+outline is the convex hull of its cells, widened by half the radius; it can
+hold other cells too, which its composition counts.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>adata</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>AnnData</code> (or <code>MuData</code>) with cell coordinates in
+<code>obsm[spatial_key]</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cells</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The cells to group: a boolean mask over the cells (array or
+<code>Series</code>), or cell ids, e.g. a <code>celldega.select</code> selection's
+<code>ids</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>radius</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Cells this close are linked, in the coordinates' units.
+Default: three times <code>cell_spacing</code>, so cells a few cells
+apart stay together.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>min_cells</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Fewest cells in a region.</p>
+              </div>
+            </td>
+            <td>
+                  <code>10</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_regions</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Keep only this many regions, largest first (all by default).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>groupby</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>An <code>obs</code> column (e.g. cell types) whose share among all the
+cells inside each region's outline goes in <code>composition</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>spatial_key</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>obsm</code> key of the coordinates.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;spatial&#39;</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>GeoDataFrame</code></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One row per region, largest first, indexed by <code>name</code></p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>(<code>"R1"</code>, <code>"R2"</code>, ...), with the outline as <code>geometry</code> and the</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>columns <code>n_cells</code> (the given cells in it), <code>n_inside</code> (all cells</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>inside its outline), <code>x</code>, <code>y</code> (the center of its cells), <code>width</code>,</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>height</code> (the extent of its cells), <code>area</code> (of the outline),</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>elongation</code> (1 for a round region, higher for a band or vessel),</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>cells</code> (ids of its given cells) and, with <code>groupby</code>,</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>composition</code> (<code>{category: share}</code>, largest first). Its <code>attrs</code></p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>record the <code>radius</code>, <code>min_cells</code>, the number of cells given and</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>the number of regions before <code>max_regions</code>. Draw the outlines as</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>neighborhoods on a Landscape, or summarize them with</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>calc_nbhd_by_pop</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Without coordinates, or for a nonpositive <code>radius</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>selector = dega.select.Selector(adata)
+query = selector.attr("cell_type").isin(["B cell", "T cell"])
+ids = selector.select(query, sampler="all").ids
+regions = dega.nbhd.find_regions(adata, ids, min_cells=50, groupby="cell_type")
+</code></pre>
 
 
     </div>
@@ -8011,6 +8555,8 @@ z : float
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1423,8 +1495,13 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#celldega.dataset.DatasetCollection.calc_population" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.dataset.calc_population" class="md-nav__link">
     <span class="md-ellipsis">
       
         calc_population
@@ -1433,20 +1510,15 @@
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
-  <a href="#celldega.dataset.DatasetCollection.calc_signature" class="md-nav__link">
+      
+        <li class="md-nav__item">
+  <a href="#celldega.dataset.calc_signature" class="md-nav__link">
     <span class="md-ellipsis">
       
         calc_signature
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4114,8 +4186,13 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#celldega.dataset.DatasetCollection.calc_population" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.dataset.calc_population" class="md-nav__link">
     <span class="md-ellipsis">
       
         calc_population
@@ -4124,20 +4201,15 @@
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
-  <a href="#celldega.dataset.DatasetCollection.calc_signature" class="md-nav__link">
+      
+        <li class="md-nav__item">
+  <a href="#celldega.dataset.calc_signature" class="md-nav__link">
     <span class="md-ellipsis">
       
         calc_signature
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4174,6 +4246,28 @@ come off the instrument; they have to be built from cell-level data.</p>
 them as a modality, so the spaces can be clustered and compared side by side.
 Like Celldega's other collections, it is a thin wrapper around MuData; see
 <a href="../../collection/api/">Collections</a> for the shared model.</p>
+<p>As with AnnData and Scanpy, the data and the logic are separate. A
+<code>DatasetCollection</code> holds the data, and the functions of <code>celldega.dataset</code>
+compute on it and add their results to it, the way <code>sc.tl.leiden(adata)</code> adds a
+column to an AnnData:</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Adds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>calc_population(dset, adata, category=...)</code></td>
+<td>a samples × populations composition modality</td>
+</tr>
+<tr>
+<td><code>calc_signature(dset, adata, category=..., value=...)</code></td>
+<td>a samples × genes modality: the expression of one population in each sample</td>
+</tr>
+</tbody>
+</table>
 <h2 id="demo-notebooks">Demo notebooks</h2>
 <ul>
 <li><a href="../../../examples/brief_notebooks/DatasetCollection_Feature_Spaces/">Compare samples in two feature spaces</a>:
@@ -4188,10 +4282,10 @@ helpers for building MuData-backed <code>DatasetCollection</code> objects from c
 <code>AnnData</code> metadata.</p>
 <p><code>DatasetCollection</code> is the dataset-level collection object: its <code>obs</code> table is
 the canonical dataset/sample axis, and derived feature spaces are stored
-directly as MuData modalities in <code>dset.mod</code>. Dataset-specific feature
-calculation should happen through methods on this object so the result is
-attached to the collection that owns the dataset axis. Cell-level AnnData is
-used as an input to constructors and calculations, but it is not stored on the
+directly as MuData modalities in <code>dset.mod</code>. The functions of
+<code>celldega.dataset</code> take the collection and add each feature space to it, so the
+result belongs to the collection that owns the dataset axis. Cell-level AnnData
+is an input to the constructor and the functions, but it is not stored on the
 dataset-level collection.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
 
@@ -4201,7 +4295,8 @@ dataset-level collection.</p>
     <span class="n">obs_columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"patient_id"</span><span class="p">,</span> <span class="s2">"condition"</span><span class="p">],</span>
 <span class="p">)</span>
 
-<span class="n">dset</span><span class="o">.</span><span class="n">calc_population</span><span class="p">(</span>
+<span class="n">dega</span><span class="o">.</span><span class="n">dataset</span><span class="o">.</span><span class="n">calc_population</span><span class="p">(</span>
+    <span class="n">dset</span><span class="p">,</span>
     <span class="n">adata</span><span class="p">,</span>
     <span class="n">category</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
     <span class="n">output</span><span class="o">=</span><span class="s2">"proportion"</span><span class="p">,</span>
@@ -4212,7 +4307,8 @@ dataset-level collection.</p>
 <span class="c1"># Compare the samples' composition as stacked bars.</span>
 <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Composition</span><span class="p">(</span><span class="n">dset</span><span class="p">,</span> <span class="n">group_attrs</span><span class="o">=</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">])</span>
 
-<span class="n">dset</span><span class="o">.</span><span class="n">calc_signature</span><span class="p">(</span>
+<span class="n">dega</span><span class="o">.</span><span class="n">dataset</span><span class="o">.</span><span class="n">calc_signature</span><span class="p">(</span>
+    <span class="n">dset</span><span class="p">,</span>
     <span class="n">adata</span><span class="p">,</span>
     <span class="n">category</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
     <span class="n">value</span><span class="o">=</span><span class="s2">"CD8 T"</span><span class="p">,</span>
@@ -4236,11 +4332,18 @@ dataset-level collection.</p>
 
         <p>Dataset-level collections: samples or datasets as observations, in several feature spaces.</p>
 <p><code>DatasetCollection</code> makes one row per sample (from a cell-level <code>AnnData</code>
-column such as <code>sample_id</code>) and calculates feature spaces over the samples:
-<code>calc_population</code> (cell-type proportions) and <code>calc_signature</code> (the
-expression signature of one population, such as each sample's B cells). Each
-space is an <code>AnnData</code> modality that clusters in a Clustergram. See
-<code>celldega.collection</code> for the shared collection model.</p>
+column such as <code>sample_id</code>) and stores each feature space calculated for the
+samples as an <code>AnnData</code> modality that clusters in a Clustergram. As with
+<code>AnnData</code> and Scanpy, the collection only holds data and the module's
+functions compute on it, adding their results to it:</p>
+<ul>
+<li><code>calc_population(dset, adata, category=...)</code>: cell-type composition,
+  samples x populations, for a Composition view.</li>
+<li><code>calc_signature(dset, adata, category=..., value=...)</code>: the expression of
+  one population in each sample (such as each sample's B cells), samples x
+  genes.</li>
+</ul>
+<p>See <code>celldega.collection</code> for the shared collection model.</p>
 
 
 
@@ -4278,14 +4381,18 @@ space is an <code>AnnData</code> modality that clusters in a Clustergram. See
 
 
 
-        <p>Dataset-level collection with convenience modality constructors.</p>
+        <p>Samples or datasets as observations, with their feature spaces as modalities.</p>
 <p><code>DatasetCollection</code> is the dataset-level Celldega collection. Its <code>obs</code>
-table is the canonical dataset/sample axis, and feature constructors attach
-clusterable <code>AnnData</code> modalities directly to <code>self.mod</code>.</p>
+table is the dataset/sample axis, and each feature space calculated for the
+samples is a clusterable <code>AnnData</code> modality in <code>self.mod</code>. It only stores
+data: <code>celldega.dataset.calc_population</code> and <code>calc_signature</code> calculate
+the spaces and add them to it.</p>
 <p>Example::</p>
 <pre><code>dset = dega.DatasetCollection(adata, dataset_col="sample_id", obs_columns=["condition"])
-dset.calc_population(adata, category="cell_type")                  # samples x cell types
-dset.calc_signature(adata, category="cell_type", value="B cells")  # samples x genes
+dega.dataset.calc_population(dset, adata, category="cell_type")  # samples x cell types
+dega.dataset.calc_signature(
+    dset, adata, category="cell_type", value="B cells"
+)  # samples x genes
 dega.viz.Composition(dset, group_attrs=["condition"])
 </code></pre>
 
@@ -4567,20 +4674,31 @@ patient unit; becomes the collection's observation index.</p>
 
 </div>
 
+
+
+  </div>
+
+    </div>
+
+</div>
+
+
 <div class="doc doc-object doc-function">
 
 
-<h3 id="celldega.dataset.DatasetCollection.calc_population" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">calc_population</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="s1">'leiden'</span><span class="p">,</span> <span class="n">modality_name</span><span class="o">=</span><span class="s1">'population'</span><span class="p">,</span> <span class="n">output</span><span class="o">=</span><span class="s1">'proportion'</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">dataset_col</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<h2 id="celldega.dataset.calc_population" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">calc_population</span><span class="p">(</span><span class="n">dset</span><span class="p">,</span> <span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="s1">'leiden'</span><span class="p">,</span> <span class="n">modality_name</span><span class="o">=</span><span class="s1">'population'</span><span class="p">,</span> <span class="n">output</span><span class="o">=</span><span class="s1">'proportion'</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">dataset_col</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
-</h3>
+</h2>
 
 
     <div class="doc doc-contents ">
 
-        <p>Calculate a dataset-by-population modality and attach it to <code>self.mod</code>.</p>
-<p>For each dataset, counts cells per <code>category</code> value and stores the
-result as a dataset (rows) by population (columns) feature matrix.</p>
+        <p>Add each sample's cell-type composition to a <code>DatasetCollection</code>.</p>
+<p>Counts the cells of each <code>category</code> value in each sample and stores a
+samples (rows) by populations (columns) modality, which a Composition view
+shows as stacked bars and a Clustergram clusters. The populations keep the
+colors of <code>adata.uns[f"{category}_colors"]</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4596,6 +4714,22 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                <code>dset</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="DatasetCollection (celldega.dataset.collection.DatasetCollection)" href="#celldega.dataset.DatasetCollection">DatasetCollection</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The collection; its samples are the rows.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>adata</code>
             </td>
             <td>
@@ -4603,7 +4737,7 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Cell-level <code>AnnData</code> containing <code>dataset_col</code> and
+                <p>Cell-level <code>AnnData</code> with the collection's <code>dataset_col</code> and
 <code>category</code> in <code>obs</code>.</p>
               </div>
             </td>
@@ -4620,7 +4754,7 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>obs</code> column naming the population/cell-type/cluster.</p>
+                <p><code>obs</code> column naming the population (cell type or cluster).</p>
               </div>
             </td>
             <td>
@@ -4636,7 +4770,7 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Key for the modality in <code>self.mod</code>.</p>
+                <p>Key for the modality in <code>dset.mod</code>.</p>
               </div>
             </td>
             <td>
@@ -4652,7 +4786,8 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>"proportion"</code> (within-dataset fractions) or <code>"counts"</code>.</p>
+                <p><code>"proportion"</code> (fractions within each sample) or
+<code>"counts"</code>.</p>
               </div>
             </td>
             <td>
@@ -4668,7 +4803,7 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Minimum cells for a dataset row to be kept.</p>
+                <p>Minimum cells for a sample's row to be kept.</p>
               </div>
             </td>
             <td>
@@ -4684,8 +4819,7 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Override the collection's dataset column; defaults to
-<code>self.dataset_col</code>.</p>
+                <p>Override the collection's <code>dataset_col</code>.</p>
               </div>
             </td>
             <td>
@@ -4711,12 +4845,17 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>None</code> — the modality is attached to <code>self.mod[modality_name]</code>.</p>
+                <p><code>None</code>: the modality is added as <code>dset.mod[modality_name]</code>.</p>
               </div>
             </td>
           </tr>
       </tbody>
     </table>
+        <p>Example::</p>
+<pre><code>dset = dega.DatasetCollection(adata, dataset_col="sample_id")
+dega.dataset.calc_population(dset, adata, category="cell_type")
+dega.viz.Composition(dset)
+</code></pre>
 
 
     </div>
@@ -4726,18 +4865,19 @@ result as a dataset (rows) by population (columns) feature matrix.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="celldega.dataset.DatasetCollection.calc_signature" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">calc_signature</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">modality_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">layer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">aggregate</span><span class="o">=</span><span class="s1">'sum'</span><span class="p">,</span> <span class="n">normalization</span><span class="o">=</span><span class="s1">'log1p_cpm'</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">missing_datasets</span><span class="o">=</span><span class="s1">'nan'</span><span class="p">,</span> <span class="n">dataset_col</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">var_entity_type</span><span class="o">=</span><span class="s1">'gene'</span><span class="p">)</span></code>
+<h2 id="celldega.dataset.calc_signature" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">calc_signature</span><span class="p">(</span><span class="n">dset</span><span class="p">,</span> <span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">modality_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">layer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">aggregate</span><span class="o">=</span><span class="s1">'sum'</span><span class="p">,</span> <span class="n">normalization</span><span class="o">=</span><span class="s1">'log1p_cpm'</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">missing_datasets</span><span class="o">=</span><span class="s1">'nan'</span><span class="p">,</span> <span class="n">dataset_col</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">var_entity_type</span><span class="o">=</span><span class="s1">'gene'</span><span class="p">)</span></code>
 
-</h3>
+</h2>
 
 
     <div class="doc doc-contents ">
 
-        <p>Calculate and attach a dataset-by-feature signature for one category value.</p>
+        <p>Add the expression of one population in each sample to a <code>DatasetCollection</code>.</p>
 <p>Selects the cells where <code>adata.obs[category] == value</code> and aggregates
-their expression per dataset into a dataset (rows) by gene (columns)
-signature modality (a pseudobulk profile for that one population).</p>
+their expression in each sample into a samples (rows) by genes (columns)
+modality: a pseudobulk profile of that one population, which a Clustergram
+clusters.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4753,6 +4893,22 @@ signature modality (a pseudobulk profile for that one population).</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                <code>dset</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="DatasetCollection (celldega.dataset.collection.DatasetCollection)" href="#celldega.dataset.DatasetCollection">DatasetCollection</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The collection; its samples are the rows.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>adata</code>
             </td>
             <td>
@@ -4760,8 +4916,8 @@ signature modality (a pseudobulk profile for that one population).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Cell-level <code>AnnData</code> with <code>dataset_col</code>, <code>category</code>, and
-an expression matrix (<code>X</code> or <code>layer</code>).</p>
+                <p>Cell-level <code>AnnData</code> with the collection's <code>dataset_col</code>,
+<code>category</code> and an expression matrix (<code>X</code> or <code>layer</code>).</p>
               </div>
             </td>
             <td>
@@ -4793,7 +4949,7 @@ an expression matrix (<code>X</code> or <code>layer</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The <code>category</code> value whose cells form the signature (e.g.
+                <p>The <code>category</code> value whose cells make the signature (e.g.
 <code>"CD8 T"</code>).</p>
               </div>
             </td>
@@ -4859,8 +5015,8 @@ an expression matrix (<code>X</code> or <code>layer</code>).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>None</code>, <code>"cpm"</code>, or <code>"log1p_cpm"</code> applied per
-dataset row.</p>
+                <p><code>None</code>, <code>"cpm"</code> or <code>"log1p_cpm"</code>, applied to each
+sample's row.</p>
               </div>
             </td>
             <td>
@@ -4876,7 +5032,7 @@ dataset row.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Minimum selected cells for a dataset to get a real row.</p>
+                <p>Minimum selected cells for a sample to get a row of values.</p>
               </div>
             </td>
             <td>
@@ -4892,9 +5048,9 @@ dataset row.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>"nan"</code> keeps the full observation axis and marks
-datasets below <code>min_cells</code> (or with no selected cells) as
-<code>NaN</code> rows; <code>"raise"</code> rejects them instead.</p>
+                <p><code>"nan"</code> keeps every sample and gives a sample
+below <code>min_cells</code> (or with no selected cells) a row of <code>NaN</code>;
+<code>"raise"</code> raises an error instead.</p>
               </div>
             </td>
             <td>
@@ -4910,7 +5066,7 @@ datasets below <code>min_cells</code> (or with no selected cells) as
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Override the collection's dataset column.</p>
+                <p>Override the collection's <code>dataset_col</code>.</p>
               </div>
             </td>
             <td>
@@ -4953,26 +5109,21 @@ datasets below <code>min_cells</code> (or with no selected cells) as
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>None</code> — the modality is attached to <code>self.mod</code>.</p>
+                <p><code>None</code>: the modality is added to <code>dset.mod</code>.</p>
               </div>
             </td>
           </tr>
       </tbody>
     </table>
+        <p>Example::</p>
+<pre><code>dega.dataset.calc_signature(dset, adata, category="cell_type", value="B cells")
+dset.mod["b_cells_signature"]  # samples x genes, from each sample's B cells
+</code></pre>
 
 
     </div>
 
 </div>
-
-
-
-  </div>
-
-    </div>
-
-</div>
-
 
 
 
@@ -5091,6 +5242,8 @@ datasets below <code>min_cells</code> (or with no selected cells) as
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

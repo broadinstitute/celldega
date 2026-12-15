@@ -584,8 +584,6 @@
       
         
       
-        
-      
     
     
     
@@ -939,6 +937,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -989,6 +1053,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1012,7 +1084,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1034,14 +1106,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3926,6 +3998,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Spatial visualizations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#group-landscapes-and-portraits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Group landscapes and multiverse Yearbooks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4092,12 +4181,79 @@ landscape (UMAP/XY).</p>
   neighborhoods over tissue, or switch to UMAP and gene-expression XY views.</li>
 <li><strong><a href="yearbook/">Yearbook</a></strong>: What do individual cells look like? Compare a
   grid of cell portraits, each centered on one cell from the same spatial
-  dataset, and mark cells for review.</li>
+  dataset, and mark cells for review. Its portraits can also show whole
+  datasets: a multiverse Yearbook views one dataset across a multiverse of
+  analysis approaches, such as clusterings or spatial domains, and portraits
+  of datasets compare a cohort.</li>
 <li><strong><a href="cell-cloud/">CellCloud</a></strong>: How are cells arranged in 3D? Explore thick
   tissue and aligned serial sections.</li>
 <li><strong><a href="neighborhood-cloud/">NeighborhoodCloud</a></strong>: How do tissue neighborhoods
   extend across slices? Explore neighborhoods and their cells in 3D.</li>
 </ul>
+<h3 id="group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</h3>
+<p>A <strong>Landscape</strong> is one view, under one camera. A <strong>Yearbook</strong> is a page of
+portraits: a view for each subject, side by side. Either one can show one
+dataset across a multiverse of analysis approaches (the results of different
+algorithms or parameters), or several datasets with one result:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>One dataset, a multiverse of results</th>
+<th>Several datasets, one result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Landscape</strong></td>
+<td>One view of the dataset. Give the results as <code>cell_attr</code> and switch between them with the attribute menu under <strong>CELL</strong>.</td>
+<td>A <strong>group landscape</strong>: the datasets side by side in one view (<code>grid</code>). Zoom in on one to bring it into focus.</td>
+</tr>
+<tr>
+<td><strong>Yearbook</strong>, portraits</td>
+<td>A <strong>multiverse Yearbook</strong>: a portrait per result (<code>multiverse=[...]</code>), each of the same cells.</td>
+<td>A portrait per dataset (a list of <code>base_url</code>).</td>
+</tr>
+</tbody>
+</table>
+<p>Portraits of datasets share one camera: pan or zoom one and the others follow.
+The Yearbook's original portraits are of cells: different cells of one dataset,
+each portrait centered on its own cell.</p>
+<p>Working with a cohort takes two steps. First, look across the multiverse on one
+dataset of the cohort: run several spatial-domain methods on it, for example,
+or one method with several parameters, and decide which works best, which ones
+agree, and what consensus to define from them. Then give the whole cohort the
+result you chose: run that analysis on every dataset, and compare niches,
+cell-type composition, or gene expression across the cohort.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
+
+<span class="c1"># 1. A multiverse Yearbook: the domains of three methods on one section.</span>
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">section_url</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">section</span><span class="p">,</span>
+    <span class="n">multiverse</span><span class="o">=</span><span class="p">[</span><span class="s2">"domain_a"</span><span class="p">,</span> <span class="s2">"domain_b"</span><span class="p">,</span> <span class="s2">"domain_c"</span><span class="p">],</span>
+<span class="p">)</span>
+
+<span class="c1"># 2. One result on the cohort: neighborhoods on every section, each in a</span>
+<span class="c1">#    folder of cohort_url named after it, from one AnnData whose obs names</span>
+<span class="c1">#    start with each section's name.</span>
+<span class="n">sections</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"section_1"</span><span class="p">,</span> <span class="s2">"section_2"</span><span class="p">,</span> <span class="s2">"section_3"</span><span class="p">]</span>
+<span class="n">landscape</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Landscape</span><span class="p">(</span>  <span class="c1"># a group landscape</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
+    <span class="n">datasets</span><span class="o">=</span><span class="n">sections</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
+    <span class="n">cluster_attr</span><span class="o">=</span><span class="s2">"neighborhood"</span><span class="p">,</span>
+    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">grid</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>  <span class="c1"># a portrait per section</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
+    <span class="n">datasets</span><span class="o">=</span><span class="n">sections</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
+    <span class="n">color</span><span class="o">=</span><span class="s2">"neighborhood"</span><span class="p">,</span>
+    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
 <h2 id="data">Data visualizations</h2>
 <p>Compare measured values across cells, clusters, neighborhoods, or samples.</p>
 <ul>
@@ -4116,7 +4272,9 @@ landscape (UMAP/XY).</p>
 </ul>
 <h2 id="linked-visualization">Linked Visualization</h2>
 <p>Connect views of the same dataset to explore cell positions, expression
-patterns, and gene-set enrichment together.</p>
+patterns, and gene-set enrichment together.
+<a href="linked/">Linked visualizations</a> explains how links work and how to
+make your own.</p>
 <ul>
 <li><strong><a href="landscape-clustergram-enrich/">Landscape–Clustergram–Enrich</a></strong>: connect
   tissue or embedding views with expression patterns and gene-set interpretation.</li>
@@ -4153,7 +4311,7 @@ RNA image channels.</em></p>
 <tr>
 <td>2</td>
 <td><strong>CELL</strong></td>
-<td>Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more.</td>
+<td>Shows or hides the cells; the slider sets their size. The bars rank cell clusters by count: click a bar to select that cluster, and shift-click to add more. With more than one cell attribute (<code>cell_attr</code>, or cell types named in a linked Clustergram), the attribute the cells are shown by is named above the bars: click it to pick another.</td>
 </tr>
 <tr>
 <td>3</td>
@@ -4520,6 +4678,8 @@ space, snapshot}</code>, with <code>space</code> <code>"spatial"</code> (the def
         <script src="../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

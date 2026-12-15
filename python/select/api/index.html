@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1500,6 +1572,17 @@
     <span class="md-ellipsis">
       
         Basic Selection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#selecting-cells-by-their-neighbors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selecting Cells By Their Neighbors
       
     </span>
   </a>
@@ -2400,6 +2483,28 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#celldega.select.Selector.neighbor_graph" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        neighbor_graph
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#celldega.select.Selector.neighbors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        neighbors
+      
+    </span>
+  </a>
   
 </li>
         
@@ -5138,6 +5243,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#selecting-cells-by-their-neighbors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selecting Cells By Their Neighbors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#safe-default-preview" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6035,6 +6151,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#celldega.select.Selector.neighbor_graph" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        neighbor_graph
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#celldega.select.Selector.neighbors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        neighbors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#celldega.select.Selector.select" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6322,6 +6460,22 @@ clustered along the edge shared with a neighboring cell suggest spillover.</p>
 <span class="n">selection</span><span class="o">.</span><span class="n">names</span><span class="p">()</span>
 </code></pre></div>
 <p><code>selection.names()</code> returns the ordered ids, usually names from <code>adata.obs_names</code>.</p>
+<h2 id="selecting-cells-by-their-neighbors">Selecting Cells By Their Neighbors</h2>
+<p>With a spatial neighbor graph in <code>adata.obsp</code> (for example from
+<code>squidpy.gr.spatial_neighbors</code>), <code>selector.neighbors(column, value)</code> is how many of
+each cell's neighbors have <code>value</code> in <code>adata.obs[column]</code> (<code>stat="fraction"</code>: their
+share). It combines with metadata and genes like any attribute, and can rank cells:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Cells of cluster 20 touching at least two cells of cluster 16, most surrounded first</span>
+<span class="n">query</span> <span class="o">=</span> <span class="p">(</span><span class="n">selector</span><span class="o">.</span><span class="n">attr</span><span class="p">(</span><span class="s2">"leiden"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"20"</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">selector</span><span class="o">.</span><span class="n">neighbors</span><span class="p">(</span><span class="s2">"leiden"</span><span class="p">,</span> <span class="s2">"16"</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">)</span>
+<span class="n">selection</span> <span class="o">=</span> <span class="n">selector</span><span class="o">.</span><span class="n">select</span><span class="p">(</span>
+    <span class="n">query</span><span class="o">=</span><span class="n">query</span><span class="p">,</span>
+    <span class="n">sampler</span><span class="o">=</span><span class="n">selector</span><span class="o">.</span><span class="n">samplers</span><span class="o">.</span><span class="n">rank</span><span class="p">(</span><span class="n">selector</span><span class="o">.</span><span class="n">neighbors</span><span class="p">(</span><span class="s2">"leiden"</span><span class="p">,</span> <span class="s2">"16"</span><span class="p">,</span> <span class="n">stat</span><span class="o">=</span><span class="s2">"fraction"</span><span class="p">),</span> <span class="n">n</span><span class="o">=</span><span class="mi">24</span><span class="p">),</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>The graph defaults to <code>obsp["spatial_connectivities"]</code> (<code>graph=</code> picks another);
+edge weights are ignored and a cell is never its own neighbor. In JSON (as Clerk
+writes queries) the attribute is <code>{"type": "neighbors", "name": "leiden", "value":
+"16", "stat": "count"}</code>.</p>
 <h2 id="safe-default-preview">Safe Default Preview</h2>
 <p>If a query matches a very large number of entities and no sampler is provided, <code>Selector</code> returns a deterministic random preview instead of accidentally handing a widget or notebook hundreds of thousands of ids.</p>
 <p>By default:</p>
@@ -6637,10 +6791,13 @@ and reproduced. A <code>Yearbook</code> pages through a selection's cells.</p>
 
         <p>Reference to an AnnData-backed attribute.</p>
 <p>An <code>Attribute</code> is a lazy reference to one column of per-entity values: an
-<code>adata.obs</code> column (<code>kind="obs"</code>) or a gene's expression vector
-(<code>kind="gene"</code>, optionally from a named <code>layer</code> or from <code>adata.raw</code>). It
-becomes concrete only when a query or sampler is evaluated by a
-<code>Selector</code>.</p>
+<code>adata.obs</code> column (<code>kind="obs"</code>), a gene's expression vector
+(<code>kind="gene"</code>, optionally from a named <code>layer</code> or from <code>adata.raw</code>), or
+how many of each cell's spatial neighbors have <code>value</code> in the <code>obs</code> column
+<code>name</code> (<code>kind="neighbors"</code>, <code>stat</code> <code>"count"</code> or <code>"fraction"</code>, from the
+neighbor graph in <code>adata.obsp[graph]</code>, e.g. Squidpy's
+<code>spatial_connectivities</code>). It becomes concrete only when a query or sampler is
+evaluated by a <code>Selector</code>.</p>
 <p>Attributes are usually created through <code>Selector.attr</code> or
 <code>Selector.gene</code> rather than instantiated directly.</p>
 <p>Comparison operators build queries, they do not return booleans. Because the
@@ -8094,6 +8251,198 @@ Missing genes or layers raise <code>KeyError</code>.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="celldega.select.Selector.neighbor_graph" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">neighbor_graph</span><span class="p">(</span><span class="n">graph</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The neighbor graph in <code>adata.obsp</code> (<code>graph</code>, else
+<code>spatial_connectivities</code>) as a binary CSR matrix without self-edges.</p>
+<p>Raises <code>KeyError</code> when the AnnData has no such graph.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="celldega.select.Selector.neighbors" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">neighbors</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">stat</span><span class="o">=</span><span class="s1">'count'</span><span class="p">,</span> <span class="n">graph</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Reference how many of each cell's spatial neighbors have <code>value</code> in the
+<code>obs</code> column <code>name</code>.</p>
+<p>Neighbors come from a graph in <code>adata.obsp</code>, such as the one
+<code>squidpy.gr.spatial_neighbors</code> writes (<code>"spatial_connectivities"</code>, the
+default). A cell is never its own neighbor.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>adata.obs</code> column, e.g. <code>"leiden"</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>value</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The category counted, e.g. <code>"16"</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>stat</code>
+            </td>
+            <td>
+                  <code><span title="typing.Literal">Literal</span>[&#39;count&#39;, &#39;fraction&#39;]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>"count"</code> (how many neighbors) or <code>"fraction"</code> (the share of
+the cell's neighbors; <code>NaN</code> for a cell with none).</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;count&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>graph</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>adata.obsp</code> key of the neighbor graph.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>Attribute</code></td>            <td>
+                  <code><a class="autorefs autorefs-internal" title="Attribute
+
+
+  
+      dataclass
+   (celldega.select.core.Attribute)" href="#celldega.select.Attribute">Attribute</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Compare it to make a query (<code>&gt;= 2</code>) for <code>select</code>,</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><a class="autorefs autorefs-internal" title="Attribute
+
+
+  
+      dataclass
+   (celldega.select.core.Attribute)" href="#celldega.select.Attribute">Attribute</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>whose selection a Yearbook shows (<code>Yearbook(selection=...)</code>).</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>stat</code> is neither <code>"count"</code> nor <code>"fraction"</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code># Cells of cluster 20 touching at least two cells of cluster 16
+query = (selector.attr("leiden") == "20") &amp; (selector.neighbors("leiden", "16") &gt;= 2)
+</code></pre>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="celldega.select.Selector.select" class="doc doc-heading">
             <code class="highlight language-python"><span class="n">select</span><span class="p">(</span><span class="n">query</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sampler</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
@@ -8293,7 +8642,9 @@ sampled counts plus the quota <code>mode</code>.</p>
 
         <p>Build a query from its <code>Query.to_dict</code> form (the inverse of <code>to_dict</code>).</p>
 <p>A leaf is <code>{"op": "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"isin"|"notin"|"isna"|"notna"
-|"between", "attr": {"type": "obs"|"gene", "name": ...}, "value": ...}</code>; a
+|"between", "attr": {"type": "obs"|"gene", "name": ...}, "value": ...}</code> (or a
+neighbors attribute, <code>{"type": "neighbors", "name": "&lt;obs column&gt;", "value":
+"&lt;category&gt;", "stat": "count"|"fraction"}</code>); a
 combination is <code>{"op": "and"|"or"|"not", "queries": [...]}</code>. Only these
 operators are accepted, so a saved or generated query can be re-run without
 running any code.</p>
@@ -8455,6 +8806,8 @@ with the fields that sampler's <code>to_dict</code> writes, and passes through w
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

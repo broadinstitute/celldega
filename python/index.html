@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4190,12 +4262,14 @@ Preparing DegaFiles is separate from clustering an AnnData for analysis.</p>
 <strong>Reference:</strong> <a href="pre/api/">pre API</a> and <a href="../getting-started/file_formats/#degafiles">DegaFiles layout</a>.</p>
 <h2 id="viz-explore-and-connect-results">viz: explore and connect results</h2>
 <p><code>viz</code> creates the interactive notebook widgets. Landscape shows tissue data or
-low dimensional embedding landscapes (UMAP/XY); Yearbook compares cell portraits;
+low dimensional embedding landscapes (UMAP/XY); Yearbook compares portraits of
+cells or of whole datasets;
 CellCloud and NeighborhoodCloud show 3D spatial data. Clustergram compares
 expression and other measurements, Composition compares category proportions or
 counts, and Enrich interprets a gene set.</p>
 <p>Link them with <code>viz.spatial_clustergram</code> or <code>viz.clustergram_enrich</code> so that a
-selection in one view updates the others.</p>
+selection in one view updates the others, and lay them out with <code>viz.Row</code>,
+<code>viz.Column</code> and <code>viz.Stack</code> (several views in one place, one shown at a time).</p>
 <p><strong>Examples:</strong> <a href="../examples/tutorial_notebooks/Atera_Kidney_Landscape-Clustergram/">Atera kidney</a>
 combines Landscape, Clustergram, Yearbook, and Composition;
 <a href="../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich/">Visium HD colorectal cancer</a>
@@ -4215,8 +4289,9 @@ and <a href="../examples/tutorial_notebooks/Atera_Breast_Cancer_Landscape-Cluste
 <strong>Reference:</strong> <a href="clust/api/">clust API</a> and
 <a href="../visualizations/clustergram/#advanced-usage">advanced Clustergram usage</a>.</p>
 <h2 id="nbhd-define-and-analyze-neighborhoods">nbhd: define and analyze neighborhoods</h2>
-<p><code>nbhd</code> builds alpha shapes around cell groups, regular hextile grids, and
-inward/outward gradients around a region. Its functions summarize neighborhood
+<p><code>nbhd</code> builds alpha shapes around cell groups, regular hextile grids,
+inward/outward gradients around a region, and regions where chosen cells gather
+(<code>find_regions</code>). Its functions summarize neighborhood
 expression and cell-type composition and calculate overlap or bordering
 relationships. Geometry is represented by a <code>GeoDataFrame</code>; summaries are
 <code>AnnData</code> or <code>MuData</code> objects that can be clustered and visualized.</p>
@@ -4242,10 +4317,11 @@ relationship in a <code>NeighborhoodCollection</code>.
 <strong>Reference:</strong> <a href="collection/api/">collection model and API</a>.</p>
 <h2 id="dataset-summarize-samples-and-cohorts">dataset: summarize samples and cohorts</h2>
 <p><code>DatasetCollection</code> makes samples or datasets the observations. Build it from
-cell-level metadata, retain sample annotations such as patient and condition,
-and calculate population composition or expression signatures for comparison
-across samples. Store the feature spaces as modalities and persist the collection
-as MuData.</p>
+cell-level metadata and retain sample annotations such as patient and condition.
+As with <code>SetCollection</code>, the collection holds the data and the module's
+functions compute on it: <code>calc_population</code> and <code>calc_signature</code> add population
+composition and expression signatures, as modalities, for comparison across
+samples. Persist the collection as MuData.</p>
 <p><strong>Examples and reference:</strong> <a href="dataset/api/">DatasetCollection construction, population summaries,
 signatures, and persistence</a>. For interactive comparisons of
 group composition, see the <a href="../visualizations/composition/">Composition guide</a>.</p>
@@ -4253,8 +4329,10 @@ group composition, see the <a href="../visualizations/composition/">Composition 
 <p><code>SetCollection</code> represents groups of cells without requiring spatial geometry.
 Its membership matrix records exactly which cells belong to each set. Use it to
 summarize cluster labels or algorithm-defined groups, compare their expression
-and composition, and quantify overlap between different groupings. <code>concat_sets</code>
-combines collections for cross-grouping comparisons.</p>
+and composition, and quantify overlap between different groupings. The
+collection holds the data and the module's functions compute on it, as Scanpy's
+tools do on an AnnData: <code>calc_signature</code>, <code>calc_population</code>, <code>calc_overlap</code>, and
+<code>concat_sets</code>, which combines collections for cross-grouping comparisons.</p>
 <p><strong>Examples and reference:</strong> <a href="set/api/">SetCollection membership, signatures, overlap, and
 persistence</a>. Display its feature modalities with
 <a href="clust/api/">Matrix and Clustergram</a>.</p>
@@ -4400,6 +4478,8 @@ For importing an already aligned image, use the separate
         <script src="../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

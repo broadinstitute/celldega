@@ -699,8 +699,6 @@
       
         
       
-        
-      
     
     
     
@@ -1054,6 +1052,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -1104,6 +1168,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1127,7 +1199,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1149,14 +1221,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4114,12 +4186,13 @@
 
 
 <h1 id="welcome-to-celldegas-documentation">Welcome to Celldega's Documentation</h1>
-<div id="landscape-container" style="position: relative; display: flex; width: 100%; height: 500px; overflow: hidden; border: 1px solid #ccc;">
-    <div id="home-landscape" style="height: 500px; width: 100%;"></div>
+<div class="viz-preview">
+  <p class="viz-preview-status" role="status">Loading an interactive Landscape…</p>
+  <div id="home-landscape"></div>
 </div>
 
 <div style="text-align: justify; font-size: 0.9em; color: gray; margin-top: 10px;">
-    Celldega Landscape visualization of a human skin cancer Xenium dataset obtained from <a href='https://www.10xgenomics.com/datasets' target='_blank'>10X Genomics</a>.
+    Celldega Landscape of an Atera whole-transcriptome section of non-diseased human kidney (399,120 cells), a <a href='https://www.10xgenomics.com/datasets' target='_blank'>10x Genomics</a> dataset read from <a href='https://github.com/broadinstitute/Celldega_Atera_v1_WTA_Kidney_non_diseased_FFPE' target='_blank'>DegaFiles on GitHub</a>. Press the play button for a guided demo, or explore it yourself: scroll to zoom into glomeruli, tubules, and individual transcripts, drag to pan, and click a cell cluster or gene. Open a <a href='gallery/gallery_atera_kidney/'>larger view</a> in the Gallery.
 </div>
 
 <p>Celldega is a spatial and single-cell analysis and visualization library developed by the <a href="https://www.broadinstitute.org/spatial-technology-platform">Spatial Technology Platform</a> at the <a href="https://www.broadinstitute.org/">Broad Institute of MIT and Harvard</a>. Explore large spatial datasets, including datasets with over 1 billion transcripts, and single-cell atlases with over a million cells, alongside analysis workflows using <a href="https://scverse.org/">scverse</a> tools such as Scanpy and Squidpy.</p>
@@ -4266,6 +4339,8 @@
         <script src="assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="assets/js/linked_examples.js" type="module"></script>
       
         <script src="assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

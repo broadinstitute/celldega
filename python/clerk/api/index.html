@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1492,6 +1564,17 @@
     <span class="md-ellipsis">
       
         format_clustergram_state
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.clerk.format_dataset_portraits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        format_dataset_portraits
       
     </span>
   </a>
@@ -4483,6 +4566,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#celldega.clerk.format_dataset_portraits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        format_dataset_portraits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#celldega.clerk.format_enrich_state" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4626,6 +4720,16 @@ from evidence that Celldega gathers -- the linked views' state, a Landscape scre
 lookups it asks for, and free-text context. A conversation continues in one CLI session:
 follow-up rounds and later questions resume it and send only what changed, so the
 conversation so far is read from the API's cache.</p>
+<p>The view settings Clerk may use are one table, <code>celldega.clerk.settings</code>: its
+prompts list them from it and its requests are checked against it. A turn is run by
+<code>run_turn</code> (<code>celldega.clerk.engine</code>), which is independent of widgets and
+of the model: a request the host refuses is reported back to the model once, so it
+can correct it.</p>
+<p>Clerk can also find where cells gather in the tissue (a <code>regions</code> lookup, run in
+the kernel with <code>celldega.nbhd.find_regions</code> on cells chosen by a
+<code>celldega.select</code> query; only region summaries reach the model), and read
+Snapshots the scientist sends with a question (<code>Clerk.attach</code> or SNAP's SEND TO
+CLERK): each image, its note and the view's state (see <code>format_attachments</code>).</p>
 <p>Example::</p>
 <pre><code>import celldega as dega
 
@@ -4782,7 +4886,7 @@ number <code>since</code>: a session can carry several questions).</p>
 
 
 <h2 id="celldega.clerk.actions_help" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">actions_help</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">clustergram</span><span class="p">,</span> <span class="n">landscape</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">yearbook</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">anndata</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">actions_help</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">clustergram</span><span class="p">,</span> <span class="n">landscape</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">yearbook</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">anndata</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">regions</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">matrices</span><span class="o">=</span><span class="p">(),</span> <span class="n">available</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </h2>
 
@@ -4790,7 +4894,163 @@ number <code>since</code>: a session can carry several questions).</p>
     <div class="doc doc-contents ">
 
         <p>How Clerk can look things up, and change the linked Clustergram / Landscape /
-Yearbook (<code>anndata</code>: a description of the cells it can select from, or "").</p>
+Yearbook.</p>
+<p>The widgets' settings, with their limits, come from the table in
+<code>celldega.clerk.settings</code>.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>clustergram</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether a Clustergram is linked.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>landscape</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether a Landscape is linked.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>yearbook</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether a Yearbook is linked.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>anndata</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A description of the cells Clerk can select from, or "".</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>regions</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether Clerk can find regions of cells in the tissue (the AnnData
+has cell positions and a Landscape is linked to show them).</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>matrices</code>
+            </td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The names of the Clustergram's matrices when it has several.</p>
+              </div>
+            </td>
+            <td>
+                  <code>()</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>available</code>
+            </td>
+            <td>
+                  <code><span title="collections.abc.Mapping">Mapping</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The names this session has, per widget, so Clerk uses only
+those: <code>{"landscape": {...}}</code> as the Landscape's browser lists them
+(its views, clusters, cell attributes and image sources) and
+<code>{"clustergram": {"columns": [...]}}</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>str</code></td>            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The guide added to a question.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>
@@ -4801,7 +5061,7 @@ Yearbook (<code>anndata</code>: a description of the cells it can select from, o
 
 
 <h2 id="celldega.clerk.ask" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">ask</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="n">gene_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrichr_terms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">info</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">history</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">actions_help</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">session</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">briefing</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">history_questions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">history_chars</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">ask</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="n">gene_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrichr_terms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">info</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">history</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">actions_help</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">session</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">briefing</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">history_questions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">history_chars</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">matrix_states</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">matrices</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attachments</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </h2>
 
@@ -4809,7 +5069,11 @@ Yearbook (<code>anndata</code>: a description of the cells it can select from, o
     <div class="doc doc-contents ">
 
         <p>Build the prompt from evidence (and earlier turns) and run the model.</p>
-<p>With a <code>Session</code>, this starts it; continue with <code>follow_up</code>.</p>
+<p>With a <code>Session</code>, this starts it; continue with <code>follow_up</code>.
+<code>image_b64</code> is the Landscape's screenshot and <code>yearbook_image_b64</code> the
+Yearbook's portraits (each attached when given). <code>attachments</code> are Snapshots
+the scientist sent with the question (see <code>format_attachments</code>), each with
+its image as <code>image_b64</code>, attached after those.</p>
 
 
     </div>
@@ -4820,7 +5084,7 @@ Yearbook (<code>anndata</code>: a description of the cells it can select from, o
 
 
 <h2 id="celldega.clerk.build_follow_up" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">build_follow_up</span><span class="p">(</span><span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_image</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">build_follow_up</span><span class="p">(</span><span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">matrix_states</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_yearbook_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">correction</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
 </h2>
 
@@ -4828,6 +5092,10 @@ Yearbook (<code>anndata</code>: a description of the cells it can select from, o
     <div class="doc doc-contents ">
 
         <p>The message for a follow-up round: only what is new since the last message.</p>
+<p><code>correction</code> is for a <code>celldega-actions</code> request that was not carried out:
+what went wrong and what, if anything, did change. The message then leads with
+it and asks for a corrected request, or an answer without one, instead of a
+continuation.</p>
 
 
     </div>
@@ -4838,7 +5106,7 @@ Yearbook (<code>anndata</code>: a description of the cells it can select from, o
 
 
 <h2 id="celldega.clerk.build_next_question" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">build_next_question</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">unchanged</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">gene_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrichr_terms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">actions_help</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">build_next_question</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">unchanged</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">gene_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrichr_terms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">actions_help</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">matrix_states</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">matrices</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_yearbook_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">attachments</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </h2>
 
@@ -4861,7 +5129,7 @@ between questions, e.g. labels Clerk applied or an analysis that ran).</p>
 
 
 <h2 id="celldega.clerk.build_prompt" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">build_prompt</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="n">gene_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrichr_terms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">info</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">has_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">history</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">actions_help</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">briefing</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">history_questions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">history_chars</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">build_prompt</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="n">gene_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrichr_terms</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">info</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">has_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">history</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">actions_help</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">briefing</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">history_questions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">history_chars</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">matrix_states</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">matrices</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">has_yearbook_image</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">attachments</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </h2>
 
@@ -4957,6 +5225,23 @@ between questions, e.g. labels Clerk applied or an analysis that ran).</p>
             <td>
               <div class="doc-md-description">
                 <p>Whether a Landscape raster is attached to the message.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>has_yearbook_image</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whether the Yearbook's portraits are attached (after the
+Landscape raster, when both are).</p>
               </div>
             </td>
             <td>
@@ -5158,6 +5443,58 @@ exported Clerk record; capped at <code>MAX_BRIEFING_CHARS</code>.</p>
               <div class="doc-md-description">
                 <p>Character budget for <code>history</code> (default
 <code>MAX_HISTORY_CHARS</code>).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>matrix_states</code>
+            </td>
+            <td>
+                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="dict">dict</span>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>For a Clustergram with several matrices, summaries of those
+not on screen (<code>{name: state}</code>, see <code>celldega.clerk.matrices</code>).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>matrices</code>
+            </td>
+            <td>
+                  <code><span title="list">list</span>[<span title="dict">dict</span>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The Clustergram's matrices, <code>[{name, description, on_screen,
+rows, cols}]</code>, listed with their descriptions (see <code>format_matrices</code>).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>attachments</code>
+            </td>
+            <td>
+                  <code><span title="list">list</span>[<span title="dict">dict</span>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Snapshots the scientist sent with the question, each
+<code>{"title", "note", "widget", "state"}</code> (see
+<code>format_attachments</code>); their images follow the views' screenshots.</p>
               </div>
             </td>
             <td>
@@ -5430,7 +5767,7 @@ column with its categories or numeric range ("" without an AnnData).</p>
         <p>Split an answer into its text and any <code>celldega-views</code> block.</p>
 <p>A view is what Clerk wants to show for a point it makes: <code>{"caption": ...,
 "landscape": {...}, "clustergram": {...}}</code> with <code>apply_state</code> settings (see
-<code>VIEW_KEYS</code>). The answer cites it as <code>[Fig 1A](view:1A)</code>; nothing changes
+<code>VIEW_KEYS</code>). The answer cites it as <code>[Clerk-Fig 1A](view:1A)</code>; nothing changes
 until the scientist clicks. Invalid views are dropped and reported.</p>
 
 
@@ -5475,14 +5812,16 @@ until the scientist clicks. Invalid views are dropped and reported.</p>
 
 
 <h2 id="celldega.clerk.follow_up" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">follow_up</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">follow_up</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">landscape_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">neighborhoods</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">enrich_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_state</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">matrix_states</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">correction</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
 </h2>
 
 
     <div class="doc doc-contents ">
 
-        <p>Continue a started <code>Session</code> with only what is new (see <code>build_follow_up</code>).</p>
+        <p>Continue a started <code>Session</code> with only what is new (see
+<code>build_follow_up</code>; <code>correction</code> reports a request that was not carried
+out).</p>
 
 
     </div>
@@ -5504,6 +5843,110 @@ until the scientist clicks. Invalid views are dropped and reported.</p>
 <p>Lists the visible rows and columns with their attributes, the order, marker level,
 dendrogram groups and selection, plus a capped table of values (and dot sizes).
 Returns <code>""</code> for an empty snapshot.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="celldega.clerk.format_dataset_portraits" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">format_dataset_portraits</span><span class="p">(</span><span class="n">options</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_names</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Say what the portraits of a Yearbook of datasets are, from the options it
+was made with (<code>entity="dataset"</code>, as a Snapshot's source records them).</p>
+<p>Such a Yearbook is drawn as a Landscape is, and its state is a Landscape's
+(<code>format_landscape_state</code>), not that of portraits of cells
+(<code>format_yearbook_state</code>): this is the line that goes before it.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>options</code>
+            </td>
+            <td>
+                  <code><span title="dict">dict</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The Yearbook's constructor options: <code>base_urls</code> (its datasets),
+<code>color</code> (the cell attributes of a multiverse Yearbook) and
+<code>color_labels</code> (their titles).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_names</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Most portraits named.</p>
+              </div>
+            </td>
+            <td>
+                  <code>30</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>str</code></td>            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One sentence, e.g. that there is a portrait per dataset and which</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>they are; "" when the options name neither datasets nor attributes.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>
@@ -5572,7 +6015,7 @@ cells, ranked by a gene's expression when one is given), a page at a time.</p>
 
 
 <h2 id="celldega.clerk.next_question" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">next_question</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">question</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="o">**</span><span class="n">evidence</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">next_question</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">question</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">attachments</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">evidence</span><span class="p">)</span></code>
 
 </h2>
 
@@ -5580,7 +6023,8 @@ cells, ranked by a gene's expression when one is given), a page at a time.</p>
     <div class="doc doc-contents ">
 
         <p>Ask a new question in a started <code>Session</code>, sending only what changed
-(see <code>build_next_question</code>).</p>
+(see <code>build_next_question</code>), and any Snapshots the scientist sent with it
+(each with its <code>image_b64</code>).</p>
 
 
     </div>
@@ -5591,7 +6035,7 @@ cells, ranked by a gene's expression when one is given), a page at a time.</p>
 
 
 <h2 id="celldega.clerk.resolve_dendrogram_groups" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">resolve_dendrogram_groups</span><span class="p">(</span><span class="n">views</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">resolve_dendrogram_groups</span><span class="p">(</span><span class="n">views</span><span class="p">,</span> <span class="n">clustergram_state</span><span class="p">,</span> <span class="n">matrix_states</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </h2>
 
@@ -5599,6 +6043,8 @@ cells, ranked by a gene's expression when one is given), a page at a time.</p>
     <div class="doc doc-contents ">
 
         <p>Pin each view's <code>dendrogram_group</code> to the Clustergram state Clerk saw.</p>
+<p>A view naming another of the Clustergram's matrices (<code>"matrix": name</code>) reads
+that matrix's groups (<code>matrix_states</code>, the summaries Clerk was sent).</p>
 <p>Clerk names a group as listed in the Clustergram snapshot, e.g.
 <code>{"dendrogram_group": {"axis": "col", "name": "39"}}</code>. Group names depend on
 the dendrogram cut, so the view keeps that cut and selects the group by its
@@ -5637,7 +6083,7 @@ snapshot doesn't show are dropped from the view and reported.</p>
 
 
 <h2 id="celldega.clerk.run_claude" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">run_claude</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">session</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">run_claude</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">DEFAULT_TIMEOUT</span><span class="p">,</span> <span class="n">effort</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">session</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">yearbook_image_b64</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">extra_images</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 </h2>
 
@@ -5684,7 +6130,25 @@ snapshot doesn't show are dropped from the view and reported.</p>
             <td>
               <div class="doc-md-description">
                 <p>Optional base64 PNG payload (no <code>data:</code> prefix) to attach as an
-image content block. When provided, the streaming stdin path is used.</p>
+image content block: the Landscape's screenshot. With any image, the
+streaming stdin path is used.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>yearbook_image_b64</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Optional base64 PNG of the Yearbook's portraits, attached
+after the Landscape's screenshot.</p>
               </div>
             </td>
             <td>
@@ -5760,6 +6224,23 @@ calls resume it.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>extra_images</code>
+            </td>
+            <td>
+                  <code><span title="list">list</span>[<span title="str">str</span>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>More base64 PNGs, attached after those two (Snapshots the
+scientist sent).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -5772,7 +6253,7 @@ calls resume it.</p>
 
 
 <h2 id="celldega.clerk.run_turn" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">run_turn</span><span class="p">(</span><span class="n">answer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_rounds</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">pending_actions</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">run_turn</span><span class="p">(</span><span class="n">answer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_rounds</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">pending_actions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">max_corrections</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span></code>
 
 </h2>
 
@@ -5781,9 +6262,15 @@ calls resume it.</p>
 
         <p>Interpret a reply, perform bounded evidence rounds, or emit resumable pause.</p>
 <p><code>apply</code> returns <code>{changes: [...], reads: {...}}</code> only after completion, or
-<code>{error: message}</code>. <code>observe</code> receives that result and returns host evidence;
-<code>follow_up</code> receives that evidence and returns the next model reply string.
-A pause carries actions which can start a new invocation via <code>pending_actions</code>.</p>
+<code>{error: message}</code> (with <code>applied: [...]</code> for any part that did change).
+<code>observe</code> receives that result and returns host evidence; <code>follow_up</code>
+receives that evidence and returns the next model reply string. A pause carries
+actions which can start a new invocation via <code>pending_actions</code>.</p>
+<p>After an <code>apply</code> the host refused with an error, the engine reports it
+(<code>error</code>) and then asks the host to tell the model (<code>correct</code>, with the
+<code>actions</code>, the <code>error</code> and what was <code>applied</code>), so the model can send a
+corrected request or answer without one: the host returns the model's next
+reply, or <code>None</code> to end the turn. At most <code>max_corrections</code> times a turn.</p>
 
 
     </div>
@@ -5907,6 +6394,8 @@ A pause carries actions which can start a new invocation via <code>pending_actio
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

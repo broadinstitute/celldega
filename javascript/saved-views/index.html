@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4313,11 +4385,15 @@ capture:</p>
 <tbody>
 <tr>
 <td>Landscape (and the spatial clouds)</td>
-<td>Cell names, gene names and each cell's cluster label (with the cluster attribute), each as a count and a fast hash</td>
+<td>Cell names, gene names and each cell's cluster label (with the cluster attribute), each as a count and a fast hash. With several datasets, those of the dataset shown: the view's <code>state</code> records which (<code>dataset</code>), and restoring it shows that dataset first, then compares</td>
 </tr>
 <tr>
-<td>Yearbook</td>
+<td>Yearbook (portraits of cells)</td>
 <td>Landscape identity plus portrait grid rows, columns, size and gap</td>
+</tr>
+<tr>
+<td>Yearbook (a multiverse, or portraits of datasets)</td>
+<td>Landscape identity of the dataset in focus. It is drawn as a Landscape is, so its saved view has <code>kind: "landscape"</code> and its <code>source</code> names the Yearbook</td>
 </tr>
 <tr>
 <td>Clustergram</td>
@@ -4392,6 +4468,11 @@ marks it as required, and <code>from_png</code> asks for it by name. Supply the 
 data identity and canvas size. Pass <code>allow_resize=True</code> only when accepting the
 different field of view implied by a different canvas size. The original renderer
 version is recorded; exact pixel equality across versions or GPUs is not promised.</p>
+<p>A Landscape of several datasets reopens on the dataset its view was taken of, and
+a group landscape with its datasets side by side in the same grid (the <code>grid</code> its
+source records; pass <code>grid=</code> to lay them out otherwise). At intermediate zoom,
+transcripts and cell boundaries load again only if a click on TRX had loaded them
+when the view was saved (<code>layers.transcripts_on_demand</code>).</p>
 <p>Each call opens one panel. For a composite Snapshot, use <code>panel=0</code>, <code>panel=1</code>,
 and so on to reopen its widgets separately; cross-widget links must be reconnected.
 An existing widget with its data already loaded can instead use
@@ -4408,6 +4489,10 @@ acknowledgement in a later cell.</p>
 <p><code>from_png</code> resolves after restoration succeeds and rejects on failure. It accepts
 <code>panel</code>, <code>allow_resize</code>, and constructor options, including a replacement source.
 <code>read_png</code> accepts a <code>File</code>, <code>Blob</code>, <code>ArrayBuffer</code>, or <code>Uint8Array</code>.</p>
+<p>A web page reopens a Landscape or a Clustergram. A Yearbook's PNG reopens in
+Python: <code>dega.viz.from_png</code> constructs portraits of cells, a multiverse Yearbook
+or portraits of datasets from the recorded <code>entity</code>, attributes and grid, and the
+browser <code>from_png</code> rejects it by name.</p>
 <h3 id="what-the-png-stores">What the PNG stores</h3>
 <p>The PNG's <code>celldega</code> iTXt metadata contains a versioned Snapshot record
 (the schema key remains <code>celldega_screenshot: 3</code> for compatibility). Each entry in
@@ -4566,6 +4651,8 @@ The same instance methods can be called by an application renderer. See the
         <script src="../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

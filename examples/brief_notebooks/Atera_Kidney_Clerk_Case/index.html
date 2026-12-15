@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4882,6 +4954,8 @@ CASE_URL = (
 case's marker Matrix (Leiden clusters × marker genes) from Hugging Face. The
 Clustergram shows the case's labels as <code>cell_type</code> column categories and the
 marker genes behind them as <code>info</code> row categories.</p>
+<p>A Yearbook shows single cells from the same DegaFiles. It shares the Landscape's
+place in a stack (TISSUE | CELLS), one shown at a time.</p>
 </div>
 </div>
 </div>
@@ -4911,6 +4985,7 @@ marker genes behind them as <code>info</code> row categories.</p>
     <span class="n">technology</span><span class="o">=</span><span class="s2">"Xenium"</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="n">BASE_URL</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">transform</span><span class="p">,</span>
     <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Atera kidney — default clusters"</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span> <span class="n">max_tiles_to_view</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="n">yearbook</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="n">BASE_URL</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">cols</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">600</span><span class="p">)</span>
 <span class="n">cgm</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Clustergram</span><span class="p">(</span>
     <span class="n">matrix</span><span class="o">=</span><span class="n">dega</span><span class="o">.</span><span class="n">clust</span><span class="o">.</span><span class="n">Matrix</span><span class="o">.</span><span class="n">read_zarr</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">CASE_URL</span><span class="si">}</span><span class="s2">kidney_leiden_markers.zarr"</span><span class="p">),</span>
     <span class="n">width</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">rank_dim</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
@@ -4924,6 +4999,7 @@ landscape = dega.viz.Landscape(
     technology="Xenium", base_url=BASE_URL, transform=transform,
     dataset_name="Atera kidney — default clusters", height=600, max_tiles_to_view=25,
 )
+yearbook = dega.viz.Yearbook(base_url=BASE_URL, rows=3, cols=3, height=600)
 cgm = dega.viz.Clustergram(
     matrix=dega.clust.Matrix.read_zarr(f"{CASE_URL}kidney_leiden_markers.zarr"),
     width=400, height=500, rank_dim=10,
@@ -5010,9 +5086,11 @@ print(f"{len(clerk.messages)} messages, {len(landscape.pins)} pins, "
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">linked</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">spatial_clustergram</span><span class="p">(</span><span class="n">landscape</span><span class="p">,</span> <span class="n">cgm</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="s2">"500px"</span><span class="p">,</span> <span class="n">clerk</span><span class="o">=</span><span class="n">clerk</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">spatial</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Stack</span><span class="p">({</span><span class="s2">"Tissue"</span><span class="p">:</span> <span class="n">landscape</span><span class="p">,</span> <span class="s2">"Cells"</span><span class="p">:</span> <span class="n">yearbook</span><span class="p">})</span>
+<span class="n">linked</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">spatial_clustergram</span><span class="p">(</span><span class="n">spatial</span><span class="p">,</span> <span class="n">cgm</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="s2">"518px"</span><span class="p">,</span> <span class="n">enrich</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">clerk</span><span class="o">=</span><span class="n">clerk</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-4">linked = dega.viz.spatial_clustergram(landscape, cgm, width="500px", clerk=clerk)</div>
+<div class="clipboard-copy-txt" id="cell-4">spatial = dega.viz.Stack({"Tissue": landscape, "Cells": yearbook})
+linked = dega.viz.spatial_clustergram(spatial, cgm, width="518px", enrich=True, clerk=clerk)</div>
 </div>
 </div>
 </div>
@@ -5050,9 +5128,9 @@ print(f"{len(clerk.messages)} messages, {len(landscape.pins)} pins, "
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[5]:</div>
-<div class="jupyter-widgets jp-OutputArea-output jp-OutputArea-executeResult" id="da9b6613-f28e-4fb9-8e18-a3c306bab5f1" tabindex="0">
+<div class="jupyter-widgets jp-OutputArea-output jp-OutputArea-executeResult" id="b8008c39-f464-4337-9f90-d520c95e76b3" tabindex="0">
 <script type="text/javascript">
-var element = document.getElementById('da9b6613-f28e-4fb9-8e18-a3c306bab5f1');
+var element = document.getElementById('b8008c39-f464-4337-9f90-d520c95e76b3');
 </script>
 <script type="application/vnd.jupyter.widget-view+json">
 {"model_id": "d900578e50c54b9eb6b50c5eb89c9c55", "version_major": 2, "version_minor": 0}
@@ -5070,8 +5148,11 @@ var element = document.getElementById('da9b6613-f28e-4fb9-8e18-a3c306bab5f1');
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <p>Click a gene or cluster in Clerk's answers to show it in the Landscape and
-Clustergram, or <strong>Show this view</strong> under a question to return to the view it was
-asked about.</p>
+Clustergram (the Landscape comes forward if the Yearbook is in its place), or
+<strong>Show this view</strong> under a question to return to the view it was asked about.
+Click a cluster's column in the Clustergram to see a sample of its cells under
+<strong>CELLS</strong>, and select a group of genes on its row dendrogram to see their Enrichr
+terms under <strong>ENRICH</strong>.</p>
 <h2 id="3-the-cell-types">3. The cell types<a class="anchor-link" href="#3-the-cell-types">¶</a></h2><p>One row per cluster: the label on the Clustergram and who set it, and Clerk's
 latest proposal with its confidence.</p>
 </div>
@@ -5353,6 +5434,8 @@ latest proposal with its confidence.</p>
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

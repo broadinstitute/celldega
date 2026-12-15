@@ -584,8 +584,6 @@
       
         
       
-        
-      
     
     
     
@@ -939,6 +937,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -989,6 +1053,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1014,7 +1086,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -1036,14 +1108,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1122,10 +1194,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#engine-protocol-v1" class="md-nav__link">
+  <a href="#engine-protocol-v2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Engine protocol v1
+        Engine protocol v2
       
     </span>
   </a>
@@ -3978,10 +4050,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#engine-protocol-v1" class="md-nav__link">
+  <a href="#engine-protocol-v2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Engine protocol v1
+        Engine protocol v2
       
     </span>
   </a>
@@ -4028,11 +4100,18 @@ celldega-app can provide another using its renderer and Python worker.</p>
 to the user's saved view, export and reopen. Reports, the saved-view schema and the
 workflow can be reused separately. Batch annotation, Make-tier execution and video
 remain outside this acceptance path.</p>
-<h2 id="engine-protocol-v1">Engine protocol v1</h2>
+<h2 id="engine-protocol-v2">Engine protocol v2</h2>
 <p><code>celldega.clerk.engine.PROTOCOL_VERSION</code> identifies the event protocol. Start with
 <code>run_turn(answer, max_rounds=6)</code>. Resume a <code>pause</code> using its <code>actions</code> as
-<code>pending_actions</code> in a new invocation. The engine suppresses repeated consecutive
-actions and stops on missing/failed completion before gathering further evidence.</p>
+<code>pending_actions</code> in a new invocation. The engine does not run a request identical
+to the previous one (it reports the repeat when the reply said nothing else), and it
+stops on a missing completion before gathering further evidence.</p>
+<p>Version 2 adds the <code>correct</code> request. When the host refuses an <code>apply</code> (it returns
+<code>{error: ...}</code>), the model would otherwise never learn that nothing changed. The
+engine reports the error, then asks the host to tell the model what went wrong and
+what did change, once per turn (<code>max_corrections=1</code>; <code>0</code> turns it off). The model's
+next reply is interpreted like any other: a corrected request, or an answer that says
+what could not be done. A second refusal ends the turn.</p>
 <table>
 <thead>
 <tr>
@@ -4053,6 +4132,11 @@ actions and stops on missing/failed completion before gathering further evidence
 <td><code>None</code></td>
 </tr>
 <tr>
+<td><code>notebook</code></td>
+<td>Offer or write the drafted analysis notebook; never run it</td>
+<td><code>None</code></td>
+</tr>
+<tr>
 <td><code>error</code></td>
 <td>Display/store <code>text</code></td>
 <td><code>None</code></td>
@@ -4064,8 +4148,13 @@ actions and stops on missing/failed completion before gathering further evidence
 </tr>
 <tr>
 <td><code>apply</code></td>
-<td>Validate <code>actions</code>, execute supported API operations, await completion</td>
-<td><code>{changes: [...], reads: {...}}</code> or <code>{error: "..."}</code></td>
+<td>Validate the whole of <code>actions</code> before changing anything, execute supported API operations, await completion</td>
+<td><code>{changes: [...], reads: {...}}</code>, or <code>{error: "...", applied: [...]}</code> with any changes that were made</td>
+</tr>
+<tr>
+<td><code>correct</code></td>
+<td>Tell the model that <code>actions</code> were refused: the <code>error</code> and what was <code>applied</code></td>
+<td>Next reply string, or <code>None</code> to end the turn</td>
 </tr>
 <tr>
 <td><code>observe</code></td>
@@ -4091,7 +4180,7 @@ blocking its transport:</p>
     <span class="k">except</span> <span class="ne">StopIteration</span><span class="p">:</span>
         <span class="k">break</span>
     <span class="n">response</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="k">if</span> <span class="n">event</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"apply"</span><span class="p">,</span> <span class="s2">"observe"</span><span class="p">,</span> <span class="s2">"follow_up"</span><span class="p">}:</span>
+    <span class="k">if</span> <span class="n">event</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"apply"</span><span class="p">,</span> <span class="s2">"correct"</span><span class="p">,</span> <span class="s2">"observe"</span><span class="p">,</span> <span class="s2">"follow_up"</span><span class="p">}:</span>
         <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="n">host</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">await</span> <span class="n">host</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
@@ -4099,8 +4188,14 @@ blocking its transport:</p>
 <p><code>host</code> is supplied by the embedding application. It owns model/session lifetime,
 validation of allowed operations, widget addressing, cancellation, lookups, UI and
 durable storage. The engine owns interpretation of action/view blocks, round budgets,
-duplicate suppression and the decision to continue. This keeps provider-specific
-sessions out of the visualization API.</p>
+duplicate suppression, the one correction after a refusal, and the decision to
+continue. This keeps provider-specific sessions out of the visualization API.</p>
+<p>A host that checks requests the way the notebook's Clerk does can reuse its pieces:
+<code>Landscape.apply_state(changes, dry_run=True)</code> and
+<code>Clustergram.apply_state(changes, dry_run=True)</code> validate without changing anything,
+<code>celldega.clerk.settings</code> holds the settings Clerk is offered (<code>ACTION_KEYS</code>,
+<code>VIEW_KEYS</code>, and <code>describe(widget, available)</code> for the prompt), and
+<code>build_follow_up(correction=...)</code> writes the message for a <code>correct</code> request.</p>
 <h2 id="celldega-app-integration-points">celldega-app integration points</h2>
 <p>The current sibling app has an Electron main-process <code>obs_app</code>, scoped window IDs,
 renderer-held visualization instances and a persistent Python worker using JSON lines.
@@ -4242,6 +4337,8 @@ changed by this branch.</p>
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

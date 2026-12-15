@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4403,7 +4475,13 @@ Python only after the calling cell finishes. Read <code>latest_state</code>, <co
 the same state and Snapshot APIs; their <code>view</code> also supports orbit rotation.</p>
 <h3 id="get_stateoptions"><code>get_state(options)</code></h3>
 <p>What the Landscape shows. <code>options.max_bars</code> caps the per-cluster and per-gene counts
-(25 by default).</p>
+(25 by default). <code>options.available: true</code> adds <code>available</code>: what the setters can be
+given here, as the controls offer it. It holds <code>spaces</code> (the views this Landscape
+has), <code>clusters</code> (<code>{attribute, names, total, truncated}</code>: up to 200 names of what
+cells are shown by, their clusters unless <code>attribute</code> names another), and, where
+there are any, <code>datasets</code> (the names of several datasets), <code>cell_attributes</code>
+(<code>[{value, label, kind}]</code>, the other cell attributes and label sets) and
+<code>image_sources</code>. Clerk asks for it so its requests use only names the Landscape has.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"landscape"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"space"</span><span class="p">:</span><span class="w"> </span><span class="s2">"spatial"</span><span class="p">,</span>
@@ -4420,12 +4498,19 @@ the same state and Snapshot APIs; their <code>view</code> also supports orbit ro
 </code></pre></div>
 <ul>
 <li><code>space</code>: <code>"spatial"</code>, <code>"umap"</code> or <code>"xy"</code>.</li>
+<li><code>dataset</code>: only with several datasets, the one shown (in focus, of datasets side
+  by side): <code>{index, name, total}</code>. The clusters, genes and cells of the state, and
+  the cells a change names, are that dataset's.</li>
 <li><code>color_by</code>: <code>"cluster"</code>, a gene, or <code>"GENE1 + GENE2"</code> for several genes.</li>
 <li><code>viewport</code>: values shown by the cluster and gene bar charts. In UMAP/XY,
   <code>gene_summary</code> records whether genes are a viewport estimate (<code>mode: "estimate"</code>),
   whole-dataset values with all cells visible (<code>"whole"</code>), or a whole-dataset fallback
   (<code>"dataset"</code>); it also records scope, known units and status. Without this metadata,
-  do not assume the gene values are measured within the current field of view.</li>
+  do not assume the gene values are measured within the current field of view.
+  Zoomed in far enough that a tissue view draws single transcripts and cell
+  boundaries, <code>close_up</code> holds how many of each it has loaded for the view
+  (<code>{transcripts, cell_boundaries}</code>, both 0 while they load), and the bar-chart
+  values count this view alone; zoomed out there is no <code>close_up</code>.</li>
 </ul>
 <h3 id="apply_statechanges"><code>apply_state(changes)</code></h3>
 <p>Returns a promise of short descriptions of what changed, for example
@@ -4439,6 +4524,11 @@ the same state and Snapshot APIs; their <code>view</code> also supports orbit ro
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>dataset</code></td>
+<td>with several datasets, the one to show: its name (as <code>get_state</code> gives it) or its position from 0</td>
+<td>the dataset menu, or bringing a dataset into focus among datasets side by side; it shows before the other changes, which are then about it</td>
+</tr>
 <tr>
 <td><code>space</code></td>
 <td><code>"spatial"</code>, <code>"umap"</code> or <code>"xy"</code></td>
@@ -4481,8 +4571,8 @@ the same state and Snapshot APIs; their <code>view</code> also supports orbit ro
 </tr>
 <tr>
 <td><code>layers</code></td>
-<td>booleans for <code>image</code>, <code>cells</code>, <code>transcripts</code>, <code>neighborhoods</code></td>
-<td>IMG / CELL / TRX / NBHD visibility</td>
+<td>booleans for <code>image</code>, <code>cells</code>, <code>transcripts</code>, <code>neighborhoods</code>, and <code>transcripts_on_demand</code></td>
+<td>IMG / CELL / TRX / NBHD visibility. At intermediate zoom, where a click on TRX loads the transcripts in view, <code>transcripts: true</code> loads them; <code>transcripts_on_demand</code> says so apart from showing the layer (a saved view records both)</td>
 </tr>
 <tr>
 <td><code>channels</code></td>
@@ -4510,8 +4600,13 @@ the same state and Snapshot APIs; their <code>view</code> also supports orbit ro
 </code></pre></div>
 <p><code>get_state()</code> returns these four layer fields in the same shape. Channel visibility
 is preserved independently of the master image toggle. Cell and neighborhood slider
-values range from 0–100. Transcript <code>opacity</code> ranges from 0–150; <code>size</code> uses the
-dataset's slider range (100 times its transcript size scale). Both transcript modes
+values range from 0–100. Transcript <code>opacity</code> ranges from 0–150. Transcript <code>size</code>
+is the TRX slider's position, a hundredth of the transcripts' radius in image
+pixels: a gene selection slides it to 200, and the slider goes to three times that, so
+up to 600 close up. While transcripts are loaded on demand at intermediate zoom
+(<code>transcripts_on_demand</code>), both are larger by the square root of
+<code>intermediate_zoom_limit</code> (3 by default: a selection slides to 600, and the
+slider goes to 1,800). Both transcript modes
 are saved, including the inactive mode. Older single-mode transcript sliders use
 <code>trx: {value: ...}</code> instead. Fields describe the available controls, so do not assume
 every dataset exposes the same channels or layers.</p>
@@ -4756,6 +4851,10 @@ the request finishes, so check it from the next cell:</p>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="n">cgm</span><span class="o">.</span><span class="n">get_apply_result</span><span class="p">(</span><span class="n">request_id</span><span class="p">)</span>  <span class="c1"># {"event": "applied", "done": [...]} or apply_error</span>
 </code></pre></div>
+<p>To check a change without making it, pass <code>dry_run=True</code>: Python validates it and
+returns what it would do, and nothing is sent to the browser.</p>
+<div class="highlight"><pre><span></span><code><span class="n">landscape</span><span class="o">.</span><span class="n">apply_state</span><span class="p">({</span><span class="s2">"genes"</span><span class="p">:</span> <span class="n">genes</span><span class="p">,</span> <span class="s2">"space"</span><span class="p">:</span> <span class="s2">"umap"</span><span class="p">},</span> <span class="n">dry_run</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
 <p><code>get_apply_result</code> returns <code>None</code> while pending and never substitutes another
 request's result; <code>restore_snapshot</code> returns a request id to check the same way.
 <code>apply_capture_id</code> and <code>apply_error</code> remain available for observers. Code that runs
@@ -4768,6 +4867,18 @@ and timeouts never acknowledge success; they can leave partial changes, and time
 does not cancel pending browser work. Recapture before treating the outcome as
 evidence. Ordinary camera/reorder style animations may still need to settle before
 comparing PNG pixels.</p>
+<p><code>apply_state({view})</code> answers once the transcripts, cell boundaries and bar charts
+of the new view have loaded. To animate the camera on a web page, move it frame by
+frame with the Landscape's <code>set_view(view)</code> (the same <code>view</code>), which moves it at
+once and loads nothing, and end with <code>apply_state({view})</code>; <code>viewport.close_up</code> in
+<code>get_state()</code> then says what the view has loaded.</p>
+<p>A web page can also ask a Landscape what it draws at a place in its view:
+<code>pick({x, y, radius, layers})</code>, with <code>x</code> and <code>y</code> in pixels from the view's top
+left, returns <code>{layer, name, x, y}</code> for the nearest transcript or cell within
+<code>radius</code> pixels (<code>layer</code> is <code>'transcripts'</code> or <code>'cells'</code>, <code>name</code> the transcript's
+gene or the cell's name, and <code>x</code>, <code>y</code> where it is drawn), or <code>null</code>. <code>layers</code>
+(<code>['transcripts']</code>, <code>['cells']</code>) limits what is looked for. The docs' Landscape
+demo uses it to point at a transcript and show its tooltip.</p>
 <h3 id="coverage-boundaries">Coverage boundaries</h3>
 <p>Saved views do not bundle source data or construct a visualization. Load the matching
 data first. Transient hover/click history, drawn gates or edited neighborhood geometry,
@@ -4889,6 +5000,8 @@ for identity checks, schema compatibility, and the explicit canvas-resize overri
         <script src="../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

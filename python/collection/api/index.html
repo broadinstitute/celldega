@@ -582,8 +582,6 @@
       
         
       
-        
-      
     
     
     
@@ -937,6 +935,72 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../visualizations/linked/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linked visualizations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Linked visualizations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../../visualizations/landscape-clustergram-enrich/" class="md-nav__link">
         
@@ -987,6 +1051,14 @@
 
               
             
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
               
                 
   
@@ -1010,7 +1082,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1032,14 +1104,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1488,6 +1560,17 @@
     <span class="md-ellipsis">
       
         add_mod
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#celldega.collection.CelldegaCollection.add_relation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add_relation
       
     </span>
   </a>
@@ -4324,6 +4407,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#celldega.collection.CelldegaCollection.add_relation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add_relation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#celldega.collection.CelldegaCollection.add_relation_modality" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4438,9 +4532,10 @@ observations, and each feature space calculated for them as a modality:</p>
 <span class="c1"># One row per sample, with patient metadata carried over from the cells.</span>
 <span class="n">dset</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">DatasetCollection</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">dataset_col</span><span class="o">=</span><span class="s2">"sample_id"</span><span class="p">,</span> <span class="n">obs_columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"patient_id"</span><span class="p">])</span>
 
-<span class="c1"># The same samples in two feature spaces.</span>
-<span class="n">dset</span><span class="o">.</span><span class="n">calc_population</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">)</span>                  <span class="c1"># cell-type population space</span>
-<span class="n">dset</span><span class="o">.</span><span class="n">calc_signature</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="s2">"B cells"</span><span class="p">)</span>  <span class="c1"># B cell expression signature space</span>
+<span class="c1"># The same samples in two feature spaces. The collection holds the data, and</span>
+<span class="c1"># the module's functions compute on it, as Scanpy's tools do on an AnnData.</span>
+<span class="n">dega</span><span class="o">.</span><span class="n">dataset</span><span class="o">.</span><span class="n">calc_population</span><span class="p">(</span><span class="n">dset</span><span class="p">,</span> <span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">)</span>                  <span class="c1"># cell-type population space</span>
+<span class="n">dega</span><span class="o">.</span><span class="n">dataset</span><span class="o">.</span><span class="n">calc_signature</span><span class="p">(</span><span class="n">dset</span><span class="p">,</span> <span class="n">adata</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="s2">"B cells"</span><span class="p">)</span>  <span class="c1"># B cell expression signature space</span>
 
 <span class="n">dset</span><span class="o">.</span><span class="n">mod</span><span class="p">[</span><span class="s2">"population"</span><span class="p">]</span>          <span class="c1"># samples x cell types</span>
 <span class="n">dset</span><span class="o">.</span><span class="n">mod</span><span class="p">[</span><span class="s2">"b_cells_signature"</span><span class="p">]</span>   <span class="c1"># samples x genes, from each sample's B cells</span>
@@ -5155,6 +5250,149 @@ axis entities (e.g. <code>"gene"</code> or <code>"cell_population"</code>).</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="celldega.collection.CelldegaCollection.add_relation" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">add_relation</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Store a square relation between the observations, matched to them by name.</p>
+<p>Tools return such matrices in their own order: Squidpy's
+<code>nhood_enrichment</code>, for example, orders clusters as the cluster column's
+categories, while a <code>SetCollection</code> keeps its sets in its own order.
+Assigning <code>relations[key]</code> directly is positional; this matches rows and
+columns to the observations by name, so they can't be mislabeled.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>key</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Name of the relation (<code>relations[key]</code>).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>values</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A square <code>pandas.DataFrame</code> labeled by observation names, or a
+square array (dense or sparse) with <code>labels</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>labels</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The names of <code>values</code>' rows and columns, in order (e.g.
+<code>adata.obs["leiden"].cat.categories</code> for Squidpy's results).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The stored relation, in the collection's order.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>values</code> isn't square, has no names, or doesn't name
+exactly this collection's observations.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>sq.gr.nhood_enrichment(adata, cluster_key="leiden")
+clust.add_relation(
+    "nhood_enrichment",
+    adata.uns["leiden_nhood_enrichment"]["zscore"],
+    labels=adata.obs["leiden"].cat.categories,
+)
+</code></pre>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="celldega.collection.CelldegaCollection.add_relation_modality" class="doc doc-heading">
             <code class="highlight language-python"><span class="n">add_relation_modality</span><span class="p">(</span><span class="n">relation_key</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">var_entity_type</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
@@ -5580,6 +5818,8 @@ defaults to the collection's <code>obs_entity_type</code>.</p>
         <script src="../../../assets/js/gallery_merfish_thick_tissue.js" type="module"></script>
       
         <script src="../../../assets/js/visualization_previews.js" type="module"></script>
+      
+        <script src="../../../assets/js/linked_examples.js" type="module"></script>
       
         <script src="../../../assets/js/gallery_citeseq_pbmc.js" type="module"></script>
       

@@ -21,6 +21,7 @@ import {
   bar_callback_cat,
   bar_svg_height,
   BAR_HEIGHT,
+  fade_out_left_bars,
   make_bar_container,
   bar_callback_gene,
   get_bar_highlight_opacity,
@@ -800,6 +801,7 @@ export const make_yearbook_ui_container = (
         .range([0, max_bar_width]);
 
       const bars = svg.selectAll('g').data(bar_data, (d) => d.name);
+      fade_out_left_bars(bars);
 
       const bars_enter = bars
         .enter()
@@ -855,8 +857,6 @@ export const make_yearbook_ui_container = (
         });
 
       bars_merged.select('text').text((d) => d.name);
-
-      bars.exit().transition().duration(750).attr('opacity', 0).remove();
 
       // Re-apply the current selection highlight after the data-driven redraw.
       // Read the selection live -- viz_state.genes.selected_genes /

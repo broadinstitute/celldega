@@ -112,12 +112,12 @@ describe('trx_zone', () => {
 
   it('a gene selection doubles a one-pixel radius, and the slider doubles that', () => {
     // TRX slider positions, hundredths of a radius in image pixels: close up,
-    // a selection slides to 200 and the slider ends at 400; with transcripts
-    // loaded on demand at intermediate zoom, 600 and 1,200.
+    // a selection slides to 200 and the slider ends at 600; with transcripts
+    // loaded on demand at intermediate zoom, 600 and 1,800.
     expect(TRX_FULL_SIZE).toBe(200);
-    expect(TRX_FULL_SIZE * TRX_SIZE_HEADROOM).toBe(400);
+    expect(TRX_FULL_SIZE * TRX_SIZE_HEADROOM).toBe(600);
     const forced = TRX_FULL_SIZE * trx_forced_size_scale({});
-    expect([forced, forced * TRX_SIZE_HEADROOM]).toEqual([600, 1200]);
+    expect([forced, forced * TRX_SIZE_HEADROOM]).toEqual([600, 1800]);
   });
 });
 

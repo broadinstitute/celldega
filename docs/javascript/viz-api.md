@@ -138,11 +138,11 @@ await landscape.apply_state({
 is preserved independently of the master image toggle. Cell and neighborhood slider
 values range from 0–100. Transcript `opacity` ranges from 0–150. Transcript `size`
 is the TRX slider's position, a hundredth of the transcripts' radius in image
-pixels: a gene selection slides it to 200, and the slider goes to twice that, so
-up to 400 close up. While transcripts are loaded on demand at intermediate zoom
+pixels: a gene selection slides it to 200, and the slider goes to three times that, so
+up to 600 close up. While transcripts are loaded on demand at intermediate zoom
 (`transcripts_on_demand`), both are larger by the square root of
 `intermediate_zoom_limit` (3 by default: a selection slides to 600, and the
-slider goes to 1,200). Both transcript modes
+slider goes to 1,800). Both transcript modes
 are saved, including the inactive mode. Older single-mode transcript sliders use
 `trx: {value: ...}` instead. Fields describe the available controls, so do not assume
 every dataset exposes the same channels or layers.

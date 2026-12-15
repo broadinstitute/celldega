@@ -675,6 +675,73 @@ describe('gene comparison', () => {
     expect(keys.size).toBe(20);
   });
 
+  it('keeps the first ten colors apart, in normal and red-green-deficient vision', () => {
+    // OKLab distance (x 100) between every pair, as seen and as simulated for
+    // protanopia and deuteranopia (Machado, Oliveira and Fernandes, 2009).
+    const linear = (rgb) =>
+      rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+    const oklab = ([r, g, b]) => {
+      const l = Math.cbrt(
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+      );
+      const m = Math.cbrt(
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+      );
+      const s = Math.cbrt(
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+      );
+      return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+      ];
+    };
+    const seen_as = (matrix) => (rgb) =>
+      matrix.map((row) =>
+        Math.min(
+          1,
+          Math.max(
+            0,
+            row.reduce((sum, k, i) => sum + k * rgb[i], 0)
+          )
+        )
+      );
+    const views = {
+      normal: (rgb) => rgb,
+      protan: seen_as([
+        [0.152286, 1.052583, -0.204868],
+        [0.114503, 0.786281, 0.099216],
+        [-0.003882, -0.048116, 1.051998],
+      ]),
+      deutan: seen_as([
+        [0.367322, 0.860646, -0.227968],
+        [0.280085, 0.672501, 0.047413],
+        [-0.01182, 0.04294, 0.968881],
+      ]),
+    };
+    const closest = (view) => {
+      const labs = mod.COMPARISON_COLORS.slice(0, 10).map((rgb) =>
+        oklab(view(linear(rgb)))
+      );
+      let least = Infinity;
+      labs.forEach((a, i) =>
+        labs.slice(i + 1).forEach((b) => {
+          least = Math.min(
+            least,
+            100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+          );
+        })
+      );
+      return least;
+    };
+    expect(closest(views.normal)).toBeGreaterThanOrEqual(15);
+    expect(closest(views.protan)).toBeGreaterThanOrEqual(8);
+    expect(closest(views.deutan)).toBeGreaterThanOrEqual(8);
+  });
+
   it('colors compared genes in selection order, others in their own color', () => {
     const genes = make_genes();
     mod.set_gene_comparison(genes, ['B', 'A']);

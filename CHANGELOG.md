@@ -256,12 +256,19 @@ All notable changes to Celldega are documented here. This project follows
 - **Selected genes' transcripts are larger, and can be made larger still:**
   selecting a gene now slides the TRX slider to twice the size it did (a radius
   of two image pixels, so that a few genes' transcripts show in a view of many
-  cells), and the slider, which ended there, goes on to twice that. The same
+  cells), and the slider, which ended there, goes on to three times that. The same
   holds with transcripts loaded on demand at intermediate zoom, where both sizes
   are three times larger. `apply_state`'s `sliders: {trx: {size}}` takes the
-  same range (a selection sets 200; up to 400 close up), a size set that way is
+  same range (a selection sets 200; up to 600 close up), a size set that way is
   not overridden by the slide a selection starts, and one set while zoomed out
   now reaches the transcripts. The Yearbook's TRX slider keeps its range.
+- **Compared genes' colors are easier to tell apart:** the colors given to two
+  or more selected genes were well separated only for the first four (the
+  fifth was close to the first, and the next four were pastels). The first
+  four are unchanged; the rest were chosen again by measurement, so that any
+  two of the first ten differ clearly, also for red-green color-blind viewers.
+  A gene selected again within a second of leaving the gene bars no longer
+  keeps a faded label there.
 - **`get_state({available: true})`** on a Landscape adds what its setters can be
   given: its views, cluster names, cell attributes and image sources. The state
   of a Landscape of several datasets names the one shown (`dataset`: its
@@ -482,8 +489,9 @@ All notable changes to Celldega are documented here. This project follows
   enlarge the transcripts further, colors the whole tissue by expression,
   looks for T cells with a search for two of their marker genes (`TRAC, CD8A`)
   and zooms in where their summed expression is strongest, visits a
-  glomerulus, a blood vessel and a tubule (adding CA12 to show the tubule's
-  intercalated cells), adjusts the DAPI slider, and ends on the whole tissue. The
+  glomerulus, a blood vessel and a tubule (AQP2 with CA12, which highlights the
+  tubule's intercalated cells), adjusts the DAPI slider, and ends on the whole
+  tissue. The
   landing page shows the same Landscape, in place of the Xenium one, with the
   same demo.
 - The Landscape and Yearbook guides show the dataset menu, a group landscape and a

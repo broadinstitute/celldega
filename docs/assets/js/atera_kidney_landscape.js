@@ -56,17 +56,15 @@ const BAR_GENES = ['PODXL', 'CLIC5'];
 const SEARCH_GENES = ['TRAC', 'CD8A'];
 const SEARCH_REGION = [6563, 17082];
 // Structures within 0.6 mm of it, each named for its shape in the image and
-// for the transcripts found there: a glomerulus (a round tuft with NPHS2
+// for the transcripts found there: a glomerulus (round, with NPHS2
 // transcripts, in its capsule), an artery (a thick wall of cells with MYH11
 // and TAGLN transcripts around an open lumen), and a tubule cut along its
-// length whose cells are full of AQP2 transcripts and hold next to no AQP1
-// (the tubules around it have little of either). Among them, cells with next
-// to no AQP2 hold the tubule's CA12 transcripts: its intercalated cells, shown
-// by adding CA12 to the two.
+// length. Most of the tubule's cells are full of AQP2 transcripts; between
+// them, cells with next to no AQP2 hold its CA12 transcripts (its intercalated
+// cells), so the two genes together show both.
 const GLOMERULUS = { at: [7825, 15675], genes: ['NPHS2'] };
 const VESSEL = { at: [5026, 16354], genes: ['MYH11', 'TAGLN'] };
-const TUBULE = { at: [4225, 17025], genes: ['AQP1', 'AQP2'], added: 'CA12' };
-const TUBULE_GENES = [...TUBULE.genes, TUBULE.added];
+const TUBULE = { at: [4225, 17025], genes: ['AQP2', 'CA12'] };
 
 // Zooms at which single transcripts and cell boundaries are drawn: a view of
 // tubules or of a whole glomerulus, and closer, where a few cells fill it.
@@ -77,9 +75,10 @@ const CLOSER = -0.2;
 const CLOUD = 0.3;
 const SINGLE = 2;
 // Transcript sizes, as the TRX slider counts them: a Landscape starts small,
-// selecting a gene slides to 200, and the slider goes to 400. For the cloud of
+// selecting a gene slides to 200, and the slider goes to 600. For the cloud of
 // every gene's transcripts, for single transcripts, and for a few genes'
-// transcripts made to stand out in a view of many cells (the slider's top).
+// transcripts made to stand out in a view of many cells (twice what selecting
+// a gene sets).
 const CLOUD_SIZE = 50;
 const SINGLE_SIZE = 100;
 const GENE_SIZE = 400;
@@ -262,11 +261,11 @@ export const atera_kidney_demo = (el) => {
 
   // A structure of the tour: its genes shown, their transcripts large enough
   // to see among many cells, there, then named.
-  const visit = async (demo, { at, genes }, text, zoom = -1.2) => {
+  const visit = async (demo, { at, genes }, text, zoom = -1.2, ms = 3100) => {
     await show_genes(demo, genes);
     await size_transcripts(demo, GENE_SIZE);
     await go(demo, at, zoom, 1700);
-    await demo.say(text, 3100);
+    await demo.say(text, ms);
   };
 
   return [
@@ -496,7 +495,7 @@ export const atera_kidney_demo = (el) => {
         await visit(
           demo,
           GLOMERULUS,
-          'A glomerulus: a round tuft\nwith NPHS2 transcripts'
+          'A round glomerulus\nwith NPHS2 transcripts'
         );
         await visit(
           demo,
@@ -507,23 +506,19 @@ export const atera_kidney_demo = (el) => {
         await visit(
           demo,
           TUBULE,
-          'A tubule: its cells are full of\nAQP2 transcripts, with little AQP1',
-          CLOSE
-        );
-        // The cells between them, with a third gene.
-        await demo.apply({ genes: TUBULE_GENES });
-        await demo.say(
-          `Adding ${TUBULE.added} shows the tubule's\n` +
-            'intercalated cells, between those',
-          3600
+          'A kidney tubule: AQP2 transcripts fill\n' +
+            'most cells, and CA12 highlights\n' +
+            'the intercalated cells between them',
+          CLOSE,
+          4800
         );
       },
-      24000
+      22000
     ),
     step(
       'Image channels',
       async (demo) => {
-        await show_genes(demo, TUBULE_GENES);
+        await show_genes(demo, TUBULE.genes);
         await size_transcripts(demo, GENE_SIZE);
         await go(demo, TUBULE.at, CLOSE);
         const slider = el.querySelector('.ui_container input[name="DAPI"]');

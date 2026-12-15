@@ -604,7 +604,17 @@ describe('the demo of the Atera kidney Landscape', () => {
       'Cells turn red by their summed expression: this colors cells by ' +
         'what they express'
     );
-    expect(captions[2]).toMatch(/transcripts show within the cell boundaries/);
+    // The view goes in under one caption; what shows there is said once drawn.
+    expect(captions.slice(2)).toEqual([
+      'Zoom in where it is strongest',
+      "There the genes' transcripts show within the cell boundaries",
+    ]);
+    expect(search.map(([kind]) => kind).slice(-4)).toEqual([
+      'say',
+      'view',
+      'until',
+      'say',
+    ]);
   });
 
   test('tours a glomerulus, a blood vessel and a tubule, each by its genes', () => {
@@ -616,23 +626,20 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['apply', { genes: ['MYH11', 'TAGLN'] }],
       ['view', [5026, 16354], -1.2],
       ['until', true],
-      ['apply', { genes: ['AQP1', 'AQP2'] }],
+      // Two genes that tell the tubule's cells apart.
+      ['apply', { genes: ['AQP2', 'CA12'] }],
       ['view', [4225, 17025], -1],
       ['until', true],
-      // The same tubule, with a third gene added.
-      ['apply', { genes: ['AQP1', 'AQP2', 'CA12'] }],
     ]);
     // Named once there, with its transcripts drawn.
-    expect(tour.map(([kind]) => kind)).toEqual([
-      ...Array(3).fill(['apply', 'view', 'until', 'say']).flat(),
-      'apply',
-      'say',
-    ]);
+    expect(tour.map(([kind]) => kind)).toEqual(
+      Array(3).fill(['apply', 'view', 'until', 'say']).flat()
+    );
     expect(said(tour).map(one_line)).toEqual([
-      'A glomerulus: a round tuft with NPHS2 transcripts',
+      'A round glomerulus with NPHS2 transcripts',
       'A blood vessel: cells with MYH11 and TAGLN transcripts ring an open lumen',
-      'A tubule: its cells are full of AQP2 transcripts, with little AQP1',
-      "Adding CA12 shows the tubule's intercalated cells, between those",
+      'A kidney tubule: AQP2 transcripts fill most cells, and CA12 ' +
+        'highlights the intercalated cells between them',
     ]);
     // The transcripts are as large as the slider was left: its top.
     expect(played.settings.sliders.trx.size).toBe(DEFAULT_SIZE);
@@ -664,7 +671,7 @@ describe('the demo of the Atera kidney Landscape', () => {
     expect(all).not.toMatch(/up-?regulated|down-?regulated|enriched/i);
     // T cells are what the search looks for, by two of their marker genes:
     // said once, there. No cell is said to be one.
-    expect(captions.filter((caption) => /T cells?/i.test(caption))).toEqual([
+    expect(captions.filter((caption) => /\bT cells?\b/.test(caption))).toEqual([
       'To look for T cells, search for two T cell marker genes, separated ' +
         'by commas',
     ]);
@@ -747,7 +754,7 @@ describe('the demo of the Atera kidney Landscape', () => {
       ['view', [7825, 15675], -1.2],
     ]);
     expect((await from_overview('Image channels')).slice(0, 3)).toEqual([
-      ['apply', { genes: ['AQP1', 'AQP2', 'CA12'] }],
+      ['apply', { genes: ['AQP2', 'CA12'] }],
       larger,
       ['view', [4225, 17025], -1],
     ]);

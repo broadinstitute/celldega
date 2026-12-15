@@ -39,9 +39,9 @@ TUBULES = [17350, 16125]
 GLOMERULI = [19150, 16125]
 SEARCH_REGION = [6563, 17082]
 STRUCTURES = {
-    "A glomerulus": ([7825, 15675], "NPHS2"),
+    "A round glomerulus": ([7825, 15675], "NPHS2"),
     "A blood vessel": ([5026, 16354], "MYH11 + TAGLN"),
-    "A tubule": ([4225, 17025], "AQP1 + AQP2"),
+    "A kidney tubule": ([4225, 17025], "AQP2 + CA12"),
 }
 
 # The demo's first caption, and the zooms of its first two close views: cells with
@@ -511,10 +511,7 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
         for probe in said(part(9), name):
             assert at(probe, place) and probe["color_by"] == genes and drawn(probe), name
             assert probe["trx_size"] == LARGEST_SIZE, name
-    # The tubule again, with CA12 added to its two genes.
-    for probe in said(part(9), "Adding CA12 shows the tubule's intercalated cells"):
-        assert at(probe, STRUCTURES["A tubule"][0]) and drawn(probe)
-        assert probe["color_by"] == "AQP1 + AQP2 + CA12"
+    assert said(part(9), "CA12 highlights the intercalated cells between them")
 
     # The image: the DAPI slider moves, and is put back.
     image = part(10)

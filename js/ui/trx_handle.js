@@ -59,7 +59,7 @@ export const TRX_FULL_SIZE = 200;
  * size, for a view where the selected genes' transcripts are to stand out
  * more still.
  */
-export const TRX_SIZE_HEADROOM = 2;
+export const TRX_SIZE_HEADROOM = 3;
 
 const TRX_DISABLED_COLOR = '#c8c8c8';
 const TRX_DISABLED_OPACITY = 0.45;

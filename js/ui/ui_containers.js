@@ -46,6 +46,7 @@ import {
   bar_callback_cat,
   bar_svg_height,
   BAR_HEIGHT,
+  fade_out_left_bars,
   make_bar_container,
   bar_callback_gene,
 } from './bar_plot';
@@ -1182,6 +1183,7 @@ export const make_ist_ui_container = (
         .range([0, max_bar_width]);
 
       const bars = svg.selectAll('g').data(bar_data, (d) => d.name);
+      fade_out_left_bars(bars);
 
       // Enter new bars
       const bars_enter = bars
@@ -1237,9 +1239,6 @@ export const make_ist_ui_container = (
         });
 
       bars_merged.select('text').text((d) => d.name);
-
-      // Remove old bars
-      bars.exit().transition().duration(750).attr('opacity', 0).remove();
 
       // Optional: scroll container to top
       if (container && !viz_state.close_up) {

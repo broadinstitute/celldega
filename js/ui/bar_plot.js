@@ -47,6 +47,37 @@ export const BAR_HEIGHT = 15;
 export const bar_svg_height = (num_bars) => (BAR_HEIGHT + 1) * num_bars + 2;
 
 /**
+ * Fade out and remove the bars that left the data, and keep a bar that was
+ * leaving and is in the data again. Bars are matched by name while they fade,
+ * so without this a gene selected again within the fade would keep the opacity
+ * the fade had reached (a faded label in the comparison's key).
+ *
+ * Call it right after the data join, before the bars' own transitions are
+ * started: stopping a fade stops every transition on that bar.
+ *
+ * @param {object} bars - The d3 data join of the bars' groups.
+ * @param {number} [ms] - How long the fade takes.
+ */
+export const fade_out_left_bars = (bars, ms = 750) => {
+  bars.each(function () {
+    if (this.__opacity_before_leaving === undefined) return;
+    d3.select(this).interrupt().attr('opacity', this.__opacity_before_leaving);
+    delete this.__opacity_before_leaving;
+  });
+  bars
+    .exit()
+    .each(function () {
+      if (this.__opacity_before_leaving === undefined) {
+        this.__opacity_before_leaving = this.getAttribute('opacity');
+      }
+    })
+    .transition()
+    .duration(ms)
+    .attr('opacity', 0)
+    .remove();
+};
+
+/**
  * Add `name` to `selected_names`, or remove it if already present (shift-click
  * multi-select). Compares as strings, like the bar highlight.
  *

@@ -153,9 +153,9 @@ Zoomed out, a selected gene colors cells, and the slider sets how strongly; the
 gene box shows the expression that reaches full color, such as
 `Full opacity at ≥ 145`. Close up, the same selection shows only those genes'
 transcripts, each colored by gene, and the slider sets their size. Selecting a
-gene makes its transcripts larger than they start (the slider slides to its
-middle), so that a few genes' transcripts show in a view of many cells; drag
-the slider further to make them up to twice as large again.
+gene makes its transcripts larger than they start (the slider slides a third
+of the way along), so that a few genes' transcripts show in a view of many
+cells; drag the slider further to make them up to three times as large again.
 
 [![Kidney section colored by NPHS2 and EMCN expression, zoomed out](../../assets/img/visualizations/landscape/genes_zoomed_out.webp){ width="880" loading=lazy }](../../assets/img/visualizations/landscape/genes_zoomed_out.webp)
 

@@ -14,7 +14,7 @@ const read_stripped = (rel_path) =>
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
     .replace(/^export const /gm, 'const ');
 
-const calls = { umap: [], centroids: [], background: [] };
+const calls = { umap: [], centroids: [], background: [], cell_layer: [] };
 const control = { technology: 'Xenium', cells: {} };
 
 // Data loading and rendering are stubbed; the cell bookkeeping is real.
@@ -25,7 +25,9 @@ const shims = `
     calls.background.push(visible);
     layers.background_layer = { visible };
   };
-  const refresh_cell_layer_data = () => {};
+  const refresh_cell_layer_data = (_layers, _viz_state, props) => {
+    calls.cell_layer.push(props.id);
+  };
   const set_point_cloud_cell_position_buffers = () => {};
   const set_point_cloud_centroid_override = (_viz_state, num_rows) => {
     calls.centroids.push(num_rows);
@@ -178,6 +180,7 @@ describe('switch_dataset with one AnnData for several datasets', () => {
     calls.umap.length = 0;
     calls.centroids.length = 0;
     calls.background.length = 0;
+    calls.cell_layer.length = 0;
     control.technology = 'Xenium';
     control.cells = {
       'https://x/dsA/cell_metadata.parquet': ['cell1', 'cell2', 'cell3'],
@@ -229,5 +232,26 @@ describe('switch_dataset with one AnnData for several datasets', () => {
     expect(viz_state.obs_store.viz_background_layer.get()).toBe(false);
     expect(calls.background).toEqual([false]);
     expect(layers.background_layer).toEqual({ visible: false });
+  });
+
+  it('gives the cell layer an id no earlier dataset had', async () => {
+    // With an id the last dataset's layer had, deck.gl updates that layer in
+    // place, and one with position transitions then drew no cells. A selection
+    // change names the layer by the token ("cell-layer-...-sel-<token>"), so
+    // the token moves on at each switch too.
+    const viz_state = make_viz_state();
+    const after_selection = () =>
+      `cell-layer--sel-${viz_state.selection_token}`;
+    const ids = [];
+
+    const switch_to = async (index) => {
+      await switch_dataset(index, viz_state, deck_ist, layers_obj());
+      ids.push(calls.cell_layer.at(-1), after_selection());
+    };
+    await switch_to(1);
+    await switch_to(0);
+    await switch_to(1);
+    expect(calls.cell_layer).toHaveLength(3);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

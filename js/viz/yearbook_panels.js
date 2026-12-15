@@ -135,6 +135,43 @@ export const attribute_panels = (viz_state) =>
   viz_state?.panels?.kind === 'attrs' ? viz_state.panels : null;
 
 /**
+ * The fewest tiles panel_tile_limit leaves a portrait. A view over a corner
+ * where tiles meet has four in view however far in, so close-up stays in
+ * reach only above four.
+ */
+const MIN_PANEL_TILES = 5;
+
+/**
+ * The part of a Landscape's tiles that a multiverse Yearbook's portraits
+ * share (panel_tile_limit): half, since each portrait also keeps its own
+ * boundary layer and its own cells.
+ */
+const PANEL_TILE_SHARE = 0.5;
+
+/**
+ * `max_tiles_to_view` for the panels: the tiles in a portrait's view below
+ * which transcripts and cell boundaries load (close-up). A multiverse
+ * Yearbook (kind 'attrs') draws them in every portrait, a boundary layer in
+ * each portrait's colors, so its portraits share half the tiles one Landscape
+ * loads (PANEL_TILE_SHARE of `max_tiles`): of 50, three portraits load under
+ * 8 each. With `max_tiles` in each portrait, they drew several times a
+ * Landscape's boundaries at once, which could crash the page. Portraits of
+ * datasets load the dataset in focus only, and keep `max_tiles`.
+ *
+ * @param {number} max_tiles - A Landscape's `max_tiles_to_view`.
+ * @param {object|null} panels - `viz_state.panels`.
+ * @returns {number}
+ */
+export const panel_tile_limit = (max_tiles, panels) => {
+  if (panels?.kind !== 'attrs' || !(panels.count > 1)) return max_tiles;
+  if (!(max_tiles > MIN_PANEL_TILES)) return max_tiles;
+  return Math.max(
+    MIN_PANEL_TILES,
+    Math.round((max_tiles * PANEL_TILE_SHARE) / panels.count)
+  );
+};
+
+/**
  * Each panel's attribute, the cells' categories (in cell order) and colors, its
  * category counts and how many categories the cells shown have. A per-cell
  * column is worked out once per dataset; the clusters are what the Landscape

@@ -34,6 +34,7 @@ const api = new Function(`
   ${read('widget_interactions/update_ist_landscape_from_cgm.js')}
   return {
     ini_panels, panel_grid, panel_info, panel_cell_layers, panel_path_layers,
+    panel_tile_limit,
     make_panel_layer_filter, make_panel_frames, panel_of_categories,
     panel_selections, attribute_panels, update_panel_titles,
     is_panel_attribute, panel_tooltip_html, set_views, view_size,
@@ -45,6 +46,7 @@ const api = new Function(`
 const {
   ini_panels,
   panel_grid,
+  panel_tile_limit,
   panel_info,
   panel_cell_layers,
   panel_path_layers,
@@ -222,6 +224,45 @@ describe('panel grid', () => {
       'Xenium'
     );
     expect(one).toMatchObject({ kind: 'datasets', labels: ['P1'], count: 1 });
+  });
+
+  const multiverse = (count) =>
+    ini_panels(
+      {
+        entity: 'dataset',
+        color: Array.from({ length: count }, (_, i) => `L${i}`),
+      },
+      'Xenium'
+    );
+
+  // Every portrait of a multiverse Yearbook draws the transcripts and
+  // boundaries in view, so the portraits share half a Landscape's tiles.
+  it.each([
+    [2, 13],
+    [3, 8],
+    [4, 6],
+    [5, 5],
+    // A view over a tile corner has four tiles in view however far in.
+    [6, 5],
+    [30, 5],
+  ])('%i multiverse portraits load under %i tiles each', (count, limit) => {
+    expect(panel_tile_limit(50, multiverse(count))).toBe(limit);
+  });
+
+  it('keep the tile limit where one portrait draws the tiles', () => {
+    const datasets = ini_panels(
+      {
+        entity: 'dataset',
+        color: ['leiden'],
+        base_urls: [{ label: 'P1' }, { label: 'P2' }, { label: 'P5' }],
+      },
+      'Xenium'
+    );
+    expect(panel_tile_limit(50, datasets)).toBe(50);
+    expect(panel_tile_limit(50, null)).toBe(50);
+    // A limit already under the fewest a portrait is left is not raised.
+    expect(panel_tile_limit(3, multiverse(4))).toBe(3);
+    expect(panel_tile_limit(40, multiverse(2))).toBe(10);
   });
 });
 

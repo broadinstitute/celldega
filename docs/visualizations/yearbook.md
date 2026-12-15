@@ -227,9 +227,11 @@ camera: pan or zoom one and every portrait follows, each on its own dataset.
 Each portrait works like a [Landscape](landscape/index.md), with the same
 control panel, gene search, and bars. With several datasets, only the dataset
 in focus (its title in bold) loads transcripts and cell boundaries; zoom in on
-another, or click one of its cells, to bring it into focus. The grid is as
-square as fits unless `rows` or `cols` set it, and it is not paged. Portraits of
-several datasets color genes and cell attributes as a
+another, or click one of its cells, to bring it into focus. A multiverse
+Yearbook draws them in every portrait, so its portraits share half the tiles
+one Landscape loads at a time: the more portraits, the further in they load.
+The grid is as square as fits unless `rows` or `cols` set it, and it is not
+paged. Portraits of several datasets color genes and cell attributes as a
 [group landscape](landscape/index.md#several-datasets-in-one-view) does: on one
 expression scale, and with one color per category in every dataset. Newly
 selected genes show in every portrait together, once each dataset has loaded

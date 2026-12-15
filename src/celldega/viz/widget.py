@@ -7768,8 +7768,12 @@ class Yearbook(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, Ce
             e.g. ``{"Leiden 0.5": "leiden_0.5"}``. Categories of different
             attributes are unrelated unless their colors are matched first
             (:func:`celldega.set.match_colors` writes
-            ``adata.uns[f"{attr}_colors"]``). Not with ``cells``, ``selection``
-            or ``front_end_query``, which choose portraits of cells.
+            ``adata.uns[f"{attr}_colors"]``). Transcripts and cell boundaries
+            are drawn in every portrait, so the portraits share half the tiles
+            one Landscape loads at a time (50): three portraits load them under
+            8 tiles in view each, further in than a Landscape does. Not with
+            ``cells``, ``selection`` or ``front_end_query``, which choose
+            portraits of cells.
         color (str or list[str], optional): The cell attribute (``adata.obs``
             column) the cells are colored by. A list of several is a
             ``multiverse``. Default: ``cluster_attr``.

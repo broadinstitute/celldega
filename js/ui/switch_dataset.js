@@ -463,9 +463,15 @@ export const switch_dataset = async (
     viz_state.update_zoom_limits?.();
 
     // Update cell layer with new data (clone, don't recreate)
-    // Disable transitions for instant dataset switching
+    // Disable transitions for instant dataset switching.
+    // The id is new at every switch, and so is the one a selection change
+    // gives the layer next ("cell-layer-...-sel-<token>"): with an id the last
+    // dataset's layer had, deck.gl updates that layer in place, and one with
+    // position transitions (an AnnData with a UMAP) then drew none of the new
+    // dataset's cells.
+    viz_state.selection_token = (viz_state.selection_token || 0) + 1;
     refresh_cell_layer_data(layers_obj, viz_state, {
-      id: `cell-layer-dataset-${new_index}`,
+      id: `cell-layer-dataset-${new_index}-${viz_state.selection_token}`,
       transitions: false,
     });
 

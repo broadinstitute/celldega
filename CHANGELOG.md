@@ -84,6 +84,11 @@ All notable changes to Celldega are documented here. This project follows
   them), and hovering a cell lists its category in every portrait. A list of
   several `color` attributes means the same. Match the attributes' colors first
   (`dega.set.match_colors`), since categories of different runs are unrelated.
+  Transcripts and cell boundaries are drawn in every portrait, so the portraits
+  share half the tiles one Landscape loads at a time (50) rather than each
+  loading as many, which could crash the page: two portraits load them under 13
+  tiles in view each, three under 8 and four under 6 (at least 5, however many
+  portraits).
 - **Yearbook portraits of datasets:** `Yearbook(entity="dataset")` shows a
   whole dataset in each portrait instead of a cell, and its portraits share one
   camera: pan or zoom one and they all follow, each on its own dataset. Several
@@ -398,6 +403,12 @@ All notable changes to Celldega are documented here. This project follows
 - **Switching datasets keeps the image hidden when IMG is off.** The image and
   its black background came back with the next dataset, in the dataset menu
   and in a group landscape's change of focus, while IMG stayed gray.
+- **Switching datasets draws the cells with an AnnData's UMAP.** With one
+  AnnData for several datasets that has a UMAP (`obsm["X_umap"]`), the dataset
+  switched to drew no cells, while its transcripts and boundaries still loaded:
+  in a group landscape on zooming in on another dataset, and in the dataset
+  menu on picking one. The cell layer kept the last dataset's id, so its
+  animated positions were not rebuilt for the new cells.
 
 - **Tooltips above the map's overlays:** the Landscape's tooltip was drawn
   under the scale bar, and under the titles and frames of a Yearbook's
@@ -502,8 +513,9 @@ All notable changes to Celldega are documented here. This project follows
 - **Browser tests** (`tests/browser`, see its README): notebooks run in a live
   JupyterLab and are checked in headless Chrome with Playwright, for stacks and
   rows, captions, a Clustergram of several matrices, group landscapes (loading
-  marks for cells and for a selected gene, focus by click and zoom, and a
-  Snapshot reopened on the dataset in focus), the attribute menu under CELL,
+  marks for cells and for a selected gene, focus by click and zoom, a
+  Snapshot reopened on the dataset in focus, and the cells of a dataset
+  switched to with one AnnData's UMAP), the attribute menu under CELL,
   the dataset menu under IMG, a multiverse Yearbook, and Yearbook portraits of
   datasets (each with its Snapshot reopened). They run only with
   `CELLDEGA_BROWSER_TESTS=1` (install the `browser-tests` extra), so `pytest`

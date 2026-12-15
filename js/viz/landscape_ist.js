@@ -179,6 +179,7 @@ import {
   is_panel_attribute,
   make_panel_frames,
   make_panel_layer_filter,
+  panel_tile_limit,
   update_panel_titles,
 } from './yearbook_panels';
 
@@ -816,6 +817,12 @@ export const landscape_ist = async (
       shape: [model_option('num_rows'), model_option('num_cols')],
     },
     tech
+  );
+  // A multiverse Yearbook draws transcripts and boundaries in every portrait:
+  // its portraits share half the tiles one Landscape loads.
+  viz_state.max_tiles_to_view = panel_tile_limit(
+    viz_state.max_tiles_to_view,
+    viz_state.panels
   );
   // Several datasets under one camera (viz/landscape_datasets.js): side by
   // side, a small gap apart, for a Landscape's grid (grid_shape); stacked, a

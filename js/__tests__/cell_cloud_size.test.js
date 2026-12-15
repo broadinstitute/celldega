@@ -38,6 +38,9 @@ const controls = new Function(`
   const view_size = (_viz_state, width, height) => ({ width, height });
   const panel_index = () => -1;
   const show_panel_attribute = () => false;
+  // The TRX slider's sizes (ui/trx_handle.js), read as sliders.js loads.
+  const TRX_FULL_SIZE = 200;
+  const TRX_SIZE_HEADROOM = 3;
   ${stripImports(readSource('deck-gl/layers/CellCloudLayer.js'))}
   ${stripImports(readSource('global_variables/image_info.js'))}
   ${stripImports(readSource('deck-gl/layers/cell_layer.js'))}

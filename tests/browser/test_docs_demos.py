@@ -433,8 +433,16 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     assert all(zoomed(probe, SINGLE_ZOOM) and drawn(probe) for probe in pointed)
     assert any(probe["ring"] for probe in pointed)
     assert all(probe["tooltip"] for probe in said(cloud, "Hover over a transcript to see its gene"))
-    # Nothing is pointed at after it.
-    assert not any(probe["tooltip"] or probe["ring"] for probe in playing if step(probe) > 3)
+    # Nothing is pointed at after it. (The Landscape clears its tooltip on its next
+    # frame, which a busy machine can draw after the next step has begun, so the
+    # tooltip is checked from that step's first caption.)
+    after = [probe for probe in playing if step(probe) > 3]
+    assert not any(probe["ring"] for probe in after)
+    described = after.index(said(after, "The cell cluster bars count")[0])
+    left_up = [
+        (probe["counter"], probe["tooltip"]) for probe in after[described:] if probe["tooltip"]
+    ]
+    assert not left_up, left_up
 
     # The bar charts: each outlined while it is explained, both while the view pans
     # and they change; no outline is left after. Back out to a view of many cells,

@@ -25,8 +25,9 @@ Image operations also require a working native libvips installation. See
 [preprocessing](../python/pre/api.md) and
 [aligned H&E](../python/aligned_he.md) for the relevant workflows.
 
-See [Usage](usage/index.md) for notebook, web, and desktop options, then follow
-[Getting Started](index.md) or open an [example notebook](../examples/index.md).
+See [Where to use Celldega](index.md#where-to-use-celldega) for notebook, web,
+and desktop options, then follow the [Quick Start](index.md#quick-start) or open
+an [example notebook](../examples/index.md).
 
 ## JavaScript
 

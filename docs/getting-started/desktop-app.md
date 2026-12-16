@@ -49,7 +49,7 @@ load may take a moment while metadata and visualization data arrive.
 
 Choose **Open Dataset…** and select a local DegaFiles directory or enter its
 remote HTTP(S) URL. The directory should contain `landscape_parameters.json`;
-see [DegaFiles preparation and hosting](usage/index.md#prepare-degafiles-from-instrument-output).
+see [DegaFiles preparation and hosting](index.md#prepare-degafiles-from-instrument-output).
 Optionally attach an analyzed AnnData `.h5ad` to use its cell annotations or
 generate a grouped-expression Clustergram.
 

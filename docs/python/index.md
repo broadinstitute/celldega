@@ -75,7 +75,7 @@ widget are available to these modules for the next step of the analysis.
   turns an instrument output bundle into DegaFiles with `pre`, then opens a Landscape.
 
 See [Installation](../getting-started/installation.md) for Python dependencies and
-optional extras, and [Usage](../getting-started/usage/index.md#prepare-degafiles-from-instrument-output)
+optional extras, and [Getting Started](../getting-started/index.md#prepare-degafiles-from-instrument-output)
 for the preparation and hosting workflow.
 
 ## pre: prepare data for visualization

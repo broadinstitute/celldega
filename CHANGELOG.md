@@ -4,6 +4,20 @@ All notable changes to Celldega are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/) conventions and
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentation
+
+- **Cloud Usage:** a new section under Getting Started covers running Celldega
+  on cloud platforms. Celldega on Manifold shows how to create a Celldega
+  environment in a workbench, run the notebook prepared for your data, update
+  Celldega there, and download your data with temporary AWS credentials; the
+  guide to segmentation on Terra.bio moves here too.
+  The Technologies page no longer describes the two platforms.
+- The Usage page is now part of Getting Started: preparing DegaFiles is step 3
+  of the Quick Start, followed by hosting and sharing prepared data and the
+  notebook, web page and desktop options. The old address redirects there.
+
 ## [0.30.0] - 2026-12-15
 
 ### Breaking

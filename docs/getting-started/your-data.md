@@ -67,7 +67,7 @@ landscape
 ```
 
 To share them, upload the directory to GitHub, Hugging Face, or a cloud bucket;
-see [Host and share prepared data](usage/index.md#host-and-share-prepared-data).
+see [Host and share prepared data](index.md#host-and-share-prepared-data).
 The rest of this guide uses the hosted DegaFiles for this dataset:
 
 ```python

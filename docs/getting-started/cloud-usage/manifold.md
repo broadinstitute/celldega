@@ -99,8 +99,9 @@ new version.
 ## Download your data to your computer
 
 To copy data from Manifold to your own computer, such as the raw instrument
-data in `workbench/data/instrument_data`, get temporary AWS credentials from
-the environment, then use them with the AWS command line interface (CLI).
+data in `workbench/data/instrument_data`, get temporary AWS credentials and
+the location of your data from the environment, then use them with the AWS
+command line interface (CLI).
 
 ### 1. Get temporary credentials
 
@@ -130,11 +131,33 @@ print(aws_creds)
     have copied them (**Edit → Clear Cell Output**), so that they are not saved
     in the notebook.
 
-### 2. Set the credentials on your computer
+### 2. Find your bucket and path
+
+In the same notebook, print the name of your S3 bucket and the path of your
+project's data in it:
+
+```python
+import os
+
+env = os.environ
+
+bucket = env["S3_BUCKET"]
+project_id = env["PROJECT_ID"]
+
+print("Bucket:", bucket)
+print("Project ID:", project_id)
+
+s3_path = f"{bucket}/research/projects/{project_id}/"
+print(s3_path)
+```
+
+The last line printed is the path to use with the CLI in step 4.
+
+### 3. Set the credentials on your computer
 
 [Install the AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
 on your computer if it does not have it; `aws --version` shows whether it does.
-Then open a terminal and set the three values printed above. All three are
+Then open a terminal and set the three values printed in step 1. All three are
 needed, including the session token.
 
 === "macOS and Linux"
@@ -155,27 +178,30 @@ needed, including the session token.
 
 The values apply to that terminal window only, and are gone when you close it.
 
-### 3. Download your data
+### 4. Download your data
 
 In the same terminal, list your data, then download a folder or a single file.
-Replace `s3://BUCKET/PATH` with the location of your data.
+Write `s3://` followed by the path printed in step 2, shown here as
+`BUCKET/research/projects/PROJECT_ID/`.
 
 ```bash
 # List what is there
-aws s3 ls s3://BUCKET/PATH/
+aws s3 ls s3://BUCKET/research/projects/PROJECT_ID/
 
 # Download a folder and everything in it
-aws s3 sync s3://BUCKET/PATH/FOLDER FOLDER
+aws s3 sync s3://BUCKET/research/projects/PROJECT_ID/FOLDER FOLDER
 
 # Download one file into the current folder
-aws s3 cp s3://BUCKET/PATH/FILE .
+aws s3 cp s3://BUCKET/research/projects/PROJECT_ID/FILE .
 ```
+
+`FOLDER` and `FILE` stand for names that the first command lists.
 
 `aws s3 sync` copies only files that are missing or have changed, so an
 interrupted download continues when you run it again.
 
 The credentials are temporary. If a command reports an expired token, run the
-notebook cell again and set the new values. In Python, pass the same values to
+notebook cell of step 1 again and set the new values. In Python, pass the same values to
 boto3, for example `boto3.client("s3", **aws_creds)`.
 
 ## View other data stored on Manifold

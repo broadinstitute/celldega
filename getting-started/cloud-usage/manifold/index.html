@@ -636,10 +636,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-set-the-credentials-on-your-computer" class="md-nav__link">
+  <a href="#2-find-your-bucket-and-path" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Set the credentials on your computer
+        2. Find your bucket and path
       
     </span>
   </a>
@@ -647,10 +647,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-download-your-data" class="md-nav__link">
+  <a href="#3-set-the-credentials-on-your-computer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Download your data
+        3. Set the credentials on your computer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-download-your-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Download your data
       
     </span>
   </a>
@@ -4302,10 +4313,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-set-the-credentials-on-your-computer" class="md-nav__link">
+  <a href="#2-find-your-bucket-and-path" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Set the credentials on your computer
+        2. Find your bucket and path
       
     </span>
   </a>
@@ -4313,10 +4324,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-download-your-data" class="md-nav__link">
+  <a href="#3-set-the-credentials-on-your-computer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Download your data
+        3. Set the credentials on your computer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-download-your-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Download your data
       
     </span>
   </a>
@@ -4438,8 +4460,9 @@ environment. Then restart the kernel of any open notebook
 new version.</p>
 <h2 id="download-your-data-to-your-computer">Download your data to your computer</h2>
 <p>To copy data from Manifold to your own computer, such as the raw instrument
-data in <code>workbench/data/instrument_data</code>, get temporary AWS credentials from
-the environment, then use them with the AWS command line interface (CLI).</p>
+data in <code>workbench/data/instrument_data</code>, get temporary AWS credentials and
+the location of your data from the environment, then use them with the AWS
+command line interface (CLI).</p>
 <h3 id="1-get-temporary-credentials">1. Get temporary credentials</h3>
 <p>Run this in a notebook in your environment:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">boto3</span>
@@ -4464,10 +4487,27 @@ the environment, then use them with the AWS command line interface (CLI).</p>
 have copied them (<strong>Edit → Clear Cell Output</strong>), so that they are not saved
 in the notebook.</p>
 </div>
-<h3 id="2-set-the-credentials-on-your-computer">2. Set the credentials on your computer</h3>
+<h3 id="2-find-your-bucket-and-path">2. Find your bucket and path</h3>
+<p>In the same notebook, print the name of your S3 bucket and the path of your
+project's data in it:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="n">env</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span>
+
+<span class="n">bucket</span> <span class="o">=</span> <span class="n">env</span><span class="p">[</span><span class="s2">"S3_BUCKET"</span><span class="p">]</span>
+<span class="n">project_id</span> <span class="o">=</span> <span class="n">env</span><span class="p">[</span><span class="s2">"PROJECT_ID"</span><span class="p">]</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Bucket:"</span><span class="p">,</span> <span class="n">bucket</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Project ID:"</span><span class="p">,</span> <span class="n">project_id</span><span class="p">)</span>
+
+<span class="n">s3_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">bucket</span><span class="si">}</span><span class="s2">/research/projects/</span><span class="si">{</span><span class="n">project_id</span><span class="si">}</span><span class="s2">/"</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">s3_path</span><span class="p">)</span>
+</code></pre></div>
+<p>The last line printed is the path to use with the CLI in step 4.</p>
+<h3 id="3-set-the-credentials-on-your-computer">3. Set the credentials on your computer</h3>
 <p><a href="https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html">Install the AWS CLI</a>
 on your computer if it does not have it; <code>aws --version</code> shows whether it does.
-Then open a terminal and set the three values printed above. All three are
+Then open a terminal and set the three values printed in step 1. All three are
 needed, including the session token.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">macOS and Linux</label><label for="__tabbed_1_2">Windows PowerShell</label></div>
 <div class="tabbed-content">
@@ -4486,22 +4526,24 @@ needed, including the session token.</p>
 </div>
 </div>
 <p>The values apply to that terminal window only, and are gone when you close it.</p>
-<h3 id="3-download-your-data">3. Download your data</h3>
+<h3 id="4-download-your-data">4. Download your data</h3>
 <p>In the same terminal, list your data, then download a folder or a single file.
-Replace <code>s3://BUCKET/PATH</code> with the location of your data.</p>
+Write <code>s3://</code> followed by the path printed in step 2, shown here as
+<code>BUCKET/research/projects/PROJECT_ID/</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># List what is there</span>
-aws<span class="w"> </span>s3<span class="w"> </span>ls<span class="w"> </span>s3://BUCKET/PATH/
+aws<span class="w"> </span>s3<span class="w"> </span>ls<span class="w"> </span>s3://BUCKET/research/projects/PROJECT_ID/
 
 <span class="c1"># Download a folder and everything in it</span>
-aws<span class="w"> </span>s3<span class="w"> </span>sync<span class="w"> </span>s3://BUCKET/PATH/FOLDER<span class="w"> </span>FOLDER
+aws<span class="w"> </span>s3<span class="w"> </span>sync<span class="w"> </span>s3://BUCKET/research/projects/PROJECT_ID/FOLDER<span class="w"> </span>FOLDER
 
 <span class="c1"># Download one file into the current folder</span>
-aws<span class="w"> </span>s3<span class="w"> </span>cp<span class="w"> </span>s3://BUCKET/PATH/FILE<span class="w"> </span>.
+aws<span class="w"> </span>s3<span class="w"> </span>cp<span class="w"> </span>s3://BUCKET/research/projects/PROJECT_ID/FILE<span class="w"> </span>.
 </code></pre></div>
+<p><code>FOLDER</code> and <code>FILE</code> stand for names that the first command lists.</p>
 <p><code>aws s3 sync</code> copies only files that are missing or have changed, so an
 interrupted download continues when you run it again.</p>
 <p>The credentials are temporary. If a command reports an expired token, run the
-notebook cell again and set the new values. In Python, pass the same values to
+notebook cell of step 1 again and set the new values. In Python, pass the same values to
 boto3, for example <code>boto3.client("s3", **aws_creds)</code>.</p>
 <h2 id="view-other-data-stored-on-manifold">View other data stored on Manifold</h2>
 <p>Landscape reads DegaFiles through the browser. To view other data, set

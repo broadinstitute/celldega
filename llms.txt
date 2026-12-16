@@ -72,10 +72,15 @@ Example: a tissue linked to a heatmap of cluster signatures::
 - [Installation](https://broadinstitute.github.io/celldega/getting-started/installation/): Celldega supports Python 3.11 and 3.12. Install it into the environment used by your Jupyter notebook:
 - [Visualize Your Own Data](https://broadinstitute.github.io/celldega/getting-started/your-data/): This guide follows a public 10x Genomics Xenium human pancreas dataset from the instrument's output to linked views of your own analysis: your clusters over the tissue and in a UMAP, a marker-gene dot plot, and gene-set…
 - [From Scanpy & Squidpy](https://broadinstitute.github.io/celldega/getting-started/from-scanpy/): If you already analyze single-cell or spatial data with Scanpy and Squidpy, Celldega picks up where your notebook leaves off. It reads the same AnnData: your clusters, colors, UMAP, and expression.
-- [Usage](https://broadinstitute.github.io/celldega/getting-started/usage/): Use Celldega in local or cloud notebooks, in a standalone web page, or through Celldega-App on your desktop.
 - [Desktop App](https://broadinstitute.github.io/celldega/getting-started/desktop-app/): Celldega-App lets you explore prepared spatial and single-cell data on your desktop. Open a local or remote dataset, compare a Landscape with its linked Clustergram, or inspect cell portraits in a Yearbook.
 - [Technologies](https://broadinstitute.github.io/celldega/getting-started/technologies/): Celldega utilizes a suite of complementary technologies to develop an efficient web-based analysis and visualization toolkit for spatial and single-cell data.
 - [File Formats](https://broadinstitute.github.io/celldega/getting-started/file_formats/): Celldega uses two complementary storage approaches: DegaFiles prepare spatial data for interactive rendering, and AnnData Zarr stores analysis inputs and visualization data.
+
+## Getting Started: Cloud Usage
+
+- [Cloud Usage](https://broadinstitute.github.io/celldega/getting-started/cloud-usage/): Celldega runs in cloud notebook environments as it does on your own machine.
+- [Manifold](https://broadinstitute.github.io/celldega/getting-started/cloud-usage/manifold/): Manifold.ai is an AI-powered cloud platform for life sciences research. The Broad Institute's Manifold site, broad.sc.manifold.ai, provides a Celldega environment: JupyterLab with Celldega installed.
+- [Segmentation on Terra.bio](https://broadinstitute.github.io/celldega/getting-started/cloud-usage/terra-segmentation/): The following guide assumes some familiarity with Terra, WDL, and the basics of running workflows in a cloud environment.
 
 ## Visualizations
 

@@ -440,15 +440,81 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="cloud-usage/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cloud Usage
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Cloud Usage
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="usage/" class="md-nav__link">
+      <a href="cloud-usage/manifold/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Usage
+    Manifold
   
 
     
@@ -457,6 +523,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="cloud-usage/terra-segmentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Segmentation on Terra.bio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4118,13 +4220,52 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-pre-process-your-own-data" class="md-nav__link">
+  <a href="#prepare-degafiles-from-instrument-output" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Pre-process Your Own Data
+        3. Prepare DegaFiles from instrument output
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="3. Prepare DegaFiles from instrument output">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#install-the-preprocessing-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install the preprocessing dependencies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#convert-a-sample-into-degafiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert a sample into DegaFiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#view-the-prepared-data-locally" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        View the prepared data locally
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -4144,6 +4285,67 @@
     <span class="md-ellipsis">
       
         5. Create a Clustergram
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#host-and-share-prepared-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Host and share prepared data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-to-use-celldega" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where to use Celldega
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Where to use Celldega">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#in-a-notebook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In a notebook
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#on-a-web-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On a web page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#desktop-app" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Desktop app
       
     </span>
   </a>
@@ -4414,21 +4616,62 @@ Python:</p>
 </code></pre></div>
 <p>In Jupyter, <code>dega.viz.spatial_clustergram(landscape, cgm)</code> builds the same
 linked layout; the explicit <code>jslink</code> above also works in Google Colab.</p>
-<h3 id="3-pre-process-your-own-data">3. Pre-process Your Own Data</h3>
-<p>For Xenium data (see
-<a href="your-data/">Visualize Your Own Data</a> for a complete walkthrough):</p>
+<h3 id="prepare-degafiles-from-instrument-output">3. Prepare DegaFiles from instrument output</h3>
+<p>For a spatial Landscape of your own data, start with the instrument's processed
+output bundle: cell-by-gene counts, cell positions and boundaries, transcript
+coordinates, and morphology images. Celldega arranges these into <strong>DegaFiles</strong> so
+that the browser can load the image tiles and spatial regions needed for the
+current view. <a href="your-data/">Visualize Your Own Data</a> is a complete walkthrough
+with a public Xenium dataset.</p>
+<h4 id="install-the-preprocessing-dependencies">Install the preprocessing dependencies</h4>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"celldega[pre]"</span>
+</code></pre></div>
+<p>Image preprocessing also requires a native
+<a href="https://www.libvips.org/install.html">libvips installation</a>.
+See <a href="installation/">Installation</a> for the available extras.</p>
+<h4 id="convert-a-sample-into-degafiles">Convert a sample into DegaFiles</h4>
+<p>Place your Xenium output folder at <code>data/instrument/Xenium_Sample</code>, then run:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
 
-<span class="c1"># Pre-process the Xenium sample directory into DegaFiles</span>
 <span class="n">dega</span><span class="o">.</span><span class="n">pre</span><span class="o">.</span><span class="n">main</span><span class="p">(</span>
-    <span class="n">sample</span><span class="o">=</span><span class="s2">"xenium_outs"</span><span class="p">,</span>
-    <span class="n">data_root_dir</span><span class="o">=</span><span class="s2">"/path/to"</span><span class="p">,</span>
-    <span class="n">path_dega_files</span><span class="o">=</span><span class="s2">"/path/to/output"</span><span class="p">,</span>
-    <span class="n">tile_size</span><span class="o">=</span><span class="mi">250</span>
+    <span class="n">sample</span><span class="o">=</span><span class="s2">"Xenium_Sample"</span><span class="p">,</span>
+    <span class="n">data_root_dir</span><span class="o">=</span><span class="s2">"data/instrument"</span><span class="p">,</span>
+    <span class="n">path_dega_files</span><span class="o">=</span><span class="s2">"data/DegaFiles/Xenium_Sample"</span><span class="p">,</span>
+    <span class="n">tile_size</span><span class="o">=</span><span class="mi">250</span><span class="p">,</span>
+    <span class="n">image_tile_layer</span><span class="o">=</span><span class="s2">"all"</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
+<p><code>pre.main</code> detects Xenium (including Atera) and MERSCOPE bundles. The exact
+input files depend on the instrument; see the <a href="../python/pre/api/">pre API</a>
+and <a href="../examples/brief_notebooks/Atera_Pre-process/">Atera preprocessing notebook</a>.
+The output includes a manifest, cell metadata, gene expression, image pyramids,
+and tiled transcripts and boundaries. See <a href="file_formats/#degafiles">DegaFiles</a>
+for the layout and optional row-group storage.</p>
+<p>To add a histology background to existing DegaFiles, follow the
+<a href="../python/aligned_he/">aligned H&amp;E workflow</a>. For an alternative cell
+segmentation, see the <a href="../examples/brief_notebooks/Custom_Segmentation/">custom segmentation notebook</a>.</p>
+<h4 id="view-the-prepared-data-locally">View the prepared data locally</h4>
+<p>For the individual-tile layout written above, start a file server at the
+DegaFiles directory and pass its HTTP URL to Landscape:</p>
+<div class="highlight"><pre><span></span><code><span class="n">port</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">get_local_server</span><span class="p">(</span>
+    <span class="n">file_server_root</span><span class="o">=</span><span class="s2">"data/DegaFiles/Xenium_Sample"</span>
+<span class="p">)</span>
+
+<span class="n">landscape</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Landscape</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="sa">f</span><span class="s2">"http://localhost:</span><span class="si">{</span><span class="n">port</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+    <span class="n">height</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">landscape</span>
+</code></pre></div>
+<p>Keep the notebook kernel running while this server is in use. For remote
+notebook kernels, use the environment's browser-accessible forwarded URL.
+The <a href="../examples/brief_notebooks/Landscape_Local_Server/">local server notebook</a>
+explains the working-directory and URL conventions. To view the data from
+another machine or share it, see
+<a href="#host-and-share-prepared-data">Host and share prepared data</a>.</p>
 <h3 id="4-integrate-with-anndata">4. Integrate with AnnData</h3>
-<p>Use an analyzed AnnData to supply cell annotations, cluster colors, and UMAP coordinates:</p>
+<p>Analysis and visualization preparation can run separately. Use an analyzed
+AnnData to supply cell annotations, cluster colors, and UMAP coordinates:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">anndata</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ad</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
 
@@ -4444,8 +4687,9 @@ linked layout; the explicit <code>jslink</code> above also works in Google Colab
 <span class="p">)</span>
 <span class="n">landscape</span>
 </code></pre></div>
-<p>For a single-cell Landscape, use a cell-level AnnData Zarr with a CSC
-expression layer instead of <code>base_url</code>:</p>
+<p>A single-cell UMAP/XY Landscape needs no spatial DegaFiles. Use a cell-level
+<a href="../visualizations/landscape/umap-xy/#single-cell-landscapes-from-anndata-zarr">AnnData Zarr</a>
+with a CSC expression layer instead of <code>base_url</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"counts_csc"</span><span class="p">]</span> <span class="o">=</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"counts"</span><span class="p">]</span><span class="o">.</span><span class="n">tocsc</span><span class="p">()</span>
 <span class="n">adata</span><span class="o">.</span><span class="n">write_zarr</span><span class="p">(</span><span class="s2">"cells.zarr"</span><span class="p">)</span>
 
@@ -4473,6 +4717,109 @@ viewport summaries, and neighborhood selection.</p>
 restore it with <code>dega.clust.Matrix.read_zarr("matrix.zarr")</code>. See the
 <a href="../python/clust/api/#saving-matrix-inputs-and-clustered-objects">Matrix API</a>
 for details.</p>
+<h2 id="host-and-share-prepared-data">Host and share prepared data</h2>
+<p>Upload the <strong>complete DegaFiles directory</strong>, preserving its subdirectories, and
+set <code>base_url</code> to the browser-readable HTTP(S) URL of that directory. The root
+must contain <code>landscape_parameters.json</code>. Prepared Zarr stores are likewise
+served as directories containing their metadata and chunks.</p>
+<table>
+<thead>
+<tr>
+<th>Hosting option</th>
+<th>How to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local machine</td>
+<td>Serve the directory with <code>viz.get_local_server</code>, as in <a href="#view-the-prepared-data-locally">View the prepared data locally</a>, for individual tile files. Other users need a shared host to view the same data.</td>
+</tr>
+<tr>
+<td>GitHub</td>
+<td>Use a raw-content directory URL, as in the <a href="../examples/brief_notebooks/Landscape_View_Xenium/">Xenium example</a>. Suitable for smaller prepared examples; consider <a href="https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github">GitHub's file and repository limits</a> when choosing a host.</td>
+</tr>
+<tr>
+<td>Hugging Face dataset repository</td>
+<td>Upload the prepared files and use a <code>https://huggingface.co/datasets/ORG/REPO/resolve/REVISION/FOLDER</code> URL. See <a href="https://huggingface.co/docs/hub/datasets-adding">uploading datasets</a>, our <a href="https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/tree/main">supporting data</a>, and the <a href="../examples/tutorial_notebooks/Scanpy_Chromium/">PBMC notebook</a> for hosted AnnData and Matrix Zarr examples.</td>
+</tr>
+<tr>
+<td>Cloud object-storage bucket</td>
+<td>Upload under one prefix and use its HTTPS endpoint, such as an S3, Google Cloud Storage, or Azure Blob endpoint. Configure browser access and, for packed row-group files, byte-range reads. <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/enabling-cors-examples.html">S3's CORS guide</a> explains one provider's configuration.</td>
+</tr>
+<tr>
+<td>Manifold-managed storage or bucket</td>
+<td>Use a browser-readable data endpoint supported by your Manifold workbench, with the workbench's access permissions. See <a href="cloud-usage/manifold/#view-other-data-stored-on-manifold">Celldega on Manifold</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>The browser fetches the data directly. A path such as <code>s3://bucket/prefix</code> or a
+local filesystem path is not a <code>base_url</code>; use the corresponding HTTP(S)
+endpoint. Cross-origin hosts must allow requests from the notebook or web page,
+and access permissions must work for browser requests as well as Python downloads.</p>
+<p><strong>Packed row-group DegaFiles require HTTP byte-range support</strong>, including
+<code>206 Partial Content</code> responses. Celldega's local file server
+(<code>viz.get_local_server</code>) supports byte ranges from version 0.28.1; with earlier
+versions, use the individual-tile layout locally, or a range-capable host for
+packed files. See
+<a href="file_formats/#row-group-storage-mode-optional">row-group hosting requirements</a>
+and the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests">HTTP range-request guide</a>.</p>
+<p>For reproducible examples, link a fixed data revision and include the source
+dataset, license, and preparation steps with the hosted files.</p>
+<p>For example, after creating a Hugging Face dataset repository and setting up
+the <a href="https://huggingface.co/docs/huggingface_hub/en/guides/cli">Hugging Face CLI</a>,
+upload the entire prepared sample folder:</p>
+<div class="highlight"><pre><span></span><code>hf<span class="w"> </span>upload<span class="w"> </span>ORG/REPO<span class="w"> </span>data/DegaFiles/Xenium_Sample<span class="w"> </span>Xenium_Sample<span class="w"> </span>--repo-type<span class="w"> </span>dataset
+</code></pre></div>
+<p>Its Landscape URL would be
+<code>https://huggingface.co/datasets/ORG/REPO/resolve/main/Xenium_Sample</code>.
+Replace <code>main</code> with the uploaded commit ID when publishing a fixed example,
+and check the browser and range-request requirements above for your layout.</p>
+<h2 id="where-to-use-celldega">Where to use Celldega</h2>
+<p>Use Celldega in local or cloud notebooks, in a standalone web page, or
+through Celldega-App on your desktop.</p>
+<h3 id="in-a-notebook">In a notebook</h3>
+<p>Use Celldega downstream of single-cell and spatial analysis workflows, such as
+Scanpy and Squidpy, to interactively visualize the results. Bring cluster
+annotations, UMAP coordinates, gene expression, and neighborhood summaries from
+your analysis into linked Landscape, Clustergram, and Enrich widgets.</p>
+<ul>
+<li><strong>Local Jupyter</strong>: JupyterLab or Jupyter Notebook running on your own
+  machine, following <a href="installation/">Installation</a> and the
+  <a href="#quick-start">Quick Start</a> above.</li>
+<li><strong>Cloud notebook services</strong>: hosted notebook environments such as
+  <a href="https://www.manifold.ai/">Manifold.ai</a>,
+  <a href="https://colab.research.google.com/">Google Colab</a>,
+  <a href="https://marimo.io/">marimo</a>, and <a href="https://molab.marimo.io/">molab</a>.
+  Celldega installs like any other PyPI package (<code>pip install celldega</code>); widget
+  rendering depends on the service supporting the Jupyter Widgets protocol. See
+  <a href="cloud-usage/">Cloud Usage</a> for Manifold and Terra.bio.</li>
+</ul>
+<p>Two example workflows:</p>
+<ul>
+<li><strong><a href="../examples/tutorial_notebooks/Scanpy_Chromium/">Chromium PBMC: Landscape–Clustergram–Enrich</a></strong>:
+  analyze single-cell RNA-seq data with Scanpy, then explore clusters, UMAP/XY
+  landscapes, marker-gene dot plots, and gene-set enrichment in linked views.</li>
+<li><strong><a href="../examples/tutorial_notebooks/Scanpy-Squidpy_Xenium_Pancreas/">Scanpy–Squidpy Xenium Pancreas</a></strong>:
+  explore Scanpy clusters and expression patterns alongside Squidpy spatial
+  neighborhood-enrichment results using Landscapes and Clustergrams.</li>
+</ul>
+<p>See <a href="../examples/">Example Notebooks</a> for more workflows.</p>
+<h3 id="on-a-web-page">On a web page</h3>
+<p>Celldega's visualizations also run outside of a notebook entirely, as a
+stand-alone JavaScript library against publicly hosted data; see the
+<a href="../javascript/">JavaScript API</a>. The <a href="../gallery/">Gallery</a>
+is a collection of such stand-alone web pages showcasing datasets across
+technologies (Xenium, CosMx, Visium HD, and more).</p>
+<p><span id="desktop-app-alpha"></span></p>
+<h3 id="desktop-app">Desktop app</h3>
+<p><a href="desktop-app/">Celldega-App</a> opens local or remote DegaFiles and prepared
+single-cell examples. The current <a href="https://github.com/broadinstitute/celldega-app/releases/tag/v0.7.1">0.7.1 build</a>
+provides linked Landscape–Clustergram panels in one window or separate windows,
+Yearbook cell portraits, and saved Clustergrams that reopen without recomputing.
+Viewing examples and saved results needs no notebook or Python installation;
+the app can provision a matching runtime for new analyses and preprocessing.</p>
+<p><a href="https://github.com/broadinstitute/celldega-app/releases/latest">Download the latest build</a>
+or follow the <a href="desktop-app/">desktop guide with screenshots</a>.</p>
 <h2 id="try-it-online">Try It Online</h2>
 <h3 id="google-colab">Google Colab</h3>
 <p>Try Celldega in Google Colab without any installation:</p>
@@ -4494,7 +4841,8 @@ for details.</p>
 <li><a href="installation/">Installation</a> - Detailed installation instructions</li>
 <li><a href="your-data/">Visualize Your Own Data</a> - From a Xenium output bundle and a Scanpy analysis to linked views</li>
 <li><a href="from-scanpy/">From Scanpy &amp; Squidpy</a> - Explore your existing analysis and bring results back into your AnnData</li>
-<li><a href="usage/">Usage</a> - Notebook, web, and desktop options</li>
+<li><a href="cloud-usage/">Cloud Usage</a> - Celldega environments on Manifold, Terra.bio, and other cloud notebooks</li>
+<li><a href="desktop-app/">Desktop App</a> - Celldega-App for local or remote data, without a notebook</li>
 <li><a href="../visualizations/">Visualizations</a> - The control panel and each visualization's interactions</li>
 <li><a href="technologies/">Technologies</a> - Visualization and analysis foundations</li>
 <li><a href="file_formats/">File Formats</a> - DegaFiles and AnnData Zarr format guide</li>

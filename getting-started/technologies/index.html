@@ -440,15 +440,81 @@
   
   
   
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../cloud-usage/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cloud Usage
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Cloud Usage
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="../usage/" class="md-nav__link">
+      <a href="../cloud-usage/manifold/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Usage
+    Manifold
   
 
     
@@ -457,6 +523,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cloud-usage/terra-segmentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Segmentation on Terra.bio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -567,28 +669,6 @@
   
     <nav class="md-nav" aria-label="Visualization Technologies">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#terrabio" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Terra.bio
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#manifoldai" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Manifold.ai
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#jupyter-widget" class="md-nav__link">
@@ -4215,28 +4295,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#terrabio" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Terra.bio
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#manifoldai" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Manifold.ai
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#jupyter-widget" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4402,12 +4460,8 @@
 <h1 id="technologies">Technologies</h1>
 <p>Celldega utilizes a suite of complementary technologies to develop an efficient web-based analysis and visualization toolkit for spatial and single-cell data.</p>
 <h2 id="visualization-technologies">Visualization Technologies</h2>
-<p>Spatial transcriptomics (ST) datasets can be very large and difficult for researchers to analyze and visualize collaboratively. Additionally, visualization that is linked to analysis is key to extracting biological insights. To address these issues, we built the Celldega <a href="../../visualizations/"><code>viz</code></a> module to help researchers interactively visualize large ST datasets within notebook-based workflows on the cloud (e.g., Terra.bio).</p>
+<p>Spatial transcriptomics (ST) datasets can be very large and difficult for researchers to analyze and visualize collaboratively. Additionally, visualization that is linked to analysis is key to extracting biological insights. To address these issues, we built the Celldega <a href="../../visualizations/"><code>viz</code></a> module to help researchers interactively visualize large ST datasets within notebook-based workflows, including on the cloud (see <a href="../cloud-usage/">Cloud Usage</a>).</p>
 <p>The Celldega Landscape visualization method (see <a href="../../gallery/">Gallery</a>) utilizes novel vector tiling approaches to enable interactive visualization of large ST datasets in a notebook environment or as a stand-alone webpage. This approach allows Celldega to visualize larger datasets than currently available open-source tools (e.g., datasets with hundreds of millions of transcripts). We also utilize modern web image data formats (<a href="#webp">WebP</a>) to reduce the data storage burden for interactive visualization. The resulting <a href="../file_formats/#degafiles">DegaFiles</a> data format serves as a compact and highly performant visualization-specific data format.</p>
-<h3 id="terrabio">Terra.bio</h3>
-<p>Terra.bio is a cloud-based compute and data storage platform that is being developed by the <a href='https://www.broadinstitute.org/spatial-technology-platform' target='_blank'>Broad Institute of MIT and Harvard</a>. We are utilizing Terra.bio to help <a href='https://www.broadinstitute.org/spatial-technology-platform' target='_blank'>Spatial Technology Platform</a> clients access, analyze, and visualize their ST data.</p>
-<h3 id="manifoldai">Manifold.ai</h3>
-<p><a href='https://www.manifold.ai/' target='_blank'>Manifold.ai</a> is an AI-powered cloud platform for life sciences research.</p>
 <h3 id="jupyter-widget">Jupyter Widget</h3>
 <p>We utilize the Jupyter Widget ecosystem to build interactive spatial and data visualizations that enable users to perform two way communication between JavaScript (front-end) and Python (back-end). We are utilizing the <a href='https://anywidget.dev/' target='_blank'>AnyWidget</a> implementation to build our custom widgets.</p>
 <h3 id="deckgl">Deck.gl</h3>

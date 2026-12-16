@@ -205,6 +205,13 @@ Additional maintenance:
 - [ ] Add a tested Manifold workspace/bucket walkthrough when the exact endpoint
   and access setup are available. The linked Manifold article establishes the
   deployment use case, not a step-by-step bucket configuration.
+- [ ] Extend the [Manifold page](../docs/getting-started/cloud-usage/manifold.md)
+  under Getting Started → Cloud Usage. It covers creating a Celldega
+  environment, finding and running the prepared notebook, updating Celldega,
+  and getting temporary AWS credentials to download data to a local computer.
+  Still to add: where a user finds the S3 location of their data (the download
+  command uses a placeholder), and how the workbenches are set up. Test the
+  download command from outside Manifold.
 - [ ] Consider naming the gallery category “Single-cell and multi-omics” now that
   it includes Tabula Sapiens, while keeping gallery and navigation order aligned.
 

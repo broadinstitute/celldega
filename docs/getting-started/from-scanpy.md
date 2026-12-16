@@ -173,6 +173,6 @@ storage model.
   `adata.layers["counts_csc"]`.
 - **Remote notebooks and `localhost`.** A local file server runs where the
   kernel runs. On a remote kernel, use a URL your browser can reach, or host the
-  data; see [Usage](usage/index.md#3-view-the-prepared-data-locally).
+  data; see [View the prepared data locally](index.md#view-the-prepared-data-locally).
 - **Google Colab.** Link widgets with `ipywidgets.jslink` and display them in an
   `HBox`, as in the [Quick Start](index.md#2-explore-a-public-xenium-dataset).

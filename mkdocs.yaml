@@ -62,7 +62,10 @@ nav:
       - Installation: getting-started/installation.md
       - Visualize Your Own Data: getting-started/your-data.md
       - From Scanpy & Squidpy: getting-started/from-scanpy.md
-      - Usage: getting-started/usage/index.md
+      - Cloud Usage:
+          - getting-started/cloud-usage/index.md
+          - Manifold: getting-started/cloud-usage/manifold.md
+          - Segmentation on Terra.bio: getting-started/cloud-usage/terra-segmentation.md
       - Desktop App: getting-started/desktop-app.md
       - Technologies: getting-started/technologies/index.md
       - File Formats: getting-started/file_formats.md

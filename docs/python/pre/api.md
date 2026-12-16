@@ -54,7 +54,7 @@ Single-cell `AnnData` needs no pre-processing: `Landscape(zarr_url=...)` reads a
 AnnData Zarr store directly.
 
 Prepare instrument output for Landscape with the
-[DegaFiles preparation and hosting guide](../../getting-started/usage/index.md#prepare-degafiles-from-instrument-output).
+[DegaFiles preparation and hosting guide](../../getting-started/index.md#prepare-degafiles-from-instrument-output).
 
 See [Add aligned H&E to DegaFiles](../aligned_he.md) for importing an optional
 histology background into Landscape and Yearbook.

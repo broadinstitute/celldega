@@ -31,6 +31,77 @@ untracked local draft. The two Broad–Allen mouse-brain notebooks have been
 restored from the published documentation, retaining their saved outputs.
 Development notebooks should be promoted selectively, rather than all rerun.
 
+## Update, 2026-12-16: listed notebooks rerun on 0.30.0
+
+The listed example notebooks were re-executed in a clean environment
+(`uv venv`; `celldega==0.30.0` from PyPI with Scanpy 1.11.5, Squidpy 1.8.4,
+AnnData 0.12; `CELLDEGA_ESM_VERSION=0.30.0`;
+`--ExecutePreprocessor.kernel_name=python3`), so this section supersedes the
+version pins in the refresh queue below. Copies of every notebook as it was
+before are in `notebooks/backup_docs_examples_2026-12-16/` (not tracked).
+
+Of the 30 listed notebooks, 24 now save widgets that load the 0.30.0 front end,
+with no embedded bundle and every view's state saved:
+
+- **Tutorials:** Atera kidney, Atera hippocampus, breast cancer and colorectal
+  cancer Landscape-Matrix, Visium HD CRC, Scanpy-Squidpy Xenium pancreas, the
+  new Xenium colorectal cancer cohort, Broad-Allen visualization, Chromium PBMC,
+  Tabula Sapiens.
+- **Brief notebooks:** Landscape View Xenium, Landscape from a Local Server,
+  CellCloud Thick MERFISH, Landscape-Heatmap Visium-HD, Custom Segmentation
+  (its Landscape only, see below), the three Atera kidney reviews, gradient
+  neighborhoods, hexagonal niches, the three collection notebooks, the Clerk
+  case.
+
+Source changes made for the reruns:
+
+- **Atera kidney:** four widgets had `widget._esm = <the local bundle>` to carry
+  a fix from a branch; removed, since 0.30.0 has it (file 81.5 MB to 38.3 MB,
+  page 72 MB to 27 MB).
+- **Broad-Allen visualization:** its four pins moved from `0.28.0a5` /
+  `0.28.0-alpha.5` to `0.30.0`. Its `%pip install` cell is left unexecuted: run
+  in the docs environment it records local folders in its output.
+- **Chromium PBMC:** its kernel was `dega` (a local environment); now `python3`.
+- **CellCloud Thick MERFISH, Landscape-Heatmap Visium-HD:** development setup
+  removed (`CELLDEGA_LOCAL_ESM`, `ANYWIDGET_HMR`, autoreload).
+- **Custom Segmentation:** only the import and Landscape cells were run (in a
+  scratch notebook) and their outputs and widget state put back; the
+  pre-processing output is from the original run, and the notebook says so.
+  This closes the missing widget state; the inputs are still not hosted.
+- **Scanpy-Squidpy Xenium pancreas:** still reads a Xenium bundle from
+  `notebooks/data/xenium_data/` and writes an `.h5ad` beside it, so it runs only
+  in a checkout that has the bundle.
+
+Not rerun, and why:
+
+| Notebook | State | What it needs |
+| --- | --- | --- |
+| Atera Breast Cancer Landscape-Clustergram | Saved widgets pin 0.26.1 | A machine with room for its download (about 5 GB) |
+| Atera Breast Cancer Neighborhood Exploration | Saved widgets pin 0.26.0 | The processed AnnData the notebook above writes |
+| UMAP-Cluster Pancreas Xenium | Embedded bundle; uses `dega.clust.hc`, `dega.viz.Matrix` and `dega.viz.landscape_matrix`, which no longer exist | A rewrite, or retiring it: its intro now points to the current notebooks |
+| Broad-Allen preprocessing and alignment | No widgets; text says Celldega 0.29 | Not attempted: a long alignment of 3.8 million cells. Nothing in it loads a front end, so no saved state is out of date |
+| Atera Pre-process | A recipe, never executed | An Atera output bundle |
+| Atera Pre-process with H&E | A recipe, no widgets | An Atera output bundle and a larger machine |
+
+To rerun one notebook:
+
+```bash
+cd docs/examples
+CELLDEGA_ESM_VERSION=0.30.0 jupyter nbconvert --to notebook --execute --inplace \
+  --ExecutePreprocessor.timeout=3600 --ExecutePreprocessor.iopub_timeout=240 \
+  --ExecutePreprocessor.kernel_name=python3 tutorial_notebooks/<notebook>.ipynb
+```
+
+Then rebuild the docs and re-capture its card image
+(`python scripts/docs_screenshots/example_cards.py <notebook name>`).
+
+Still to publish: the cohort tutorial reads
+`Xenium_V1_Human_Colon_Cancer_P1-P2-P5/Xenium_V1_Human_Colon_Cancer_P1-P2-P5.h5ad`
+from Celldega Supporting Data on Hugging Face. The file, a README and the
+script that made it are staged in
+`data/hf_upload/Xenium_V1_Human_Colon_Cancer_P1-P2-P5/` (not tracked); until
+they are uploaded, the notebook's download cell fails for readers.
+
 ## Do these first
 
 1. [ ] Repair and rerun **Custom Segmentation**: its saved widget output has no

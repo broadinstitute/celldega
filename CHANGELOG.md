@@ -31,6 +31,43 @@ All notable changes to Celldega are documented here. This project follows
 - **Snapshots** have their own page. Pins and the comparison of group
   landscapes and multiverse Yearbooks are now in the Landscape guide, and the
   Landscape and Yearbook guides start with their demos.
+- **Spatial cohort tutorial:** a new notebook shows three Xenium colorectal
+  cancer sections, clustered together, in one linked view: a group landscape
+  colored by the shared clusters, a Clustergram of their marker genes with a
+  bar marking the clusters found in one patient, and Enrich. Its AnnData is
+  read from Hugging Face, and it ends with what to change for another cohort.
+- **Example Notebooks page:** now a gallery by topic, with a card, a line of
+  description and an image for each notebook. The cohort tutorial has its own
+  group, Spatial cohorts, and the brief notebooks are grouped (Landscapes,
+  Preparing data, Reviewing cells in a Yearbook, Neighborhoods, Collections,
+  Clerk) on the page and in the navigation.
+- **Notebooks for AI agents:** each example notebook's page links a plain-text
+  copy (`index.html.md` beside the page: the notebook's text, code and short
+  outputs, a few kilobytes instead of tens of megabytes, with absolute links),
+  and `llms.txt` lists the notebooks by those copies, each described by its
+  card on the Example Notebooks page. That page explains how to adapt a
+  notebook to your data, with or without an agent, and
+  `python scripts/notebook_markdown.py <notebook>` prints the copy in a
+  checkout. The Chromium PBMC, Landscape View Xenium and three Atera
+  Landscape-Matrix notebooks end with a "Use your own data" section, and
+  Landscape View Xenium, Custom Segmentation and UMAP-Cluster Pancreas Xenium
+  start by saying what they show.
+- **Example notebooks re-executed with Celldega 0.30.0** in a clean
+  environment, so their saved widgets load the 0.30.0 front end: the Atera
+  kidney, hippocampus, breast cancer and colorectal cancer tutorials, Visium HD
+  colorectal cancer, Scanpy-Squidpy Xenium pancreas, the Broad-Allen mouse brain
+  visualization, Chromium PBMC, Tabula Sapiens, and the brief notebooks on
+  Landscapes, kidney cell reviews, gradient neighborhoods, the Clerk case and
+  collections. The Atera kidney tutorial no longer embeds a copy of the
+  JavaScript bundle in four of its widgets, which roughly halves its page.
+  CellCloud Thick MERFISH and Landscape-Heatmap Visium-HD no longer carry
+  development-only setup, and Custom Segmentation now shows its Landscape
+  (its saved output had no widget state).
+- **Desktop App:** the page covers Celldega-App 0.8.0, which uses Celldega
+  0.30.0: the guided demo on its start screen, the Clerk case and group
+  landscape examples, and Ask Clerk, with what Clerk needs and what a question
+  sends. The Clerk guide and its hosting notes say that the app now hosts
+  Clerk.
 
 ## [0.30.0] - 2026-12-15
 

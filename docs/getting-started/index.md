@@ -400,11 +400,14 @@ technologies (Xenium, CosMx, Visium HD, and more).
 ### Desktop app
 
 [Celldega-App](desktop-app.md) opens local or remote DegaFiles and prepared
-single-cell examples. The current [0.7.1 build](https://github.com/broadinstitute/celldega-app/releases/tag/v0.7.1)
+single-cell examples. The current [0.8.0 build](https://github.com/broadinstitute/celldega-app/releases/tag/v0.8.0)
 provides linked Landscape–Clustergram panels in one window or separate windows,
 Yearbook cell portraits, and saved Clustergrams that reopen without recomputing.
+Its start screen plays a guided demo of a Landscape, and **Ask Clerk** opens
+[Clerk](desktop-app.md#ask-clerk) beside the views.
 Viewing examples and saved results needs no notebook or Python installation;
-the app can provision a matching runtime for new analyses and preprocessing.
+the app can provision a matching runtime for new analyses, preprocessing and
+Clerk.
 
 [Download the latest build](https://github.com/broadinstitute/celldega-app/releases/latest)
 or follow the [desktop guide with screenshots](desktop-app.md).

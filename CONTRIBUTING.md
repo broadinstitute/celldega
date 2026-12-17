@@ -196,6 +196,43 @@ Notes:
 - These notebooks are matched by the `*.ipynb` rule in `.gitignore`, so commit a
   new one explicitly with `git add -f docs/examples/.../YourNotebook.ipynb`.
 
+### Writing an example notebook that others can adapt
+
+A reader, or an AI agent working for one, should be able to point an example at
+their own data without reading all of it:
+
+- **Say what it shows first.** Start with a title and a paragraph on what the
+  notebook shows, not with a version note or a bare link: they open its
+  plain-text copy, which is what an agent reads.
+- **Put every input in the first code cell**, as named constants: the DegaFiles
+  URLs, the AnnData and the `obs` columns. Read hosted data (GitHub, Hugging
+  Face), cached in the system temp folder; no paths into a checkout.
+- **Check the version** there too (`celldega>=<the release the notebook needs>`).
+- **End with a "Use your own data" section**: a table of what to change, and what
+  the data needs (cell names, columns, units). See
+  `docs/examples/tutorial_notebooks/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.ipynb`.
+- **Add its card** to `docs/examples/index.md`, with its image:
+  add the notebook to `CARDS` in `scripts/docs_screenshots/example_cards.py`,
+  build the docs, and run that script (its docstring has the commands). The
+  card's line of description is also the notebook's description in `llms.txt`.
+- **Leave out what only your machine has**: no `%pip install` cell (its output
+  records your folders), no `CELLDEGA_LOCAL_ESM`, `ANYWIDGET_HMR` or
+  `widget._esm = ...` (each embeds a copy of the bundle, about 12 MB a widget),
+  and a `python3` kernel, not one named after your environment.
+
+Execute docs notebooks in a clean environment with the published release
+(`uv venv`, then `uv pip install celldega==<version> scanpy squidpy nbconvert
+ipykernel`), not the development checkout, so the notebook is tested as a reader
+will run it. Add `--ExecutePreprocessor.kernel_name=python3` to the `nbconvert`
+command: without it a notebook runs in the kernel it names, which may be
+another environment.
+
+Each built notebook page also gets a plain-text copy for AI agents,
+`<page URL>index.html.md`, written by `scripts/notebook_markdown.py` (its text,
+code and short text outputs, without widget state). `llms.txt` links those
+copies. To read a notebook in a checkout, run
+`python scripts/notebook_markdown.py <notebook.ipynb>`.
+
 ### Sharing an unlisted example
 
 To share a work-in-progress notebook without listing it in the documentation:

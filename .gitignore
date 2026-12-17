@@ -34,6 +34,7 @@ dist
 !docs/examples/tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Align.ipynb
 !docs/examples/tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz.ipynb
 !docs/examples/tutorial_notebooks/Xenium_Aligned_HE.ipynb
+!docs/examples/tutorial_notebooks/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.ipynb
 .cache
 site
 secret_*

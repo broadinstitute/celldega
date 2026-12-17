@@ -3,7 +3,8 @@
 `celldega.clerk.run_turn` implements the bounded interpretation/evidence loop without
 widget traits, a browser transport or a model client. It consumes an initial model
 reply and yields plain-data events. The notebook's `Clerk._work` is one adapter;
-celldega-app can provide another using its renderer and Python worker.
+Celldega-App 0.8.0 is another, running the loop in a Python process beside its
+renderer (see [celldega-app integration points](#celldega-app-integration-points)).
 
 The POC scope is: explain the current view, inspect evidence, show a cited view, return
 to the user's saved view, export and reopen. Reports, the saved-view schema and the
@@ -72,22 +73,41 @@ A host that checks requests the way the notebook's Clerk does can reuse its piec
 
 ## celldega-app integration points
 
-The current sibling app has an Electron main-process `obs_app`, scoped window IDs,
-renderer-held visualization instances and a persistent Python worker using JSON lines.
-Use those boundaries rather than embedding notebook widgets:
+[Celldega-App](../../getting-started/desktop-app.md#ask-clerk) hosts this workflow
+from version 0.8.0, which pins Celldega 0.30.0 for both JavaScript and Python. Its
+**Ask Clerk** keeps the three parts of Clerk in three places:
 
-1. Update the pinned JS dependency and managed Python lock together to a release
-   containing these APIs. The inspected app currently pins Celldega 0.24.2 and uses
-   older low-level rendering entry points; this branch is not a drop-in app update.
+- **The panel** is Celldega's own, drawn by `celldega.render_clerk` on a model that the
+  renderer provides. Evidence links in a conversation are followed in the renderer.
+- **The workflow** (`run_turn`, with its prompts, lookups and checks) runs in a Python
+  host process, one per window, speaking JSON lines. Model calls go through the `claude`
+  command-line tool.
+- **The views** stay in the window. When the host needs one (a screenshot and state to
+  send, or a change Clerk asked for), it sends a request that the renderer carries out
+  with the view's `snapshot` or `apply_state`.
+
+A host's events go only to the window that owns it. They carry screenshots, so they
+never pass through `obs_app`, the app's channel between windows. The app's README
+describes the arrangement under
+[Clerk asked live](https://github.com/broadinstitute/celldega-app/blob/v0.8.0/README.md#clerk-asked-live).
+
+The app has an Electron main-process `obs_app`, scoped window IDs, renderer-held
+visualization instances and Python processes that speak JSON lines. The points below
+are the guidance its integration was planned from. They apply to any application
+that hosts the workflow with those boundaries rather than embedding notebook widgets:
+
+1. Pin the JS dependency and the managed Python lock together to one release
+   containing these APIs.
 2. Keep each live visualization in the renderer's registry, addressed by `window_id`.
    Main routes requests carrying `request_id`, `window_id` and `scope_id`; validate the
    current scope for every request because a window can change datasets.
 3. Dispatch only supported operations to `get_state`, `apply_state`, `snapshot` and
    `restore_snapshot`. Return completion/errors with the same request ID. Save/export
    remains a JS feature and should not require installing the Python runtime.
-4. For Clerk, keep a workflow in the existing Python worker. Route its `apply` and
-   `observe` requests to the renderer through main; route `follow_up` to the selected
-   model backend. Keep images out of the globally broadcast `obs_app` channels.
+4. For Clerk, keep the workflow in a Python process (the app runs one host per
+   window). Route its `apply` and `observe` requests to the renderer through main;
+   route `follow_up` to the selected model backend. Keep images out of the globally
+   broadcast `obs_app` channels.
 5. Bind a proposed action to the evidence's data identity. For example, use
    `restore_snapshot({...evidenceSnapshot, state: proposedChanges})` to validate the
    dataset before applying the proposed settings. Capture the resulting view again;
@@ -100,5 +120,4 @@ Use those boundaries rather than embedding notebook widgets:
 The standalone JS example exercises the renderer boundary without Electron. Engine
 unit tests exercise a host without widgets or model credentials. An app integration
 should additionally test window closure, cancellation, dataset switching during an
-action, and responses arriving after a view is replaced. No celldega-app files are
-changed by this branch.
+action, and responses arriving after a view is replaced.

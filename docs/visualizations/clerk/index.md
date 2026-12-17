@@ -28,6 +28,11 @@ To see a saved case, open the [Clerk gallery page](../../gallery/gallery_clerk_a
 which needs no Python, or reopen the same case in the
 [Clerk case notebook](../../examples/brief_notebooks/Atera_Kidney_Clerk_Case.ipynb).
 
+This guide covers Clerk in a notebook. Clerk is also in
+[Celldega-App](../../getting-started/desktop-app.md#ask-clerk) from version 0.8.0,
+where **Ask Clerk** opens it beside a Landscape or a Clustergram. The app does not
+have everything described here yet; its page lists what is missing.
+
 ## What Clerk can do
 
 - **Read the visualizations.** With each question, Clerk receives what the linked

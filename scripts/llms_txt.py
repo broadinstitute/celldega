@@ -3,6 +3,10 @@
 The intro is the ``celldega`` package docstring, and each page in the nav is
 listed with its first paragraph as a description, so both stay in sync with
 the docs. Pages left out of the nav (unlisted pages) are left out here too.
+An example notebook is listed by its Markdown copy (see
+``scripts/notebook_markdown.py``), since its page is too large to read, and
+described by its card on the Example Notebooks page, which says what the
+notebook shows.
 """
 
 import ast
@@ -13,6 +17,8 @@ import re
 
 DEFAULT_SITE_URL = "https://broadinstitute.github.io/celldega/"
 MAX_SUMMARY = 220
+#: The Markdown copy of a notebook, beside its built page (scripts/notebook_markdown.py).
+NOTEBOOK_MARKDOWN = "index.html.md"
 
 
 def _package_docstring(config) -> str:
@@ -107,6 +113,26 @@ def _summary(path: Path) -> str:
         return ""
 
 
+#: A card of the Example Notebooks page: a bold link to the notebook, then one line about it.
+EXAMPLE_CARD = re.compile(
+    r"^-\s+\*\*\[[^\]]+\]\(([^)\s]+\.ipynb)\)\*\*[ \t]*\n\s*\n[ \t]+(\S.*)$", flags=re.M
+)
+
+
+def _card_summaries(docs_dir: Path, page: str = "examples/index.md") -> dict[str, str]:
+    """Each example notebook's one-line description, by its path under the docs folder."""
+    try:
+        text = (docs_dir / page).read_text()
+    except OSError:
+        return {}
+    folder = Path(page).parent
+    return {
+        (folder / target).as_posix(): _plain(line)
+        for target, line in EXAMPLE_CARD.findall(text)
+        if not line.lstrip().startswith(("[", "!", "<"))
+    }
+
+
 SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 
 
@@ -136,12 +162,18 @@ def _sections(nav, config, site_url):
     """Yield (section title, [list lines]) for the nav, one section per nav group."""
     docs_dir = Path(config.docs_dir)
     use_directory_urls = config.use_directory_urls
+    cards = _card_summaries(docs_dir)
 
     def entry(title, target):
         if re.match(r"https?://", target):
             return f"- [{title}]({target})"
-        summary = _summary(docs_dir / target)
+        summary = cards.get(target) or _summary(docs_dir / target)
         url = _page_url(target, site_url, use_directory_urls)
+        if target.endswith(".ipynb") and use_directory_urls:
+            # A notebook's page holds its widgets' saved state, megabytes of it.
+            # Link the Markdown copy that scripts/notebook_markdown.py writes.
+            note = f"{summary} " if summary else ""
+            return f"- [{title}]({url}{NOTEBOOK_MARKDOWN}): {note}Rendered with its widgets: {url}"
         return f"- [{title}]({url})" + (f": {summary}" if summary else "")
 
     def walk(items, section):

@@ -69,6 +69,10 @@ Python tests on 3.11 and 3.12.
   widget state saved in the `.ipynb`; see "Rendering Docs Notebooks" in
   CONTRIBUTING.md for the `nbconvert` command. `*.ipynb` is gitignored, so
   allowlist a new docs notebook in `.gitignore` or `git add -f` it.
+- **Docs notebooks are too large to open.** Each saves its widgets' state, tens
+  of megabytes. Read one with `python scripts/notebook_markdown.py <notebook>`,
+  which prints its text, code and short outputs. The built docs put the same
+  copy at `<page URL>index.html.md`, and `llms.txt` links those copies.
 - **Unlisted pages** are listed under `not_in_nav` in `mkdocs.yaml`; the
   `scripts/unlisted_docs.py` hook marks them as work in progress.
 - **`data/` folders are gitignored.** Example data is downloaded or hosted (for

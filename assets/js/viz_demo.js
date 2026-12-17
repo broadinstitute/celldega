@@ -192,6 +192,9 @@ const pointer = (type) =>
  * @param {{left?: number, top?: number, right?: number, bottom?: number}}
  *   [options.inset] - The part of the canvas the button is centered on and
  *   captions sit in, as margins in px (a Clustergram's labels and dendrograms).
+ * @param {{left?: number, top?: number, right?: number, bottom?: number}}
+ *   [options.caption_inset] - Other margins for the captions alone, where they
+ *   would hide what they are about (the button stays centered on `inset`).
  * @param {number} [options.caption_size=26] - Caption font size in px.
  * @param {number} [options.pace=1] - Stretches the script's waits, captions,
  *   camera moves and drags (2 plays it at half speed).
@@ -211,10 +214,19 @@ export const add_demo = (
   el,
   viz,
   script,
-  { inset = {}, caption_size = CAPTION_SIZE, pace = 1, frame = null } = {}
+  {
+    inset = {},
+    caption_inset = inset,
+    caption_size = CAPTION_SIZE,
+    pace = 1,
+    frame = null,
+  } = {}
 ) => {
   if (getComputedStyle(el).position === 'static')
     el.style.position = 'relative';
+  // The demo's parts stack over the visualization and nothing else: scrolled
+  // up the page, the play button passes under the page's header, not over it.
+  el.style.isolation = 'isolate';
   const steps = (Array.isArray(script) ? script : [script]).map((step) =>
     typeof step === 'function' ? { topic: '', run: step } : step
   );
@@ -385,14 +397,14 @@ export const add_demo = (
       height: view.height,
     };
   };
-  // The area of the view: the canvas, less the inset.
-  const area = () => {
+  // The area of the view: the canvas, less the inset (or other margins).
+  const area = (margins = inset) => {
     const view = canvas_box();
     return {
-      left: view.left + (inset.left || 0),
-      top: view.top + (inset.top || 0),
-      width: view.width - (inset.left || 0) - (inset.right || 0),
-      height: view.height - (inset.top || 0) - (inset.bottom || 0),
+      left: view.left + (margins.left || 0),
+      top: view.top + (margins.top || 0),
+      width: view.width - (margins.left || 0) - (margins.right || 0),
+      height: view.height - (margins.top || 0) - (margins.bottom || 0),
     };
   };
   // The bar after a demo: its timeline shows while the pointer is on the bar,
@@ -706,7 +718,7 @@ export const add_demo = (
     return lines;
   };
   const write = (text) => {
-    const { left, top, width } = area();
+    const { left, top, width } = area(caption_inset);
     caption.replaceChildren();
     // Smaller in a narrow view, and wrapped to it.
     const size = Math.round(

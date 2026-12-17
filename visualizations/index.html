@@ -199,6 +199,8 @@
           
             
               
+                
+              
               <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
                 <div class="md-sidebar__scrollwrap">
                   <div class="md-sidebar__inner">
@@ -666,6 +668,8 @@
       
         
           
+        
+      
         
       
         
@@ -1169,6 +1173,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -1186,7 +1218,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1208,14 +1240,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4062,7 +4094,9 @@
             
             
               
-              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" hidden>
                 <div class="md-sidebar__scrollwrap">
                   <div class="md-sidebar__inner">
                     
@@ -4081,17 +4115,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#video-tutorial" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Video tutorial
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#spatial" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4099,23 +4122,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Spatial visualizations">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#group-landscapes-and-portraits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Group landscapes and multiverse Yearbooks
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4145,7 +4151,18 @@
   <a href="#linked-visualization" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Linked Visualization
+        Linked visualizations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#demos" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Guided demos
       
     </span>
   </a>
@@ -4156,7 +4173,7 @@
   <a href="#the-control-panel" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The control panel
+        Common control panel
       
     </span>
   </a>
@@ -4194,45 +4211,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Snapshots">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#why-snapshots-annotating-what-you-find" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why Snapshots: annotating what you find
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#postcards-in-a-notebook" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Postcards in a notebook
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#pins-points-of-interest" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pins: points of interest
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -4249,6 +4227,8 @@
               <article class="md-content__inner md-typeset">
                 
                   
+  
+
 
 
   
@@ -4256,139 +4236,123 @@
 
 
 <h1 id="visualizations">Visualizations</h1>
-<p>Celldega's interactive views help you explore where cells are, how gene
-expression varies, and which biological processes distinguish a group.
-Use linked views to move between tissue context, expression patterns, and
-gene-set interpretation.</p>
-<p>For desktop viewing, try <a href="../getting-started/desktop-app/">Celldega-App</a>,
-with linked Landscape–Clustergram panels, Yearbook cell portraits, and saved
-Clustergrams. <a href="https://github.com/broadinstitute/celldega-app/releases/latest">Download the latest build</a>
-or see the <a href="../getting-started/desktop-app/">desktop guide and screenshots</a>.</p>
-<h2 id="video-tutorial">Video tutorial</h2>
-<p>This narrated walkthrough links a Landscape, Clustergram, and Enrich to explore
-a Visium HD human colorectal cancer dataset. Follow along in the
-<a href="../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich/">Visium HD Human CRC Landscape-Clustergram-Enrich</a>
-notebook.</p>
+<p><span id="video-tutorial"></span></p>
+<div class="viz-intro-video">
 <div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; max-width: 100%;">
     <iframe src="https://www.youtube.com/embed/IjGsIykVIUE" title="Landscape, Clustergram, and Enrich tutorial in Celldega" loading="lazy" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0;" allowfullscreen></iframe>
 </div>
+</div>
 
+<p>Celldega's interactive visualizations show where cells are, how gene expression
+varies across them, and what the genes that distinguish a group mean. Linked
+together, a click in one changes what the others show. The video walks through
+a linked Landscape, Clustergram, and Enrich on a Visium HD human colorectal
+cancer dataset; follow along in its
+<a href="../examples/tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich/">notebook</a>.</p>
+<p>Each visualization below links to its guide, and the live views on this page
+have a <strong>play button</strong> that starts a <a href="#demos">guided demo</a>. For desktop
+viewing, try <a href="../getting-started/desktop-app/">Celldega-App</a>.</p>
 <h2 id="spatial">Spatial visualizations</h2>
-<p>Explore cells and neighborhoods in <strong>physical space</strong> (x/y, and sometimes z)
-across a tissue section, or compare cells in a low dimensional embedding
-landscape (UMAP/XY).</p>
+<p>Explore cells and neighborhoods in tissue, in 3D, or in an embedding such as a
+UMAP.</p>
+<p><strong>Landscape demo.</strong> A whole-transcriptome kidney section. Press the play button
+for a guided demo, or click the view to explore it yourself.</p>
+<div class="viz-preview" data-wheel-gate>
+  <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
+  <div id="preview-landscape"></div>
+</div>
+
 <ul>
-<li><strong><a href="landscape/">Landscape</a></strong>: Where are cell types in the tissue, and
-  which cells express a gene? Explore cells, transcripts, images, and
-  neighborhoods over tissue, or switch to UMAP and gene-expression XY views.</li>
-<li><strong><a href="yearbook/">Yearbook</a></strong>: What do individual cells look like? Compare a
-  grid of cell portraits, each centered on one cell from the same spatial
-  dataset, and mark cells for review. Its portraits can also show whole
-  datasets: a multiverse Yearbook views one dataset across a multiverse of
-  analysis approaches, such as clusterings or spatial domains, and portraits
-  of datasets compare a cohort.</li>
-<li><strong><a href="cell-cloud/">CellCloud</a></strong>: How are cells arranged in 3D? Explore thick
-  tissue and aligned serial sections.</li>
-<li><strong><a href="neighborhood-cloud/">NeighborhoodCloud</a></strong>: How do tissue neighborhoods
-  extend across slices? Explore neighborhoods and their cells in 3D.</li>
+<li><strong><a href="landscape/">Landscape</a></strong>: where are the cell types in the tissue,
+  and which cells express a gene?</li>
+<li><strong><a href="yearbook/">Yearbook</a></strong>: what do individual cells look like, side by
+  side? It also compares whole datasets.</li>
+<li><strong><a href="cell-cloud/">CellCloud</a></strong>: how are cells arranged in 3D, in thick tissue
+  or aligned serial sections?</li>
+<li><strong><a href="neighborhood-cloud/">NeighborhoodCloud</a></strong>: how do tissue neighborhoods
+  extend across slices?</li>
 </ul>
-<h3 id="group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</h3>
-<p>A <strong>Landscape</strong> is one view, under one camera. A <strong>Yearbook</strong> is a page of
-portraits: a view for each subject, side by side. Either one can show one
-dataset across a multiverse of analysis approaches (the results of different
-algorithms or parameters), or several datasets with one result:</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th>One dataset, a multiverse of results</th>
-<th>Several datasets, one result</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Landscape</strong></td>
-<td>One view of the dataset. Give the results as <code>cell_attr</code> and switch between them with the attribute menu under <strong>CELL</strong>.</td>
-<td>A <strong>group landscape</strong>: the datasets side by side in one view (<code>grid</code>). Zoom in on one to bring it into focus.</td>
-</tr>
-<tr>
-<td><strong>Yearbook</strong>, portraits</td>
-<td>A <strong>multiverse Yearbook</strong>: a portrait per result (<code>multiverse=[...]</code>), each of the same cells.</td>
-<td>A portrait per dataset (a list of <code>base_url</code>).</td>
-</tr>
-</tbody>
-</table>
-<p>Portraits of datasets share one camera: pan or zoom one and the others follow.
-The Yearbook's original portraits are of cells: different cells of one dataset,
-each portrait centered on its own cell.</p>
-<p>Working with a cohort takes two steps. First, look across the multiverse on one
-dataset of the cohort: run several spatial-domain methods on it, for example,
-or one method with several parameters, and decide which works best, which ones
-agree, and what consensus to define from them. Then give the whole cohort the
-result you chose: run that analysis on every dataset, and compare niches,
-cell-type composition, or gene expression across the cohort.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
-
-<span class="c1"># 1. A multiverse Yearbook: the domains of three methods on one section.</span>
-<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>
-    <span class="n">base_url</span><span class="o">=</span><span class="n">section_url</span><span class="p">,</span>
-    <span class="n">adata</span><span class="o">=</span><span class="n">section</span><span class="p">,</span>
-    <span class="n">multiverse</span><span class="o">=</span><span class="p">[</span><span class="s2">"domain_a"</span><span class="p">,</span> <span class="s2">"domain_b"</span><span class="p">,</span> <span class="s2">"domain_c"</span><span class="p">],</span>
-<span class="p">)</span>
-
-<span class="c1"># 2. One result on the cohort: neighborhoods on every section, each in a</span>
-<span class="c1">#    folder of cohort_url named after it, from one AnnData whose obs names</span>
-<span class="c1">#    start with each section's name.</span>
-<span class="n">sections</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"section_1"</span><span class="p">,</span> <span class="s2">"section_2"</span><span class="p">,</span> <span class="s2">"section_3"</span><span class="p">]</span>
-<span class="n">landscape</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Landscape</span><span class="p">(</span>  <span class="c1"># a group landscape</span>
-    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
-    <span class="n">datasets</span><span class="o">=</span><span class="n">sections</span><span class="p">,</span>
-    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
-    <span class="n">cluster_attr</span><span class="o">=</span><span class="s2">"neighborhood"</span><span class="p">,</span>
-    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">grid</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>  <span class="c1"># a portrait per section</span>
-    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
-    <span class="n">datasets</span><span class="o">=</span><span class="n">sections</span><span class="p">,</span>
-    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
-    <span class="n">color</span><span class="o">=</span><span class="s2">"neighborhood"</span><span class="p">,</span>
-    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<span class="p">)</span>
-</code></pre></div>
 <h2 id="data">Data visualizations</h2>
 <p>Compare measured values across cells, clusters, neighborhoods, or samples.</p>
+<p><strong>Clustergram demo.</strong> The top marker genes of 180 Tabula Sapiens cell types, as
+a dot plot. Press the play button for a guided demo, or click the view to
+explore it yourself. Data: Tabula Sapiens Consortium, via
+<a href="https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5">CZ CELLxGENE Discover</a>
+· <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+<div class="viz-preview" data-wheel-gate>
+  <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
+  <div id="preview-clustergram"></div>
+</div>
+
 <ul>
-<li><strong><a href="clustergram/">Clustergram</a></strong>: Which genes distinguish each cell group,
-  and which groups are most alike? Find expression patterns in a clustered
-  heatmap or dot plot, with dendrograms and gene/metadata labels.</li>
-<li><strong><a href="composition/">Composition</a></strong>: How do cell-type proportions differ
-  across samples, regions, or neighborhoods?</li>
+<li><strong><a href="clustergram/">Clustergram</a></strong>: which genes distinguish each cell group,
+  and which groups are most alike?</li>
+<li><strong><a href="composition/">Composition</a></strong>: how do cell-type proportions differ across
+  samples, regions, or neighborhoods?</li>
 </ul>
 <h2 id="info">Information visualization</h2>
-<p>Interpret the genes that distinguish a selected group.</p>
+<p>Interpret what you find: the genes that distinguish a group, or the views
+themselves.</p>
+<p><strong>Enrich demo.</strong> Genes of kidney podocytes, looked up in a cell-type library
+through <a href="https://maayanlab.cloud/Enrichr/">Enrichr</a>. Press the play button for a
+guided demo, or click a term or a gene.</p>
+<div class="viz-preview viz-preview-narrow" data-wheel-gate>
+  <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
+  <div id="preview-enrich"></div>
+</div>
+
 <ul>
-<li><strong><a href="enrich/">Enrich</a></strong>: Which biological processes or cell types are
-  associated with a set of genes? Explore gene-set enrichment against public
-  libraries through Enrichr.</li>
+<li><strong><a href="enrich/">Enrich</a></strong>: which biological processes or cell types are
+  associated with a set of genes?</li>
+<li><strong><a href="clerk/">Clerk</a></strong>: what do the visualizations you have linked show?
+  An experimental AI tool for exploring and interpreting them.</li>
 </ul>
-<h2 id="linked-visualization">Linked Visualization</h2>
-<p>Connect views of the same dataset to explore cell positions, expression
-patterns, and gene-set enrichment together.
-<a href="linked/">Linked visualizations</a> explains how links work and how to
-make your own.</p>
+<h2 id="linked-visualization">Linked visualizations</h2>
+<p>Connect views of the same dataset, so that a click in one changes what the
+others show. <a href="linked/">Linked visualizations</a> explains how links work
+and how to make your own.</p>
+<p><strong>Linked Landscape and Clustergram demo.</strong> A human brain hippocampus section
+and its clusters' marker genes. Press the play button to watch the messages the
+two views send each other, or click a gene or a cluster in the Clustergram.</p>
+<div class="linked-example" data-linked-example="spatial" data-wheel-gate>
+  <div data-linked-view="landscape" aria-label="Tissue view of an Atera brain hippocampus section"></div>
+  <div data-linked-view="clustergram" aria-label="Clustergram of the section's cluster marker genes"></div>
+</div>
+
 <ul>
-<li><strong><a href="landscape-clustergram-enrich/">Landscape–Clustergram–Enrich</a></strong>: connect
-  tissue or embedding views with expression patterns and gene-set interpretation.</li>
-<li><strong><a href="cell-cloud-clustergram/">CellCloud–Clustergram</a></strong>: connect cells in 3D
-  with expression patterns across cell groups.</li>
+<li><strong><a href="landscape-clustergram-enrich/">Landscape–Clustergram–Enrich</a></strong>: tissue
+  or a UMAP, expression patterns, and gene-set enrichment.</li>
+<li><strong><a href="cell-cloud-clustergram/">CellCloud–Clustergram</a></strong>: cells in 3D and
+  expression patterns across cell groups.</li>
 </ul>
-<p>Start with the <a href="../gallery/">Gallery</a> for interactive examples or the
-<a href="../examples/">Example Notebooks</a> for complete workflows. Each
-visualization's guide explains what it shows and how to create it; the
-<a href="../python/viz/api/">Python API reference</a> covers constructor options and
-notebook controls.</p>
-<h2 id="the-control-panel">The control panel</h2>
+<h2 id="demos">Guided demos</h2>
+<p>A live view with a play button has a guided demo: it walks through what the
+visualization does, with a caption for each step and a green circle where a
+click or drag would go.</p>
+<ul>
+<li>While a demo plays, the view takes no clicks, drags, scrolling or keys of
+  your own.</li>
+<li><strong>Pause</strong> holds the demo and gives you the view to explore where it stopped.
+  <strong>Resume</strong> puts back what you changed and goes on from there.</li>
+<li><strong>×</strong> stops the demo and gives back the view you had before it, or leaves the
+  view as it is if you changed it during a pause. A demo that plays to its end
+  puts the view back as it first loaded.</li>
+<li>The play button is gone once pressed. After a demo, a small <strong>Replay</strong> button
+  at the lower right of the view plays it again; pointing at it shows the
+  demo's sections, and a click on one plays the demo from there.</li>
+<li>The buttons also work from the keyboard.</li>
+<li>On this page, scrolling over a live view scrolls the page until you click the
+  view or press its play button. After that, scrolling zooms the view.</li>
+<li>Each live view loads as you near it. On a phone, the first one loads on its
+  own and each of the others when you press <strong>Load this live view</strong>.</li>
+</ul>
+<p>The guides for <a href="landscape/">Landscape</a>, <a href="yearbook/">Yearbook</a>,
+<a href="cell-cloud/">CellCloud</a>, <a href="clustergram/">Clustergram</a>, and
+<a href="enrich/">Enrich</a> each start with a demo. For more to explore, see the <a href="../gallery/">Gallery</a> for
+interactive examples, the <a href="../examples/">Example Notebooks</a> for
+complete workflows, and the <a href="../python/viz/api/">Python API reference</a> for
+constructor options and notebook controls.</p>
+<h2 id="the-control-panel">Common control panel</h2>
 <p>Landscape, Yearbook, CellCloud, and NeighborhoodCloud share a control panel above
 the view. Clustergram, Composition, and Enrich have their own panels, described on
 their pages.</p>
@@ -4408,7 +4372,7 @@ RNA image channels.</em></p>
 <tr>
 <td>1</td>
 <td>View and image</td>
-<td>The view menu switches between tissue (<strong>SPATIAL</strong>), embedding (<strong>UMAP</strong>, when the data include one), and two-gene (<strong>XY</strong>) views: it shows the current view, and its <strong>▾</strong> lists the others. <strong>IMG</strong> shows or hides the image; each channel button toggles that channel, and its slider sets the channel's brightness. <strong>SNAP</strong> saves a <a href="#snapshots">Snapshot with a memo</a>, and <strong>PINS</strong> shows <a href="#pins-points-of-interest">pinned Snapshots</a> on the tissue (it appears when there are pins).</td>
+<td>The view menu switches between tissue (<strong>SPATIAL</strong>), embedding (<strong>UMAP</strong>, when the data include one), and two-gene (<strong>XY</strong>) views: it shows the current view, and its <strong>▾</strong> lists the others. <strong>IMG</strong> shows or hides the image; each channel button toggles that channel, and its slider sets the channel's brightness. <strong>SNAP</strong> saves a <a href="snapshots/">Snapshot with a memo</a>, and <strong>PINS</strong> shows <a href="landscape/#pins-points-of-interest">pinned Snapshots</a> on the tissue (it appears when there are pins).</td>
 </tr>
 <tr>
 <td>2</td>
@@ -4498,178 +4462,13 @@ as an image. The same keys work in Python (<code>widget.request_state()</code>,
 <code>widget.apply_state()</code>, <code>widget.snapshot()</code>) and JavaScript; see the
 <a href="../javascript/viz-api/">Viz API</a>.</p>
 <h2 id="snapshots">Snapshots</h2>
-<p><span id="screenshots"></span></p>
-<p><strong>Snapshot</strong> is Celldega's name for a captured visualization that combines three parts:</p>
-<ul>
-<li><strong>Screenshot</strong>: a raster image of what the visualization showed at capture time.</li>
-<li><strong>Memo</strong>: a description of what you noticed and why it matters, supplied through
-  <code>description</code>.</li>
-<li><strong>Reproducibility metadata</strong>: the data source and identity, supported view settings,
-  observed state, author, capture time and renderer version needed to interpret the
-  observation and revisit its view.</li>
-</ul>
-<p>The screenshot is the visual component of a Snapshot. The complete artifact keeps
-that image together with its explanation and context. Like <strong>Landscape</strong>, <strong>Snapshot</strong>
-names a specific Celldega concept. Its goal is to <strong>preserve an interactive observation
-as reproducible visual evidence</strong>.</p>
-<p>Think of a Snapshot as a postcard: a picture of a place in your data, with an
-explanation of why it matters and a way to return. The in-memory capture and its PNG
-export are both Snapshots. Python saves a PNG and a human-readable Markdown companion:</p>
-<ul>
-<li><code>&lt;name&gt;.png</code>: the image, with your description, who made it and when, the Celldega version, each
-  widget's saved view (<code>snapshot</code>, with its replay settings in <code>snapshot.state</code>), its
-  observed state (<code>observed_state</code>), what was in view (cell counts per cluster, top
-  genes), and the data it came from (dataset name, base URL or AnnData Zarr URL,
-  AnnData shape, the Matrix's source) embedded in its metadata;</li>
-<li><code>&lt;name&gt;.md</code>: the description, the image, provenance and code to reopen the view.</li>
-</ul>
-<p>The PNG alone carries the saved view; the Markdown companion is for readers and is
-not needed for replay.</p>
-<h3 id="why-snapshots-annotating-what-you-find">Why Snapshots: annotating what you find</h3>
-<p>Celldega already lets you annotate a dataset's molecular side: label clusters with
-cell types, group genes, and draw neighborhoods around regions of tissue. Much of
-what you notice while exploring is a particular view, though: a ring of cells around
-a structure, two genes that meet at a boundary, an odd patch at one zoom level. A
-drawn region doesn't capture that well, and an ordinary screenshot loses it: the
-image keeps no record of the dataset, the settings, or how to get back to it.</p>
-<p>Snapshots are annotations of that kind. Each one keeps the view's spatial evidence,
-your explanation, and the settings to reopen it, inside the PNG itself, so the context
-travels with the image. You can take them yourself with <strong>SNAP</strong>, and
-<a href="clerk/">Clerk</a> takes them while it explores. Put together, they make
-something you can share instead of a narrated screen recording:</p>
-<ul>
-<li>a notebook of free text and Snapshot cards, each card linked to a live
-  visualization so clicking it opens that view;</li>
-<li>a Landscape with <a href="#pins-points-of-interest">pins</a> marking points of interest, each
-  pin opening the Snapshot behind it.</li>
-</ul>
-<p>The spatial evidence then sits beside the molecular annotations, such as cell type
-labels and marker genes, in a form a collaborator can open and check.</p>
-<p>The idea isn't limited to tissue. Pins also go on a UMAP, so a single-cell dataset
-(an AnnData Zarr in a Landscape) can be an annotated embedding. Snapshots of a
-Clustergram or a Yearbook have no map to pin to, but make the same cards: a heatmap
-view, or a page of cells, with your notes and a link back.</p>
-<p>The saved view records what data it shows (cell, gene and cluster names, or a
-Clustergram's row and column names). Image and state are captured together.
-<code>widget.restore_snapshot(...)</code> checks the schema, data identity and canvas size
-before changing the view; see <a href="../javascript/saved-views/">Portable Snapshots</a>
-for reopening exports and declaring an exact data revision.</p>
-<p>Records are marked <code>restoration: "partial"</code>. They preserve the image and provenance,
-and <code>from_png</code> can load a recorded source into a fresh widget, but not every control
-is restored. See
-<a href="../javascript/viz-api/#replaying-supported-settings">replay coverage and limitations</a>.</p>
-<p>Save one from a widget's control panel with <strong>SNAP</strong>: it captures the view, then asks
-for a name and a memo of what you're looking at and why it's interesting. Or
-from Python, on a Landscape, Clustergram, Yearbook, CellCloud or NeighborhoodCloud. In a web
-page without a notebook kernel, SNAP downloads a PNG with the replay state and
-description embedded:</p>
-<div class="highlight"><pre><span></span><code><span class="n">landscape</span><span class="o">.</span><span class="n">snapshot</span><span class="p">(</span>
-    <span class="n">name</span><span class="o">=</span><span class="s2">"Glomerulus"</span><span class="p">,</span>
-    <span class="n">description</span><span class="o">=</span><span class="s2">"Podocyte-like cells ring each glomerulus; the ring breaks where ..."</span><span class="p">,</span>
-    <span class="n">path</span><span class="o">=</span><span class="s2">"figures/"</span><span class="p">,</span>            <span class="c1"># a folder, or a file like "figures/fig2a.png"</span>
-<span class="p">)</span>
-<span class="c1"># A linked row (or several widgets) becomes one image, side by side:</span>
-<span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">snapshot</span><span class="p">(</span><span class="n">linked</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"..."</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="s2">"figures/fig2.png"</span><span class="p">)</span>
-</code></pre></div>
-<p>The image arrives from the browser after the cell finishes, so the call's output shows
-"Capturing…" and then a preview with the saved path. Without a path, Snapshots go to
-<code>celldega_files/snapshots/</code> (or <code>widget.snapshot_dir</code>). This export directory can be
-kept out of version control or shared as a collection of evidence. Areas the
-visualization leaves empty are white, so the image looks the same in light and dark
-viewers; pass <code>background="black"</code> (any CSS color) or <code>background=None</code> for
-transparency.</p>
-<p>The PNG records links, not data: a widget's <code>base_url</code> or <code>zarr_url</code>, and a Matrix's
-Zarr source when it was opened with <code>Matrix.read_zarr</code>, plus constructor options. An
-object passed in memory, such as <code>adata=adata</code> or a Matrix built in the notebook, has
-no path to record (<code>read_h5ad</code> keeps none). The PNG stores its shape and marks it as
-needed again when reopening. The whole record is typically a few KB.</p>
-<p>Record what Python can't see, such as the AnnData file a widget was made from, once per
-widget; it's added to every Snapshot of it, including SNAP ones. This is a note for
-readers: reopening still needs the object passed back.</p>
-<div class="highlight"><pre><span></span><code><span class="n">landscape</span><span class="o">.</span><span class="n">snapshot_metadata</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"adata"</span><span class="p">:</span> <span class="s2">"data/kidney.h5ad"</span><span class="p">,</span> <span class="s2">"notebook"</span><span class="p">:</span> <span class="s2">"review.ipynb"</span><span class="p">}</span>
-</code></pre></div>
-<p>Reopen the image as an interactive visualization:</p>
-<div class="highlight"><pre><span></span><code><span class="n">view</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">from_png</span><span class="p">(</span><span class="s2">"figures/fig2a.png"</span><span class="p">)</span>
-<span class="n">display</span><span class="p">(</span><span class="n">view</span><span class="p">)</span>
-<span class="c1"># In a later cell: None while pending, else applied/apply_error.</span>
-<span class="n">view</span><span class="o">.</span><span class="n">get_apply_result</span><span class="p">(</span><span class="n">view</span><span class="o">.</span><span class="n">apply_request_id</span><span class="p">)</span>
-</code></pre></div>
-<p>The original data must still be available. Supply <code>matrix=mat</code> or <code>adata=adata</code>
-when the original view used an in-memory object; constructor options can point to
-a relocated source. For a composite Snapshot, <code>panel=1</code> opens the second widget.
-Use <code>widget.restore_png(path)</code> to restore into a widget that already has its data.
-See <a href="../javascript/saved-views/#reopen-a-png-as-an-interactive-visualization">Portable Snapshots</a>
-for browser usage, validation and restoration limits.</p>
-<p>Inspect the embedded record with <code>dega.viz.load_snapshot(path)</code> and discover a
-folder's PNG records with <code>dega.viz.load_snapshots(folder)</code>. A folder of Snapshots
-works as a scrapbook of what you found along the way, reusable by people and
-application agents: <a href="clerk/">Clerk</a> can read it as a briefing or add
-its own.</p>
-<h3 id="postcards-in-a-notebook">Postcards in a notebook</h3>
-<p>Saving with <strong>SNAP</strong> or <code>widget.snapshot(name="...")</code> also adds the capture to the
-viewer's <code>snap</code> dictionary. Names are preserved exactly; repeated names receive
-<code>(2)</code>, <code>(3)</code>, etc. Use <code>list(landscape.snap)</code> to see them. The collection is local
-to that Python instance; the PNG and Markdown files persist on disk.</p>
-<p>After the capture finishes, display a postcard in a later notebook cell:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">celldega.viz</span><span class="w"> </span><span class="kn">import</span> <span class="n">Snapshot</span>
-
-<span class="n">Snapshot</span><span class="p">(</span><span class="n">landscape</span><span class="o">=</span><span class="n">landscape</span><span class="p">,</span> <span class="n">snapshot</span><span class="o">=</span><span class="s2">"Glomerulus"</span><span class="p">)</span>
-</code></pre></div>
-<p>The card shows a static PNG, its name and memo. <strong>Snapshot metadata</strong> expands the
-provenance and replay settings. The blue <strong>Show this view</strong> link restores the linked
-viewer and reports any failure. Several cards can point to the same viewer; place
-them between Markdown cells to explain an analysis step by step.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># A file is also usable after restarting the kernel; link the newly displayed viewer.</span>
-<span class="n">Snapshot</span><span class="p">(</span><span class="s2">"figures/glomerulus.png"</span><span class="p">,</span> <span class="n">landscape</span><span class="o">=</span><span class="n">landscape</span><span class="p">)</span>
-<span class="n">Snapshot</span><span class="p">(</span><span class="n">clustergram</span><span class="o">=</span><span class="n">cgm</span><span class="p">,</span> <span class="n">snapshot</span><span class="o">=</span><span class="s2">"Markers"</span><span class="p">)</span>
-<span class="n">Snapshot</span><span class="p">(</span><span class="n">yearbook</span><span class="o">=</span><span class="n">yb</span><span class="p">,</span> <span class="n">snapshot</span><span class="o">=</span><span class="s2">"Interesting cells"</span><span class="p">)</span>
-
-<span class="c1"># An unlinked postcard, including an ordinary PNG with your own caption:</span>
-<span class="n">Snapshot</span><span class="p">(</span><span class="s2">"figures/overview.png"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Overview"</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Start here."</span><span class="p">)</span>
-<span class="c1"># Or the in-memory image and state from request_snapshot():</span>
-<span class="n">Snapshot</span><span class="p">(</span><span class="n">landscape</span><span class="o">.</span><span class="n">latest_snapshot</span><span class="p">,</span> <span class="n">landscape</span><span class="o">=</span><span class="n">landscape</span><span class="p">)</span>
-</code></pre></div>
-<p>Cards embed their PNG and text in notebook widget state and do not load the dataset
-or visualization renderer. Save notebook widget state to keep them when sharing a
-notebook. Navigation needs a live kernel and the linked viewer displayed. Ordinary
-PNGs have no replay metadata, so they show no navigation link. For a composite PNG,
-<code>panel=1</code> chooses the second viewer's state; the card still displays the composite.</p>
-<p>Navigation accepts a different viewer size by default (<code>allow_resize=False</code> requires
-the original size), but always checks data identity. Yearbook Snapshots preserve the
-actual ordered cells, page, zoom, checked cells, colors and supported layer controls;
-the grid layout must match. The original data must remain available.</p>
-<h3 id="pins-points-of-interest">Pins: points of interest</h3>
-<p>Snapshots can also annotate the tissue itself, like pins on a map of places you've
-been, each with a photo and a postcard about it. Give a Landscape a collection of
-Snapshots and each one becomes a pin at the center of its view. <strong>PINS</strong> shows or
-hides them; hovering a pin shows its Snapshot's name and memo, and clicking it opens
-its view. Where drawn neighborhoods outline regions, pins mark points of interest
-with whatever explanation you write, for your future self or a collaborator.</p>
-<div class="highlight"><pre><span></span><code><span class="n">poi</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Snapshots</span><span class="p">(</span><span class="n">landscape</span><span class="o">.</span><span class="n">snap</span><span class="p">)</span>          <span class="c1"># the Snapshots you saved with SNAP</span>
-<span class="n">poi</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Snapshots</span><span class="p">(</span><span class="s2">"celldega_files/snapshots"</span><span class="p">)</span>  <span class="c1"># or every Snapshot PNG in a folder</span>
-<span class="n">poi</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Snapshots</span><span class="p">([</span><span class="s2">"glomerulus.png"</span><span class="p">,</span> <span class="s2">"medulla.png"</span><span class="p">])</span>  <span class="c1"># or chosen files</span>
-
-<span class="n">landscape</span><span class="o">.</span><span class="n">pins</span> <span class="o">=</span> <span class="n">poi</span>
-<span class="n">landscape</span><span class="o">.</span><span class="n">show_pins</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># or press PINS</span>
-
-<span class="c1"># Pins can also be pre-loaded when the Landscape is created:</span>
-<span class="n">landscape</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Landscape</span><span class="p">(</span><span class="n">base_url</span><span class="o">=...</span><span class="p">,</span> <span class="n">snapshots</span><span class="o">=</span><span class="n">poi</span><span class="p">,</span> <span class="n">show_pins</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<p><code>Snapshots</code> is a small named collection (<code>poi.names()</code>, <code>poi["Glomerulus"]</code>,
-<code>poi.add(path, name=...)</code>, and <code>poi.card("Glomerulus", landscape=landscape)</code> for a
-postcard chosen by name). While shown, the pins are also listed by name in place of
-the image controls; click one to open its view. Snapshots of other data than the
-Landscape's are skipped, with a warning. A pin sits in the space its Snapshot shows,
-the tissue or the UMAP, and appears while the Landscape shows that space; the list
-names them all and marks those in the other space, which opening switches to. XY
-Snapshots aren't pinned (their axes depend on the genes chosen), and Clustergram and
-Yearbook Snapshots are shown as cards instead. Pins live in
-the widget's state, so opening one works in a saved notebook or static page without a
-kernel. In JavaScript, pass <code>pins</code> (or <code>pin_data</code>) and <code>show_pins</code> to
-<code>celldega.landscape(el, {...})</code>: each pin is <code>{name, description, target: [x, y],
-space, snapshot}</code>, with <code>space</code> <code>"spatial"</code> (the default) or <code>"umap"</code>.</p>
-<p>The former <code>screenshot()</code>, <code>load_screenshot()</code>, <code>load_screenshots()</code>,
-<code>screenshot_dir</code> and <code>screenshot_metadata</code> spellings remain compatibility aliases.</p>
+<p><span id="screenshots"></span>
+<span id="pins-points-of-interest"></span></p>
+<p>A <strong>Snapshot</strong> is a captured visualization: a screenshot, a memo of what you
+noticed, and the metadata to reopen the view. See <a href="snapshots/">Snapshots</a> for
+saving, sharing, and reopening them, and
+<a href="landscape/#pins-points-of-interest">Pins</a> for marking them on a
+Landscape.</p>
 
 
 
@@ -4677,8 +4476,13 @@ space, snapshot}</code>, with <code>space</code> <code>"spatial"</code> (the def
 
 
 
+  
+  
 
 
+
+
+  
 
 
 

@@ -9,7 +9,7 @@
       
       
       
-        <link rel="prev" href="../cell-cloud-clustergram/">
+        <link rel="prev" href="../snapshots/">
       
       
         <link rel="next" href="hosting/">
@@ -686,6 +686,8 @@
       
         
       
+        
+      
     
     
     
@@ -1167,6 +1169,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -1188,7 +1218,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -1210,14 +1240,14 @@
             </a>
             
               
-              <label class="md-nav__link md-nav__link--active" for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
+              <label class="md-nav__link md-nav__link--active" for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_10">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4469,7 +4499,7 @@ makes a case for a cell-type label, or answers your question, that <strong>you</
 name reads as both a <em>law clerk</em> (gathers evidence and drafts the reasoning; you decide)
 and a <em>bodega clerk</em> (fetches what you ask for).</p>
 <p>Genes, clusters and cited views can be clicked to inspect the evidence in your widgets.
-The conversation can be exported with <a href="../#snapshots">Snapshots</a>: screenshots
+The conversation can be exported with <a href="../snapshots/">Snapshots</a>: screenshots
 of the linked views, memos and reproducibility metadata, including observed evidence
 and supported replay settings. Full view restoration is not implemented yet. Clerk
 runs through your own Claude account, using the <code>claude</code> command-line tool on the
@@ -4499,7 +4529,7 @@ which needs no Python, or reopen the same case in the
 <li><strong>Answer questions from several kinds of evidence at once</strong>: the tissue image, gene
   expression, enrichment and papers, with the evidence behind each claim.</li>
 <li><strong>Annotate.</strong> It records tentative cell types, offers to label the Clustergram with
-  them, and keeps the views it was shown as <a href="../#snapshots">Snapshots</a>
+  them, and keeps the views it was shown as <a href="../snapshots/">Snapshots</a>
   (<code>clerk.snapshots</code>): images with the state to return to them.</li>
 <li><strong>Draft analysis notebooks.</strong> When you ask for new analysis, Clerk writes a Jupyter
   notebook for it (Scanpy, Squidpy, Celldega); when it thinks one would help, it
@@ -5100,7 +5130,7 @@ cell that requests a capture can't wait for it.</p>
 <h2 id="snapshots">Snapshots</h2>
 <p><span id="screenshots"></span></p>
 <p>Ask Clerk to save evidence ("save a Snapshot of this for the report") and it takes a
-<a href="../#snapshots">Snapshot</a> of the linked views after any requested changes.
+<a href="../snapshots/">Snapshot</a> of the linked views after any requested changes.
 The screenshot, Clerk's memo and reproducibility metadata are saved together.
 Snapshots are written to <code>clerk_files/screenshots/</code> (or <code>clerk.screenshot_dir</code>),
 marked as made by Clerk, listed
@@ -5154,7 +5184,7 @@ report is never overwritten: if the name is taken, the new one is saved as
   (lookups and their results, view changes, replies), each capture's observed evidence
   (<code>observations</code>), available widget sources and partial replay settings.</li>
 <li><code>screenshots/</code>: each capture as a
-  <a href="../#snapshots">Snapshot</a>, one per widget (<code>q1_1.png</code> for the
+  <a href="../snapshots/">Snapshot</a>, one per widget (<code>q1_1.png</code> for the
   Landscape, <code>q1_1_clustergram.png</code> for the Clustergram). Like SNAP's, each PNG carries
   the record to reopen its view, e.g. <code>dega.viz.from_png("report/screenshots/q1_1.png")</code>.</li>
 <li><code>findings.csv</code>: the cell types Clerk proposed.</li>

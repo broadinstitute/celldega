@@ -84,17 +84,18 @@ Example: a tissue linked to a heatmap of cluster signatures::
 
 ## Visualizations
 
-- [Visualizations](https://broadinstitute.github.io/celldega/visualizations/): Celldega's interactive views help you explore where cells are, how gene expression varies, and which biological processes distinguish a group.
+- [Visualizations](https://broadinstitute.github.io/celldega/visualizations/): Celldega's interactive visualizations show where cells are, how gene expression varies across them, and what the genes that distinguish a group mean. Linked together, a click in one changes what the others show.
 - [Yearbook](https://broadinstitute.github.io/celldega/visualizations/yearbook/): `Yearbook` shows a grid of cell portraits: small, zoomed-in views of the tissue, each centered on one cell.
 - [CellCloud](https://broadinstitute.github.io/celldega/visualizations/cell-cloud/): `CellCloud` shows cells in 3D, as points you can rotate and zoom.
 - [NeighborhoodCloud](https://broadinstitute.github.io/celldega/visualizations/neighborhood-cloud/): `NeighborhoodCloud` is a 3D, orbit-camera view of precomputed tissue neighborhoods — one alpha-shape polygon per cluster/slice, so it stays cheap to display regardless of dataset size.
 - [Clustergram](https://broadinstitute.github.io/celldega/visualizations/clustergram/): `Clustergram` uses hierarchical bi-clustering to organize both axes of a high-dimensional matrix, genes or features by their expression patterns and cells, clusters, neighborhoods or samples by their similarity, and sho…
 - [Composition](https://broadinstitute.github.io/celldega/visualizations/composition/): `Composition` is a `Clustergram` variant for comparing category composition across groups — e.g. cell-type proportions across samples or conditions — rather than a general-purpose heatmap.
 - [Enrich](https://broadinstitute.github.io/celldega/visualizations/enrich/): `Enrich` interprets a list of genes, such as the marker genes of a cluster, by looking them up in public gene-set libraries through Enrichr.
+- [Snapshots](https://broadinstitute.github.io/celldega/visualizations/snapshots/): Snapshot is Celldega's name for a captured visualization that combines three parts:
 
 ## Visualizations: Landscape
 
-- [Landscape](https://broadinstitute.github.io/celldega/visualizations/landscape/): `Landscape` shows where cells are and what they express.
+- [Landscape](https://broadinstitute.github.io/celldega/visualizations/landscape/): `Landscape` shows where cells are and what they express: tissue images, cells, transcripts, and neighborhoods drawn together, or the same cells in a low dimensional embedding such as a UMAP.
 - [UMAP and XY](https://broadinstitute.github.io/celldega/visualizations/landscape/umap-xy/): A Landscape can show cells in a low dimensional embedding, such as a UMAP, as well as in tissue. A UMAP places cells with similar expression near each other, so islands of cells suggest cell types and states.
 - [Neighborhoods](https://broadinstitute.github.io/celldega/visualizations/landscape/neighborhoods/): Celldega helps you identify neighborhoods of cells, both in physical space, such as a structure in the tissue, and in data space, such as an island in a UMAP or a population in a two-gene XY plot.
 

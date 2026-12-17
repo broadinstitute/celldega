@@ -230,6 +230,40 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
     z-index: 1;
     margin: 0;
 }
+/* A preview keeps its place while it waits to load (each loads as the visitor
+   nears it), so the page under it does not jump. */
+#preview-landscape {
+    min-height: 550px;
+}
+#preview-clustergram {
+    min-height: 650px;
+}
+#preview-enrich {
+    min-height: 500px;
+}
+/* On a phone, a live view after the page's first waits for its button
+   (docs/assets/js/demo_helpers.js): a short box with the button in it. */
+.viz-tap-to-load {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    border: 1px solid #ccc;
+}
+.viz-tap-to-load > :not(.viz-load-button) {
+    display: none;
+}
+/* A preview narrower than the page's column (Enrich, a panel of text). */
+.viz-preview-narrow {
+    max-width: 480px;
+}
+
+/* The Visualizations page's tutorial video: centered, and narrower than the
+   page's wide column. */
+.viz-intro-video {
+    max-width: 720px;
+    margin: 0 auto 1em;
+}
 
 /* Linked Landscape–Clustergram galleries (docs/assets/js/gallery_atera_linked.js):
    side by side on wide screens, stacked on smaller ones. */
@@ -266,10 +300,10 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
     flex: 0 0 520px;
 }
 
-/* Live linked examples in the "Linked visualizations" guides
-   (docs/assets/js/linked_examples.js): the views side by side in the page's
-   column, which hides its table of contents to make room (about 930px).
-   Narrower windows wrap. */
+/* Live linked examples in the "Linked visualizations" guides and on the
+   Visualizations page (docs/assets/js/linked_examples.js): the views side by
+   side in the page's column, which hides its table of contents to make room
+   (about 930px). Narrower windows wrap. */
 .linked-example {
     position: relative;
     display: flex;

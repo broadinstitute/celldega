@@ -686,6 +686,8 @@
       
         
       
+        
+      
     
     
     
@@ -1536,6 +1538,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -1553,7 +1583,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1575,14 +1605,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4807,19 +4837,10 @@ expressing the gene. Use </em><em>DIM</em><em> to change the number of markers p
 Data: Tabula Sapiens Consortium, via
 <a href="https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5">CZ CELLxGENE Discover</a>
 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</em></p>
-<p>Press the <strong>play button</strong> in the middle of the preview for a short demo. It
-walks through the interactions this page describes (zooming, reordering,
-dendrograms, the number of markers, the marks' size, searching and cropping),
-with a caption for each step and a green circle where a click would go, and
-then puts the Clustergram back as it was. While a demo plays, the Clustergram
-takes no clicks, drags, scrolling or keys of your own. <strong>Pause</strong> holds the demo
-where it is and gives you the Clustergram to explore; <strong>Resume</strong> puts back what
-you changed and goes on from there. <strong>×</strong> stops the demo and gives back the view
-you had before it (or leaves the view as it is, if you changed it during a
-pause). Both buttons also work from the keyboard. The play button is gone
-once pressed: after the demo, a small <strong>Replay</strong> button at the lower right of
-the preview plays it again, and pointing at it shows the demo's sections, where
-a click on one plays the demo from there.</p>
+<p>Press the <strong>play button</strong> in the middle of the preview for a short
+<a href="../#demos">guided demo</a> of the interactions this page describes: zooming,
+reordering, dendrograms, the number of markers, the marks' size, searching and
+cropping.</p>
 <h2 id="reading-a-clustergram">Reading a Clustergram</h2>
 <p>A Clustergram arranges a matrix so that similar rows sit next to each other, and
 so do similar columns. In the marker dot plot below, rows are genes and columns
@@ -4855,7 +4876,7 @@ such as <em>PPBP</em> and <em>PF4</em> in cluster 8, and NK-cell genes such as <
 <tr>
 <td>3</td>
 <td><strong>CROP</strong> · <strong>UNDO</strong> · <strong>PROP</strong> · <strong>UNIT</strong> · <strong>SNAP</strong></td>
-<td>Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a <a href="../#snapshots">Snapshot</a>.</td>
+<td>Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a <a href="../snapshots/">Snapshot</a>.</td>
 </tr>
 <tr>
 <td>4</td>
@@ -5160,7 +5181,7 @@ linked example.</p>
   saved into the notebook. In JavaScript, <code>matrix.capture_raster()</code> returns the same.</li>
 <li><strong>Snapshots</strong>: <code>cgm.snapshot(description="...", name="...")</code> saves the screenshot
   together with a memo and reproducibility metadata in a PNG that can be reopened.
-  See <a href="../#snapshots">Snapshots</a>.</li>
+  See <a href="../snapshots/">Snapshots</a>.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="n">cgm</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Clustergram</span><span class="p">(</span><span class="n">matrix</span><span class="o">=</span><span class="n">mat</span><span class="p">,</span> <span class="n">manual_col_cat</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">)</span>
 <span class="n">cgm</span>

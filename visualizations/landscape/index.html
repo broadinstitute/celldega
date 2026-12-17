@@ -686,6 +686,8 @@
       
         
       
+        
+      
     
     
     
@@ -1171,6 +1173,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -1188,7 +1218,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1210,14 +1240,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4221,8 +4251,30 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#group-landscapes-and-portraits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Group landscapes and multiverse Yearbooks
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pins-points-of-interest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pins: points of interest
+      
+    </span>
+  </a>
   
 </li>
       
@@ -4302,37 +4354,31 @@
 
 
 <h1 id="landscape">Landscape</h1>
-<p><code>Landscape</code> shows where cells are and what they express. In spatial data, it
-draws tissue images, cells, transcripts, and neighborhoods together, so you can
-ask where a cell type sits in the tissue, which cells express a gene, and which
-cells neighbor each other. The same cells can also be shown in a
-low dimensional embedding, such as a UMAP.</p>
-<p>A Landscape is one view, under one camera, of one dataset or of several side by
-side (a group landscape). A <a href="../yearbook/">Yearbook</a> gives each dataset, or
-each analysis of one dataset (a multiverse Yearbook), a portrait of its own; see
-<a href="../#group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</a>.</p>
-<p>Spatial Landscapes read <a href="../../getting-started/file_formats/#degafiles">DegaFiles</a>,
-loading the image, cell, and transcript tiles needed for the current view. This
-page covers the spatial view. <a href="umap-xy/">UMAP and XY</a> covers embeddings and
-single-cell data, and <a href="neighborhoods/">Neighborhoods</a> covers drawing and
-using tissue regions and gates.</p>
+<p><code>Landscape</code> shows where cells are and what they express: tissue images, cells,
+transcripts, and neighborhoods drawn together, or the same cells in a
+low dimensional embedding such as a UMAP.</p>
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
   <div id="preview-landscape"></div>
 </div>
 
 <p><em>Interactive preview: an Atera whole-transcriptome kidney section. Press the
-</em><em>play button</em><em> for a guided demo of about two and a half minutes: from the whole
-tissue down to transcripts and cell boundaries, the cloud of transcripts in a
-cell and a transcript's tooltip, the bar charts of the current viewport,
-selecting cell clusters and genes, a search for several genes, and a glomerulus,
-a blood vessel and a tubule. While it plays the Landscape takes no input of your
-own. </em><em>Pause</em><em> holds the demo and gives you the Landscape to explore where it
-stopped (hover, zoom, pan, select); </em><em>Resume</em><em> puts the view back and goes on
-from there, and </em><em>×</em><em> stops the demo. After the demo, a small </em><em>Replay</em><em> button
-at the lower right plays it again. Or explore it yourself: scroll to zoom, drag
-to pan, and click a cell cluster or gene. Open a
+</em><em>play button</em><em> for a <a href="../#demos">guided demo</a> of about two and a half
+minutes: from the whole tissue down to single transcripts, then cell clusters,
+genes, and a glomerulus, a blood vessel and a tubule. Or explore it yourself:
+scroll to zoom, drag to pan, and click a cell cluster or gene. Open a
 <a href="../../gallery/gallery_atera_kidney/">larger view</a> in the Gallery.</em></p>
+<p>In spatial data, a Landscape lets you ask where a cell type sits in the tissue,
+which cells express a gene, and which cells neighbor each other.</p>
+<p>A Landscape is one view, under one camera, of one dataset or of several side by
+side (a group landscape). A <a href="../yearbook/">Yearbook</a> gives each dataset, or
+each analysis of one dataset (a multiverse Yearbook), a portrait of its own; see
+<a href="#group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</a>.</p>
+<p>Spatial Landscapes read <a href="../../getting-started/file_formats/#degafiles">DegaFiles</a>,
+loading the image, cell, and transcript tiles needed for the current view. This
+page covers the spatial view. <a href="umap-xy/">UMAP and XY</a> covers embeddings and
+single-cell data, and <a href="neighborhoods/">Neighborhoods</a> covers drawing and
+using tissue regions and gates.</p>
 <h2 id="reading-a-landscape">Reading a Landscape</h2>
 <p>Close up, a Landscape layers the microscopy image, each cell's segmentation
 boundary and centroid, and every detected transcript. Cells are colored by
@@ -4355,7 +4401,7 @@ are what is in view.</em></p>
 <tr>
 <td>1</td>
 <td>View and image</td>
-<td>The view menu (here <strong>SPATIAL</strong>) switches between the tissue, a <strong>UMAP</strong>, and an <strong>XY</strong> view of two genes, when the data have them. The image menu (<strong>IMG</strong>) shows or hides the image, and <strong>SNAP</strong> saves a <a href="../#snapshots">Snapshot</a>. Each channel button toggles a channel, and its slider sets the channel's brightness.</td>
+<td>The view menu (here <strong>SPATIAL</strong>) switches between the tissue, a <strong>UMAP</strong>, and an <strong>XY</strong> view of two genes, when the data have them. The image menu (<strong>IMG</strong>) shows or hides the image, and <strong>SNAP</strong> saves a <a href="../snapshots/">Snapshot</a>. Each channel button toggles a channel, and its slider sets the channel's brightness.</td>
 </tr>
 <tr>
 <td>2</td>
@@ -4640,13 +4686,107 @@ loaded, and keep the colors they had until then, so the scale is the same from
 the first frame. With one AnnData covering the datasets, another cell
 attribute's categories keep one color across the datasets, including
 categories the dataset in focus lacks; the bars count the dataset in focus.</p>
-<p>A <a href="../#snapshots">Snapshot</a> of a group landscape records its grid and
+<p>A <a href="../snapshots/">Snapshot</a> of a group landscape records its grid and
 the dataset in focus, and <code>dega.viz.from_png</code> reopens the datasets side by side
 on that dataset. From Python, <code>landscape.apply_state({"dataset": "section_2"})</code>
 brings a dataset into focus by its name or its position (from 0); with a dataset
 menu it picks that dataset.</p>
 <p>To give each dataset a view of its own instead, with the cameras in step, use a
 Yearbook's <a href="../yearbook/#portraits-of-datasets">portraits of datasets</a>.</p>
+<h3 id="group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</h3>
+<p>A <strong>Landscape</strong> is one view, under one camera. A <strong>Yearbook</strong> is a page of
+portraits: a view for each subject, side by side. Either one can show one
+dataset across a multiverse of analysis approaches (the results of different
+algorithms or parameters), or several datasets with one result:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>One dataset, a multiverse of results</th>
+<th>Several datasets, one result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Landscape</strong></td>
+<td>One view of the dataset. Give the results as <code>cell_attr</code> and switch between them with the attribute menu under <strong>CELL</strong>.</td>
+<td>A <strong>group landscape</strong>: the datasets side by side in one view (<code>grid</code>). Zoom in on one to bring it into focus.</td>
+</tr>
+<tr>
+<td><strong>Yearbook</strong>, portraits</td>
+<td>A <strong>multiverse Yearbook</strong>: a portrait per result (<code>multiverse=[...]</code>), each of the same cells.</td>
+<td>A portrait per dataset (a list of <code>base_url</code>).</td>
+</tr>
+</tbody>
+</table>
+<p>Portraits of datasets share one camera: pan or zoom one and the others follow.
+The Yearbook's original portraits are of cells: different cells of one dataset,
+each portrait centered on its own cell.</p>
+<p>Working with a cohort takes two steps. First, look across the multiverse on one
+dataset of the cohort: run several spatial-domain methods on it, for example,
+or one method with several parameters, and decide which works best, which ones
+agree, and what consensus to define from them. Then give the whole cohort the
+result you chose: run that analysis on every dataset, and compare niches,
+cell-type composition, or gene expression across the cohort.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
+
+<span class="c1"># 1. A multiverse Yearbook: the domains of three methods on one section.</span>
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">section_url</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">section</span><span class="p">,</span>
+    <span class="n">multiverse</span><span class="o">=</span><span class="p">[</span><span class="s2">"domain_a"</span><span class="p">,</span> <span class="s2">"domain_b"</span><span class="p">,</span> <span class="s2">"domain_c"</span><span class="p">],</span>
+<span class="p">)</span>
+
+<span class="c1"># 2. One result on the cohort: neighborhoods on every section, each in a</span>
+<span class="c1">#    folder of cohort_url named after it, from one AnnData whose obs names</span>
+<span class="c1">#    start with each section's name.</span>
+<span class="n">sections</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"section_1"</span><span class="p">,</span> <span class="s2">"section_2"</span><span class="p">,</span> <span class="s2">"section_3"</span><span class="p">]</span>
+<span class="n">landscape</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Landscape</span><span class="p">(</span>  <span class="c1"># a group landscape</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
+    <span class="n">datasets</span><span class="o">=</span><span class="n">sections</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
+    <span class="n">cluster_attr</span><span class="o">=</span><span class="s2">"neighborhood"</span><span class="p">,</span>
+    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">grid</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">yb</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Yearbook</span><span class="p">(</span>  <span class="c1"># a portrait per section</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">cohort_url</span><span class="p">,</span>
+    <span class="n">datasets</span><span class="o">=</span><span class="n">sections</span><span class="p">,</span>
+    <span class="n">adata</span><span class="o">=</span><span class="n">adata</span><span class="p">,</span>
+    <span class="n">color</span><span class="o">=</span><span class="s2">"neighborhood"</span><span class="p">,</span>
+    <span class="n">cell_name_prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<h2 id="pins-points-of-interest">Pins: points of interest</h2>
+<p><a href="../snapshots/">Snapshots</a> can also annotate the tissue itself, like pins on a map of places you've
+been, each with a photo and a postcard about it. Give a Landscape a collection of
+Snapshots and each one becomes a pin at the center of its view. <strong>PINS</strong> shows or
+hides them; hovering a pin shows its Snapshot's name and memo, and clicking it opens
+its view. Where drawn neighborhoods outline regions, pins mark points of interest
+with whatever explanation you write, for your future self or a collaborator.</p>
+<div class="highlight"><pre><span></span><code><span class="n">poi</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Snapshots</span><span class="p">(</span><span class="n">landscape</span><span class="o">.</span><span class="n">snap</span><span class="p">)</span>          <span class="c1"># the Snapshots you saved with SNAP</span>
+<span class="n">poi</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Snapshots</span><span class="p">(</span><span class="s2">"celldega_files/snapshots"</span><span class="p">)</span>  <span class="c1"># or every Snapshot PNG in a folder</span>
+<span class="n">poi</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Snapshots</span><span class="p">([</span><span class="s2">"glomerulus.png"</span><span class="p">,</span> <span class="s2">"medulla.png"</span><span class="p">])</span>  <span class="c1"># or chosen files</span>
+
+<span class="n">landscape</span><span class="o">.</span><span class="n">pins</span> <span class="o">=</span> <span class="n">poi</span>
+<span class="n">landscape</span><span class="o">.</span><span class="n">show_pins</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># or press PINS</span>
+
+<span class="c1"># Pins can also be pre-loaded when the Landscape is created:</span>
+<span class="n">landscape</span> <span class="o">=</span> <span class="n">dega</span><span class="o">.</span><span class="n">viz</span><span class="o">.</span><span class="n">Landscape</span><span class="p">(</span><span class="n">base_url</span><span class="o">=...</span><span class="p">,</span> <span class="n">snapshots</span><span class="o">=</span><span class="n">poi</span><span class="p">,</span> <span class="n">show_pins</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p><code>Snapshots</code> is a small named collection (<code>poi.names()</code>, <code>poi["Glomerulus"]</code>,
+<code>poi.add(path, name=...)</code>, and <code>poi.card("Glomerulus", landscape=landscape)</code> for a
+postcard chosen by name). While shown, the pins are also listed by name in place of
+the image controls; click one to open its view. Snapshots of other data than the
+Landscape's are skipped, with a warning. A pin sits in the space its Snapshot shows,
+the tissue or the UMAP, and appears while the Landscape shows that space; the list
+names them all and marks those in the other space, which opening switches to. XY
+Snapshots aren't pinned (their axes depend on the genes chosen), and Clustergram and
+Yearbook Snapshots are shown as cards instead. Pins live in
+the widget's state, so opening one works in a saved notebook or static page without a
+kernel. In JavaScript, pass <code>pins</code> (or <code>pin_data</code>) and <code>show_pins</code> to
+<code>celldega.landscape(el, {...})</code>: each pin is <code>{name, description, target: [x, y],
+space, snapshot}</code>, with <code>space</code> <code>"spatial"</code> (the default) or <code>"umap"</code>.</p>
 <h2 id="linking-to-other-visualizations">Linking to other visualizations</h2>
 <p>Linked to a <a href="../clustergram/">Clustergram</a> with
 <a href="../../python/viz/api/"><code>dega.viz.spatial_clustergram</code></a>, a Landscape responds to

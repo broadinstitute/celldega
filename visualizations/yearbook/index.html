@@ -686,6 +686,8 @@
       
         
       
+        
+      
     
     
     
@@ -1359,6 +1361,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -1376,7 +1406,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1398,14 +1428,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4437,21 +4467,24 @@
 <p><code>Yearbook</code> shows a grid of cell <strong>portraits</strong>: small, zoomed-in views of the
 tissue, each centered on one cell. Use it to compare many individual cells side
 by side, such as the cells with the highest expression of a gene or a sample of
-a cluster, and to mark cells for review. Its portraits can also show whole
-datasets: a <a href="#multiverse-yearbook">multiverse Yearbook</a> lets you view one dataset
-across a multiverse of different analysis approaches, and
-<a href="#portraits-of-datasets">portraits of datasets</a> compare the datasets of a
-cohort. Where a <a href="../landscape/">Landscape</a> is one view under one camera, a
-Yearbook is a page of portraits; see
-<a href="../#group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</a>.</p>
+a cluster, and to mark cells for review.</p>
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
   <div id="preview-yearbook"></div>
 </div>
 
 <p><em>Interactive preview: kidney cells with the highest expression of the podocyte
-marker NPHS2, from the same Atera kidney section. Page through the portraits,
-scroll to zoom them together, or query another gene or cluster.</em></p>
+marker NPHS2, from an Atera whole-transcriptome kidney section. Press the
+</em><em>play button</em><em> for a <a href="../#demos">guided demo</a>, or explore it yourself:
+page through the portraits, scroll to zoom them together, or query another gene
+or cluster.</em></p>
+<p>A Yearbook's portraits can also show whole datasets: a
+<a href="#multiverse-yearbook">multiverse Yearbook</a> lets you view one dataset across a
+multiverse of different analysis approaches, and
+<a href="#portraits-of-datasets">portraits of datasets</a> compare the datasets of a
+cohort. Where a <a href="../landscape/">Landscape</a> is one view under one camera, a
+Yearbook is a page of portraits; see
+<a href="../landscape/#group-landscapes-and-portraits">Group landscapes and multiverse Yearbooks</a>.</p>
 <h2 id="reading-a-yearbook">Reading a Yearbook</h2>
 <p>Each portrait shows the image, cell boundaries, and transcripts around one cell,
 using the same layers and colors as a <a href="../landscape/">Landscape</a>. The
@@ -4481,7 +4514,7 @@ same scale.</p>
 <tr>
 <td>3</td>
 <td>Image</td>
-<td><strong>IMG</strong> shows or hides the image, and <strong>SNAP</strong> saves a <a href="../#snapshots">Snapshot</a>; each channel button toggles a channel, and its slider sets the channel's brightness.</td>
+<td><strong>IMG</strong> shows or hides the image, and <strong>SNAP</strong> saves a <a href="../snapshots/">Snapshot</a>; each channel button toggles a channel, and its slider sets the channel's brightness.</td>
 </tr>
 <tr>
 <td>4</td>
@@ -4671,7 +4704,7 @@ paged. Portraits of several datasets color genes and cell attributes as a
 expression scale, and with one color per category in every dataset. Newly
 selected genes show in every portrait together, once each dataset has loaded
 them; a loading mark covers a portrait while its dataset loads.</p>
-<p>A <a href="../#snapshots">Snapshot</a> of a multiverse Yearbook, or of portraits of
+<p>A <a href="../snapshots/">Snapshot</a> of a multiverse Yearbook, or of portraits of
 datasets, records what its portraits show, and <code>dega.viz.from_png</code> reopens it as
 the same Yearbook, on the dataset that was in focus. Pass the AnnData again
 where its attributes came from one: <code>dega.viz.from_png(path, adata=adata)</code>.</p>

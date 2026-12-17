@@ -1,5 +1,5 @@
 import celldega from './celldega.js';
-import { DEMO_PACE } from './demo_helpers.js';
+import { DEMO_PACE, gate_wheel, when_near } from './demo_helpers.js';
 import { add_demo } from './viz_demo.js';
 
 // Live linked visualizations in the "Linked visualizations" guides: a page holds
@@ -259,13 +259,7 @@ const linked_demo = (root, clustergram) => {
   ];
 };
 
-async function initialize_linked_example() {
-  const root = document.querySelector('[data-linked-example]');
-  if (!root || root.dataset.initialized) return;
-  const example = EXAMPLES[root.dataset.linkedExample];
-  if (!example) return;
-  root.dataset.initialized = 'true';
-
+async function load_linked_example(root, example) {
   const panel = (name) => root.querySelector(`[data-linked-view="${name}"]`);
   // Keep each view usable if another fails to load.
   const load = async (name, render) => {
@@ -326,6 +320,17 @@ async function initialize_linked_example() {
       pace: DEMO_PACE,
     });
   }
+}
+
+// The example loads once the visitor is near it.
+function initialize_linked_example() {
+  const root = document.querySelector('[data-linked-example]');
+  if (!root || root.dataset.initialized) return;
+  const example = EXAMPLES[root.dataset.linkedExample];
+  if (!example) return;
+  root.dataset.initialized = 'true';
+  if (root.hasAttribute('data-wheel-gate')) gate_wheel(root);
+  when_near(root, () => load_linked_example(root, example));
 }
 
 if (document.readyState === 'loading') {

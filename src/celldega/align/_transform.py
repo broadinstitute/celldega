@@ -130,8 +130,9 @@ def fit_transform_procrustes(
         The fitted :class:`SimilarityTransform`.
 
     Raises:
-        ValueError: If fewer than 2 point pairs are given, shapes mismatch, or
-            ``weights`` has the wrong shape or non-positive entries.
+        ValueError: If fewer than 2 point pairs are given, shapes mismatch,
+            ``weights`` has the wrong shape or non-positive entries, or scaling
+            is requested with zero source spread.
     """
     source, target = _validate_point_pairs(source, target, min_points=2)
     weights = _validate_weights(weights, source.shape[0])
@@ -142,6 +143,9 @@ def fit_transform_procrustes(
     target_centered = target - mu_target
 
     source_variance = (weights * (source_centered**2).sum(axis=1)).sum() / total_weight
+    # Rounding the weighted mean can give identical points a tiny nonzero variance.
+    if allow_scaling and (source_variance == 0 or np.all(source == source[0])):
+        raise ValueError("Fitting a scale requires distinct source points with nonzero variance.")
     covariance = (target_centered * weights[:, None]).T @ source_centered / total_weight
 
     u, singular_values, vt = np.linalg.svd(covariance)

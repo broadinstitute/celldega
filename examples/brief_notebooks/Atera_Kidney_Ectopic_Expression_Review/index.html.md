@@ -210,3 +210,14 @@ else:
 ```text
 No cells flagged yet: check portraits in a live notebook, then rerun this cell.
 ```
+
+## Use your own data
+
+| To change | What to set |
+|---|---|
+| The dataset | `BASE_URL`: the folder of DegaFiles that `dega.pre.main` wrote for your data, at an address the browser can read: a GitHub or Hugging Face repository, or a folder on your computer served with [`dega.viz.get_local_server()`](https://broadinstitute.github.io/celldega/examples/brief_notebooks/Landscape_Local_Server/). |
+| The two genes | `GENES`: a marker of the cell type under review, then the gene that should not be in it. Replace `EMCN` and `NPHS2` where they appear below it too: the unexpected gene in the query and the ranking, and both in the Yearbook's `genes`. |
+| The cell type | `ENDOTHELIAL`: the cluster to review, as `cells.obs["cluster"]` names it. |
+| How many cells | The threshold in the query (`>= 2`) and `n=30` in the sampler. |
+
+If you already have an AnnData of counts and clusters whose cell names match the DegaFiles, skip step 1 and give it to `dega.select.Selector`: `selector.attr(...)` reads any `obs` column and `selector.gene(...)` any gene. The [Yearbook guide](https://broadinstitute.github.io/celldega/visualizations/yearbook/) covers paging, selecting cells and saving views.

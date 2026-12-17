@@ -63,8 +63,12 @@ if not h5mu_path.is_file():
         raise
     print(f"Downloaded {h5mu_path.name} ({h5mu_path.stat().st_size / 1e6:.1f} MB)")
 
-# Adopt the upcoming MuData default: update() no longer pulls modality columns.
-md.set_options(pull_on_update=False)
+# update() should not copy modality columns into the shared tables. That is
+# the default in MuData 0.4 (mudata.settings); MuData 0.3 needs the option set.
+if hasattr(md, "settings"):
+    md.settings.pull_on_update = False
+else:
+    md.set_options(pull_on_update=False)
 mdata = md.read_h5mu(h5mu_path)
 cell_lines = mdata.obs
 print(mdata)
@@ -75,15 +79,15 @@ MuData object with n_obs × n_vars = 37 × 2730
   obs:	'Histology', 'Sub-Histology', 'mut-TP53', 'mut-EGFR', 'mut-RB1', 'mut-KRAS'
   uns:	'source'
   5 modalities
-    phospho:	37 x 1085
+    phospho:	37 × 1085
       var:	'Data-Type', 'gene'
-    Rme1:	37 x 368
+    Rme1:	37 × 368
       var:	'Data-Type', 'gene'
-    AcK:	37 x 226
+    AcK:	37 × 226
       var:	'Data-Type', 'gene'
-    Kme1:	37 x 51
+    Kme1:	37 × 51
       var:	'Data-Type', 'gene'
-    rna:	37 x 1000
+    rna:	37 × 1000
       var:	'Data-Type', 'gene'
 ```
 
@@ -251,7 +255,7 @@ cgm_ptm
 *Output: an interactive widget, shown on the notebook's page.*
 
 ### Cell Lines Cluster According to Histology and Mutation
-Above, we see that cell lines cluster according to their histology - almost all NSCLC cell lines (blue column category) cluster together (except for H2106) and almost all SCLC cell lines (red column category) cluster together. The exceptions are DMS53 and H446, the two SCLC cell lines without an RB1 mutation, which sit next to the SCLC cluster but join the NSCLC branch at the top of the column dendrogram. Cell lines also cluster to some extent based on their Sub-Histology (e.g. squamous cell carcinoma cells in yellow and bronchioloalveolar adenocarcinoma in orange) and based on mutation. We also see that cell lines appear to cluster according to common mutations in: EGFR, KRAS, and RB1 (for example, the three EGFR-mutant cell lines H1650, H1975, and HCC827 are neighbors). Mutations in these genes may be the drivers behind their common PTM regulation.
+Above, we see that cell lines cluster according to their histology - almost all NSCLC cell lines (blue column category) cluster together (except for H2106) and almost all SCLC cell lines (red column category) cluster together. The exceptions are DMS53 and H446, the two SCLC cell lines not annotated here with an RB1 mutation, which sit next to the SCLC cluster but join the NSCLC branch at the top of the column dendrogram. Cell lines also cluster to some extent based on their Sub-Histology (e.g. squamous cell carcinoma cells in yellow and bronchioloalveolar adenocarcinoma in orange) and based on mutation. We also see that cell lines appear to cluster according to common mutations in: EGFR, KRAS, and RB1 (for example, the three EGFR-mutant cell lines H1650, H1975, and HCC827 are neighbors). Mutations in these genes may be the drivers behind their common PTM regulation.
 
 ### PTM Clusters
 We can see two high-level clusters of PTMs that have either high/low levels in SCLC cell lines and low/high levels, respectively in NSCLC cell lines. The cluster with high levels in SCLC cell lines is mainly composed of phosphorylation, arginine methylation, and lysine acetylation, while the cluster with low levels in SCLC cell lines is almost entirely composed of phosphorylation (red row category). Clicking the row dendrogram selects these clusters in the Clustergram. Below, we cut the same dendrogram into its top two clusters with `Matrix.cut_tree`, count their data types, and compare their mean levels in NSCLC and SCLC cell lines.
@@ -301,7 +305,7 @@ rna_enrich
 *Output: an interactive widget, shown on the notebook's page.*
 
 ### Cell Lines Cluster According to Histology and Mutation
-Similarly to what we saw with the PTM data above, we see that cell lines again cluster according to their histology, sub-histology, and shared mutations. Again, we see that the cell line H2106 is the only NSCLC cell line that clusters with the SCLC cell lines. It is reassuring that we are seeing the same behavior for H2106 in these two independent datasets. Unlike in PTM space, all eight SCLC cell lines (including DMS53 and H446) share a branch here. We also see that cell lines cluster based on the RB1 mutation (six of the eight SCLC cell lines carry one), but less so on KRAS and EGFR mutations. Cell lines may cluster based on EGFR mutation in PTM space and not gene-expression space since EGFR is a kinase that affects phosphorylation levels in PTM space.
+Similarly to what we saw with the PTM data above, we see that cell lines again cluster according to their histology, sub-histology, and shared mutations. Again, we see that the cell line H2106 is the only NSCLC cell line that clusters with the SCLC cell lines. It is reassuring that we are seeing the same behavior for H2106 in these two independent datasets. H2106 also grows as floating clusters of cells ([ATCC CRL-5923](https://www.atcc.org/products/crl-5923)), as most SCLC cell lines do, so its place among them may reflect more than its annotation. Unlike in PTM space, all eight SCLC cell lines (including DMS53 and H446) share a branch here. We also see that cell lines cluster based on the RB1 mutation (six of the eight SCLC cell lines carry one), but less so on KRAS and EGFR mutations. Cell lines may cluster based on EGFR mutation in PTM space and not gene-expression space since EGFR is a kinase that affects phosphorylation levels in PTM space.
 
 We also see two high-level clusters of genes that have high/low expression in SCLC cell lines and vice versa in NSCLC cell lines:
 
@@ -415,7 +419,7 @@ rna       1                             0
 ... (35 lines in all)
 ```
 
-* **SCLC** cell lines share a branch with the NSCLC cell line H2106 in every view. In PTM space, the two SCLC cell lines without an RB1 mutation (DMS53 and H446) join an NSCLC branch instead.
+* **SCLC** cell lines share a branch with the NSCLC cell line H2106 in every view. In PTM space, the two SCLC cell lines not annotated with an RB1 mutation (DMS53 and H446) join an NSCLC branch instead.
 * **Bronchioloalveolar adenocarcinoma** cell lines, a subtype of adenocarcinoma, always share a branch with most of the **adenocarcinoma** cell lines.
 * In the PTM and merged views, the two **large cell carcinoma** cell lines group with cell lines annotated only as NSCLC, apart from most adenocarcinomas.
 * The two **squamous cell carcinoma** cell lines (HCC15 and Lou-NH91) stay close to each other and are neighbors in the expression Clustergram. In the PTM and merged views, they join the adenocarcinoma-rich branch.

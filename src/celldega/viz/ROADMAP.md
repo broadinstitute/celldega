@@ -85,6 +85,24 @@ sections in a CellCloud or NeighborhoodCloud), and most cohorts are 2D.
   across a cohort.
 - [ ] **Neighborhoods and sets as entities.** Portraits of neighborhoods or sets.
   Needs a NeighborhoodCollection that may span several datasets.
+- [ ] **Neighborhoods on every dataset of a group landscape.** `nbhd` polygons
+  are drawn on one dataset: Python converts them with the first dataset's
+  `micron_to_image_transform`, and the front end places only the other datasets'
+  backgrounds, images, cells and labels. Read a `dataset` column of the
+  neighborhoods' GeoDataFrame, convert each dataset's polygons with its own
+  transform, and place them with that dataset's position in the grid. Until
+  then a cohort's niches are shown as a cell attribute (each cell takes its
+  hexagon's niche), as the cohort niches example does, and as polygons one
+  section at a time.
+- [ ] **A linked Clustergram switches the Landscape's cell attribute.** A click
+  on a Clustergram axis of cell categories selects that name among the
+  categories the Landscape is showing. When the axis names another attribute
+  (rows of `leiden` clusters beside a Landscape colored by `niche`), nothing
+  matches and the cells disappear; the Landscape should switch to the axis's
+  attribute first. Also, a row axis counts as cell categories only when its
+  attribute is `leiden`, `cluster`, `cell_type` or `cell_cluster`
+  (`is_cell_cluster`); any other name is read as a gene. Accept any attribute
+  the Landscape holds.
 - [ ] **Dispute per hextile, shown.** `calc_dispute` already takes sets of
   hextiles; show it on hextile neighborhoods, with domains computed on hextiles
   from raw transcripts rather than segmented cells.

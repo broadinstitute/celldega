@@ -6,16 +6,30 @@ hide:
 # Example Notebooks
 
 Each notebook below is shown as it ran, with its widgets live on the page: zoom,
-click and search them without a kernel. Tutorials walk through a whole dataset;
-brief notebooks show one feature. To use one on your own data, see
-[Adapting a notebook](#adapting-a-notebook).
+click and search them without a kernel. They are grouped by what they show.
+Some walk through a whole dataset; others show one method or widget. To use one
+on your own data, see [Adapting a notebook](#adapting-a-notebook).
+
+[Spatial transcriptomics](#spatial-transcriptomics) ·
+[Neighborhoods and niches](#neighborhoods) ·
+[Spatial cohorts](#spatial-cohorts) ·
+[3D](#3d) ·
+[Yearbook reviews](#yearbook-reviews) ·
+[Single-cell](#single-cell) ·
+[Multi-omics](#multi-omics) ·
+[Cell sets](#cell-sets) ·
+[Clerk](#clerk) ·
+[Your own data](#your-own-data)
 
 <span id="spatial-transcriptomics-tutorials"></span>
 
-## Spatial transcriptomics tutorials
+## Spatial transcriptomics {#spatial-transcriptomics}
 
 One tissue section, from its clusters to linked views of where they are and
-what they express.
+what they express: a [Landscape](../visualizations/landscape/index.md) of the
+tissue, a [Clustergram](../visualizations/clustergram.md) with
+[Enrich](../visualizations/enrich.md), and a
+[Yearbook](../visualizations/yearbook.md) of single cells.
 
 <div class="grid cards example-cards" markdown>
 
@@ -24,6 +38,12 @@ what they express.
     Default clusters with Scanpy, linked dot-plot Clustergrams, and cell-type composition across glomerular gradients.
 
     [![Atera kidney Landscape](../assets/img/examples/Atera_Kidney_Landscape-Clustergram.webp)](tutorial_notebooks/Atera_Kidney_Landscape-Clustergram.ipynb)
+
+-   **[Atera Kidney Yearbook: Ectopic Expression Review](brief_notebooks/Atera_Kidney_Ectopic_Expression_Review.ipynb)**
+
+    Rank one cell type's cells by an unexpected marker and review the strongest in a Yearbook, with both genes highlighted.
+
+    [![Yearbook of kidney cells with ectopic expression](../assets/img/examples/Atera_Kidney_Ectopic_Expression_Review.webp)](brief_notebooks/Atera_Kidney_Ectopic_Expression_Review.ipynb)
 
 -   **[Atera Brain Hippocampus H&E Landscape-Matrix](tutorial_notebooks/Atera_Brain_Hippocampus_Landscape-Matrix.ipynb)**
 
@@ -49,12 +69,6 @@ what they express.
 
     [![Atera breast cancer Landscape linked to a Clustergram](../assets/img/examples/Atera_Breast_Cancer_Landscape-Clustergram.webp)](tutorial_notebooks/Atera_Breast_Cancer_Landscape-Clustergram.ipynb)
 
--   **[Atera Breast Cancer Neighborhood Exploration](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)**
-
-    Continues the breast cancer tutorial: hexagonal niches by cell-type composition, and overlapping alpha shapes.
-
-    [![Hexagonal niches on the Atera breast cancer section](../assets/img/examples/Atera_Breast_Cancer_Neighborhood_Exploration.webp)](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)
-
 -   **[Visium HD Human CRC Landscape-Clustergram-Enrich](tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich.ipynb)**
 
     Signatures and marker genes of a clustered Visium HD colorectal cancer sample, in linked views ready for annotation.
@@ -67,12 +81,57 @@ what they express.
 
     [![Xenium pancreas Landscape](../assets/img/examples/Scanpy-Squidpy_Xenium_Pancreas.webp)](tutorial_notebooks/Scanpy-Squidpy_Xenium_Pancreas.ipynb)
 
+-   **[Landscape-Heatmap Visium-HD](brief_notebooks/Landscape-Heatmap-Visium-HD.ipynb)**
+
+    A Visium HD Landscape linked to a heatmap of its clusters.
+
+    [![Visium HD Landscape linked to a heatmap](../assets/img/examples/Landscape-Heatmap-Visium-HD.webp)](brief_notebooks/Landscape-Heatmap-Visium-HD.ipynb)
+
+-   **[UMAP-Cluster Pancreas Xenium](brief_notebooks/UMAP-Cluster_Pancreas_Xenium.ipynb)**
+
+    Cluster Xenium pancreas cells and switch the Landscape between tissue and UMAP.
+
+    [![Xenium pancreas Landscape](../assets/img/examples/UMAP-Cluster_Pancreas_Xenium.webp)](brief_notebooks/UMAP-Cluster_Pancreas_Xenium.ipynb)
+
 </div>
 
-### Spatial cohorts
+## Neighborhoods and niches {#neighborhoods}
 
-Several sections analyzed together: one clustering, shown on every section at
-once in a group landscape.
+Regions of tissue described by the cells they hold: hexagons clustered into
+niches, rings stepping away from a structure, and alpha shapes around a cell
+type. They are kept in a
+[`NeighborhoodCollection`](../python/nbhd/api.md) and drawn on the
+[Landscape](../visualizations/landscape/neighborhoods.md). The niches of a
+whole cohort are under [Spatial cohorts](#spatial-cohorts).
+
+<div class="grid cards example-cards" markdown>
+
+-   **[Atera Breast Cancer Neighborhood Exploration](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)**
+
+    Continues the breast cancer tutorial: hexagonal niches by cell-type composition, and overlapping alpha shapes.
+
+    [![Hexagonal niches on the Atera breast cancer section](../assets/img/examples/Atera_Breast_Cancer_Neighborhood_Exploration.webp)](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)
+
+-   **[Gradient Neighborhood Pancreas Islets](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)**
+
+    Rings inward and outward from pancreatic islets, and how cell types and hormones change with distance from the edge.
+
+    [![Gradient rings around pancreatic islets](../assets/img/examples/Gradient_Neighborhood_Pancreas_Islets.webp)](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)
+
+-   **[NeighborhoodCollection Hexagonal Niches](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)**
+
+    Cluster a simulated tissue's hexagonal neighborhoods by composition into niches.
+
+    [![Clustergram of hexagonal neighborhoods by composition](../assets/img/examples/NeighborhoodCollection_Hextile_Niches.webp)](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)
+
+</div>
+
+## Spatial cohorts {#spatial-cohorts}
+
+Several sections analyzed together: one clustering, or one set of niches, for
+the whole cohort, shown on every section at once in a group landscape. A
+[`DatasetCollection`](../python/dataset/api.md) compares the samples
+themselves.
 
 <div class="grid cards example-cards" markdown>
 
@@ -82,13 +141,26 @@ once in a group landscape.
 
     [![Three colorectal cancer sections in a group landscape, linked to a Clustergram and Enrich](../assets/img/examples/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.webp)](tutorial_notebooks/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.ipynb)
 
+-   **[Xenium Colorectal Cancer Cohort Hexagonal Niches](tutorial_notebooks/Xenium_HCRC_Cohort_Hextile_Niches.ipynb)**
+
+    Hexagons from three patients' sections in one NeighborhoodCollection, clustered into niches that are shared or found in one patient.
+
+    [![Three colorectal cancer sections colored by niche in a group landscape, linked to a Clustergram and Enrich](../assets/img/examples/Xenium_HCRC_Cohort_Hextile_Niches.webp)](tutorial_notebooks/Xenium_HCRC_Cohort_Hextile_Niches.ipynb)
+
+-   **[DatasetCollection Feature Spaces](brief_notebooks/DatasetCollection_Feature_Spaces.ipynb)**
+
+    Compare simulated samples by cell-type composition and by their B cells' expression.
+
+    [![Composition of cell types across samples](../assets/img/examples/DatasetCollection_Feature_Spaces.webp)](brief_notebooks/DatasetCollection_Feature_Spaces.ipynb)
+
 </div>
 
-### 3D spatial transcriptomics
+## 3D spatial transcriptomics {#3d}
 
-The Broad–Allen E15.5 developing mouse brain across 43 aligned Xenium sections.
-Follow the two notebooks in order, or open the second to use the DegaFiles
-already hosted.
+Cells in three dimensions in a [CellCloud](../visualizations/cell-cloud.md).
+The first two notebooks follow the Broad–Allen E15.5 developing mouse brain
+across 43 aligned Xenium sections: follow them in order, or open the second to
+use the DegaFiles already hosted.
 
 <div class="grid cards example-cards" markdown>
 
@@ -102,13 +174,44 @@ already hosted.
 
     One section in 2D, cluster composition across slices, and the 3D CellCloud linked to a Clustergram.
 
-    [![3D CellCloud of the developing mouse brain linked to a Clustergram](../assets/img/examples/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz.webp)](tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz.ipynb)
+    [![3D CellCloud of the developing mouse brain](../assets/img/examples/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz.webp)](tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz.ipynb)
+
+-   **[CellCloud Thick MERFISH](brief_notebooks/Landscape-3D_thick_MERFISH.ipynb)**
+
+    Thick-tissue MERFISH cells in 3D, with an orbit camera.
+
+    [![Thick-tissue MERFISH cells in a 3D CellCloud](../assets/img/examples/Landscape-3D_thick_MERFISH.webp)](brief_notebooks/Landscape-3D_thick_MERFISH.ipynb)
+
+</div>
+
+<span id="brief-notebooks"></span>
+
+## Reviewing cells in a Yearbook {#yearbook-reviews}
+
+Pick cells with [`dega.select`](../python/select/api.md) and judge them by eye,
+a page of portraits at a time. The
+[ectopic expression review](brief_notebooks/Atera_Kidney_Ectopic_Expression_Review.ipynb),
+with the spatial transcriptomics examples above, is a third.
+
+<div class="grid cards example-cards" markdown>
+
+-   **[Atera Kidney Yearbook Review](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)**
+
+    Find large endothelial cells with podocyte transcripts using `dega.select`, review their portraits, and keep the IDs you select.
+
+    [![Yearbook of kidney cell portraits](../assets/img/examples/Atera_Kidney_Yearbook_Review.webp)](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)
+
+-   **[Atera Kidney Low-Quality Cell Review](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)**
+
+    Sample the cells a quality filter would remove and check them by eye before applying it.
+
+    [![Yearbook of low-quality kidney cells](../assets/img/examples/Atera_Kidney_Low_Quality_Review.webp)](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)
 
 </div>
 
 <span id="single-cell-tutorials"></span>
 
-## Single-cell tutorials
+## Single-cell {#single-cell}
 
 Single-cell RNA-seq as a UMAP Landscape linked to Clustergrams.
 
@@ -132,24 +235,66 @@ Single-cell RNA-seq as a UMAP Landscape linked to Clustergrams.
 - [MIX-seq Drug Screen Landscape-Clustergram-Enrich](tutorial_notebooks/MIX-seq_Drug_Screen_Landscape-Clustergram-Enrich.ipynb) - Explores the McFarland et al. 2020 screen of 13 drugs across about 170 pooled cancer cell lines: cell line identity, the drug responses within one cell line, and the response to the BRAF inhibitor dabrafenib across 94 cell lines, the analysis behind Fig. 3 of the pertpy paper
 -->
 
-<!-- New multi-omic tutorials temporarily hidden while they are revised (see
-exclude_docs and not_in_nav in mkdocs.yaml).
+## Multi-omics {#multi-omics}
 
-## Multi-Omic Tutorials
+Several omics measured on the same samples, kept in one MuData and shown as
+Clustergrams of each omic, alone or stacked.
 
-Tutorials that combine several omics measured on the same samples:
+<div class="grid cards example-cards" markdown>
 
+-   **[CST Lung Cancer PTM Clustergram-Enrich](tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich.ipynb)**
+
+    Phosphorylation, methylation, acetylation and gene expression across 37 lung cancer cell lines: a Clustergram for each, the omics stacked, and Enrich.
+
+    [![Clustergram of post-translational modifications across lung cancer cell lines](../assets/img/examples/CST_Lung_Cancer_PTM_Clustergram-Enrich.webp)](tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich.ipynb)
+
+</div>
+
+<!-- Hidden while it is revised (see exclude_docs in mkdocs.yaml):
 - [Flex CITE-seq PBMC Landscape-Clustergram-Enrich](tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich.ipynb) - Explores RNA and 184 surface proteins in 12,242 PBMCs across levels of the cell hierarchy: QC-guided filtering with a UMAP linked to a cluster Clustergram, cell types compared across RNA and protein, and single-cell Clustergrams of B-cell subtypes and suspected B + T doublets
-- [CST Lung Cancer PTM Clustergram-Enrich](tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich.ipynb) - Reproduces the Clustergrammer lung cancer case study with a MuData of phosphorylation, methylation, acetylation, and gene expression across 37 cell lines: a Clustergram for each PTM type, stacked PTM, gene expression (linked to Enrich), and merged PTM-expression Clustergrams, plus a comparison of the cell line clusters found by each omic
 -->
 
-<span id="brief-notebooks"></span>
+## Cell sets {#cell-sets}
 
-## Brief notebooks
+Clusters, signatures and other groups of cells, kept in a
+[`SetCollection`](../python/set/api.md).
 
-Short examples of one feature each.
+<div class="grid cards example-cards" markdown>
 
-### Landscapes
+-   **[SetCollection Compare Clusterings](brief_notebooks/SetCollection_Compare_Clusterings.ipynb)**
+
+    Overlap two clusterings to see which clusters match, merge or split.
+
+    [![Clustergram of the overlap of two clusterings](../assets/img/examples/SetCollection_Compare_Clusterings.webp)](brief_notebooks/SetCollection_Compare_Clusterings.ipynb)
+
+-   **[SetCollection Signatures Dot Plot](brief_notebooks/SetCollection_Signatures.ipynb)**
+
+    Each set's mean expression and fraction expressing in one dot-plot Clustergram.
+
+    [![Dot-plot Clustergram of set signatures](../assets/img/examples/SetCollection_Signatures.webp)](brief_notebooks/SetCollection_Signatures.ipynb)
+
+</div>
+
+## Clerk {#clerk}
+
+[Clerk](../visualizations/clerk/index.md) is Celldega's AI tool for
+interpreting visualizations.
+
+<div class="grid cards example-cards" markdown>
+
+-   **[Atera Kidney Clerk Case](brief_notebooks/Atera_Kidney_Clerk_Case.ipynb)**
+
+    Reopen a saved Clerk conversation from Hugging Face, with its cell-type labels on a Clustergram and its views as pins.
+
+    [![A saved Clerk conversation beside its Landscape and Clustergram](../assets/img/examples/Atera_Kidney_Clerk_Case.webp)](brief_notebooks/Atera_Kidney_Clerk_Case.ipynb)
+
+</div>
+
+## Your own data {#your-own-data}
+
+From instrument output to DegaFiles to a Landscape.
+[Adapting a notebook](#adapting-a-notebook) has the steps for swapping your
+data into any example on this page.
 
 <div class="grid cards example-cards" markdown>
 
@@ -164,30 +309,6 @@ Short examples of one feature each.
     View DegaFiles stored on your computer with `dega.viz.get_local_server()`.
 
     [![Landscape served from local DegaFiles](../assets/img/examples/Landscape_Local_Server.webp)](brief_notebooks/Landscape_Local_Server.ipynb)
-
--   **[CellCloud Thick MERFISH](brief_notebooks/Landscape-3D_thick_MERFISH.ipynb)**
-
-    Thick-tissue MERFISH cells in 3D, with an orbit camera.
-
-    [![Thick-tissue MERFISH cells in a 3D CellCloud](../assets/img/examples/Landscape-3D_thick_MERFISH.webp)](brief_notebooks/Landscape-3D_thick_MERFISH.ipynb)
-
--   **[Landscape-Heatmap Visium-HD](brief_notebooks/Landscape-Heatmap-Visium-HD.ipynb)**
-
-    A Visium HD Landscape linked to a heatmap of its clusters.
-
-    [![Visium HD Landscape linked to a heatmap](../assets/img/examples/Landscape-Heatmap-Visium-HD.webp)](brief_notebooks/Landscape-Heatmap-Visium-HD.ipynb)
-
--   **[UMAP-Cluster Pancreas Xenium](brief_notebooks/UMAP-Cluster_Pancreas_Xenium.ipynb)**
-
-    Cluster Xenium pancreas cells and switch the Landscape between tissue and UMAP.
-
-    [![Xenium pancreas Landscape](../assets/img/examples/UMAP-Cluster_Pancreas_Xenium.webp)](brief_notebooks/UMAP-Cluster_Pancreas_Xenium.ipynb)
-
-</div>
-
-### Preparing data
-
-<div class="grid cards example-cards" markdown>
 
 -   **[Atera Pre-process](brief_notebooks/Atera_Pre-process.ipynb)**
 
@@ -206,84 +327,6 @@ Short examples of one feature each.
     Add your own cell segmentation to a dataset's DegaFiles.
 
     [![Xenium skin cells after a custom Cellpose segmentation](../assets/img/examples/Custom_Segmentation.webp)](brief_notebooks/Custom_Segmentation.ipynb)
-
-</div>
-
-### Reviewing cells in a Yearbook
-
-<div class="grid cards example-cards" markdown>
-
--   **[Atera Kidney Yearbook Review](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)**
-
-    Find large endothelial cells with podocyte transcripts using `dega.select`, review their portraits, and keep the IDs you select.
-
-    [![Yearbook of kidney cell portraits](../assets/img/examples/Atera_Kidney_Yearbook_Review.webp)](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)
-
--   **[Atera Kidney Low-Quality Cell Review](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)**
-
-    Sample the cells a quality filter would remove and check them by eye before applying it.
-
-    [![Yearbook of low-quality kidney cells](../assets/img/examples/Atera_Kidney_Low_Quality_Review.webp)](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)
-
--   **[Atera Kidney Ectopic Expression Review](brief_notebooks/Atera_Kidney_Ectopic_Expression_Review.ipynb)**
-
-    Rank one cell type's cells by an unexpected marker and review the strongest, with both genes highlighted.
-
-    [![Yearbook of kidney cells with ectopic expression](../assets/img/examples/Atera_Kidney_Ectopic_Expression_Review.webp)](brief_notebooks/Atera_Kidney_Ectopic_Expression_Review.ipynb)
-
-</div>
-
-### Neighborhoods
-
-<div class="grid cards example-cards" markdown>
-
--   **[Gradient Neighborhood Pancreas Islets](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)**
-
-    Rings inward and outward from pancreatic islets, and how cell types and hormones change with distance from the edge.
-
-    [![Gradient rings around pancreatic islets](../assets/img/examples/Gradient_Neighborhood_Pancreas_Islets.webp)](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)
-
--   **[NeighborhoodCollection Hexagonal Niches](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)**
-
-    Cluster a simulated tissue's hexagonal neighborhoods by composition into niches.
-
-    [![Clustergram of hexagonal neighborhoods by composition](../assets/img/examples/NeighborhoodCollection_Hextile_Niches.webp)](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)
-
-</div>
-
-### Collections
-
-<div class="grid cards example-cards" markdown>
-
--   **[DatasetCollection Feature Spaces](brief_notebooks/DatasetCollection_Feature_Spaces.ipynb)**
-
-    Compare simulated samples by cell-type composition and by their B cells' expression.
-
-    [![Composition of cell types across samples](../assets/img/examples/DatasetCollection_Feature_Spaces.webp)](brief_notebooks/DatasetCollection_Feature_Spaces.ipynb)
-
--   **[SetCollection Compare Clusterings](brief_notebooks/SetCollection_Compare_Clusterings.ipynb)**
-
-    Overlap two clusterings to see which clusters match, merge or split.
-
-    [![Clustergram of the overlap of two clusterings](../assets/img/examples/SetCollection_Compare_Clusterings.webp)](brief_notebooks/SetCollection_Compare_Clusterings.ipynb)
-
--   **[SetCollection Signatures Dot Plot](brief_notebooks/SetCollection_Signatures.ipynb)**
-
-    Each set's mean expression and fraction expressing in one dot-plot Clustergram.
-
-    [![Dot-plot Clustergram of set signatures](../assets/img/examples/SetCollection_Signatures.webp)](brief_notebooks/SetCollection_Signatures.ipynb)
-
-</div>
-
-### Clerk
-
-<div class="grid cards example-cards" markdown>
-
--   **[Atera Kidney Clerk Case](brief_notebooks/Atera_Kidney_Clerk_Case.ipynb)**
-
-    Reopen a saved Clerk conversation from Hugging Face, with its cell-type labels on a Clustergram and its views as pins.
-
-    [![A saved Clerk conversation beside its Landscape and Clustergram](../assets/img/examples/Atera_Kidney_Clerk_Case.webp)](brief_notebooks/Atera_Kidney_Clerk_Case.ipynb)
 
 </div>
 

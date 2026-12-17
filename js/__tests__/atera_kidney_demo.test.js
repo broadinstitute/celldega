@@ -297,7 +297,8 @@ describe('the demo of the Atera kidney Landscape', () => {
       'Search for several genes',
       'Kidney structures',
       'Image channels',
-      'Back to the whole tissue',
+      'Beyond the Landscape',
+      'Try it yourself',
     ]);
     // Each says how long it takes, for its segment of the progress bar.
     played.steps.forEach((step) => expect(step.ms).toBeGreaterThan(3000));
@@ -652,11 +653,33 @@ describe('the demo of the Atera kidney Landscape', () => {
     ]);
   });
 
-  test('ends on the whole tissue, with nothing selected', () => {
-    const end = part(played, 'Back to the whole tissue');
-    expect(end.filter(([kind]) => kind !== 'say')).toEqual([
+  test('says what else Celldega has, over the whole tissue', () => {
+    const more = part(played, 'Beyond the Landscape');
+    expect(more.filter(([kind]) => kind !== 'say')).toEqual([
       ['apply', { genes: [] }],
       ['view', [28965, 16350], -6.5],
+    ]);
+    expect(said(more).map(one_line)).toEqual([
+      'Celldega also has linkable data and information visualizations, ' +
+        'such as a Clustergram for exploring high-dimensional gene ' +
+        'expression or neighborhood data',
+      'Supporting analysis methods and data structures enable ' +
+        'neighborhood- and cohort-level spatial multi-omic analysis',
+      'Explore these in the documentation',
+    ]);
+    // Short enough lines for a phone's width, as the other captions'.
+    said(more).forEach((caption) =>
+      caption
+        .split('\n')
+        .forEach((line) => expect(line.length).toBeLessThanOrEqual(42))
+    );
+  });
+
+  test('ends on the whole tissue, with nothing selected', () => {
+    // Already there: the part before pulled back to it.
+    const end = part(played, 'Try it yourself');
+    expect(end.filter(([kind]) => kind !== 'say')).toEqual([
+      ['apply', { genes: [] }],
     ]);
     expect(played.settings.view).toEqual(OVERVIEW);
     expect(played.settings.genes).toBeUndefined();
@@ -667,7 +690,13 @@ describe('the demo of the Atera kidney Landscape', () => {
     const captions = said(played.log).map(one_line);
     const all = captions.join(' | ');
     expect(all).not.toMatch(/cell types?\b/i);
-    expect(all).not.toMatch(/neighbou?rhood/i);
+    // What surrounds the view is the local region. A neighborhood is
+    // Celldega's own entity, named only where the tour says what else it has.
+    const [, more] = played.marks.find(
+      ([name]) => name === 'Beyond the Landscape'
+    );
+    const tour = said(played.log.slice(0, more)).map(one_line);
+    expect(tour.join(' | ')).not.toMatch(/neighbou?rhood/i);
     expect(all).not.toMatch(/up-?regulated|down-?regulated|enriched/i);
     // T cells are what the search looks for, by two of their marker genes:
     // said once, there. No cell is said to be one.
@@ -678,7 +707,7 @@ describe('the demo of the Atera kidney Landscape', () => {
     expect(all).not.toMatch(/lymphocyte|immune/i);
     // Clusters are always cell clusters.
     captions
-      .filter((caption) => /cluster/i.test(caption))
+      .filter((caption) => /\bclusters?\b/i.test(caption))
       .forEach((caption) => expect(caption).toMatch(/cell cluster/));
     expect(all).toMatch(/current viewport/);
     expect(all).toMatch(/local region/);
@@ -758,6 +787,14 @@ describe('the demo of the Atera kidney Landscape', () => {
       larger,
       ['view', [4225, 17025], -1],
     ]);
+    // The last two go to the whole tissue, with no gene selected.
+    for (const topic of ['Beyond the Landscape', 'Try it yourself']) {
+      // eslint-disable-next-line no-await-in-loop -- one part at a time
+      expect(await from_overview(topic)).toEqual([
+        ['apply', { genes: [] }],
+        ['view', [28965, 16350], -6.5],
+      ]);
+    }
     // A search from the whole tissue: larger before the view goes in.
     const searched = await from_overview('Search for several genes');
     expect(searched.slice(-3)).toEqual([

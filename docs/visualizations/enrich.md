@@ -5,6 +5,16 @@ looking them up in public gene-set libraries through
 [Enrichr](https://maayanlab.cloud/Enrichr/). It answers questions such as
 "which cell types or biological processes are associated with these genes?"
 
+<div class="viz-preview viz-preview-narrow">
+  <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
+  <div id="preview-enrich"></div>
+</div>
+
+*Interactive preview: genes of kidney podocytes, looked up in CellMarker 2024
+when the page loads. Press the **play button** for a
+[guided demo](index.md#demos), or explore it yourself: click a term or a gene,
+or choose another library.*
+
 ## Reading Enrich
 
 Enrich shows the top-ranked gene sets, or **terms**, for the current gene list,

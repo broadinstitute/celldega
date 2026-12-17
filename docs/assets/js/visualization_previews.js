@@ -4,12 +4,21 @@ import {
   atera_kidney_landscape,
 } from './atera_kidney_landscape.js';
 import celldega from './celldega.js';
-import { DEMO_PACE, bar, by_text, step, type_into } from './demo_helpers.js';
+import {
+  DEMO_PACE,
+  bar,
+  by_text,
+  gate_wheel,
+  step,
+  type_into,
+  when_near,
+} from './demo_helpers.js';
 import { add_demo } from './viz_demo.js';
 
-// Small interactive previews at the top of the visualization guides. Each runs
-// only on the page that contains its element. A preview with a demo (DEMOS)
-// gets a play button that walks through what the guide describes.
+// Small interactive previews at the top of the visualization guides and on the
+// Visualizations page. Each runs only on a page that contains its element, and
+// loads once the visitor is near it. A preview with a demo (DEMOS) gets a play
+// button that walks through what the guide describes.
 
 const TABULA_SAPIENS =
   'https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/' +
@@ -18,6 +27,108 @@ const TABULA_SAPIENS =
 const THICK_MERFISH =
   'https://raw.githubusercontent.com/broadinstitute/' +
   'scverse-owkin_thick_merfish/main/landscape_files';
+
+// Established genes of kidney podocytes (their slit diaphragm, cytoskeleton,
+// basement membrane and transcription factors), the cells around each
+// glomerulus of the kidney section the Landscape and Yearbook previews show.
+const PODOCYTE_GENES = [
+  'NPHS1',
+  'NPHS2',
+  'PODXL',
+  'WT1',
+  'SYNPO',
+  'PTPRO',
+  'CLIC5',
+  'PLA2R1',
+  'MAFB',
+  'CD2AP',
+  'TCF21',
+  'NES',
+  'VEGFA',
+  'KIRREL1',
+  'PLCE1',
+  'TRPC6',
+  'ACTN4',
+  'INF2',
+  'LMX1B',
+  'MYO1E',
+  'COL4A3',
+  'COL4A4',
+  'MAGI2',
+  'DDN',
+  'THSD7A',
+];
+
+// Enrich as a demo needs a visualization: its settings (the library, and the
+// term and the gene selected) read and put back. Enrich has no settings API of
+// its own, so a term or a gene is set as a person sets it, by a click on it.
+const enrich_view = (el, panel) => {
+  const { model } = panel;
+  const root = () => el.querySelector('.celldega-enrich');
+  // Each term shown: the group that holds its bar and its name.
+  const term_bars = () =>
+    [...(root()?.querySelectorAll('svg g') ?? [])].filter(
+      (group) =>
+        group.querySelector(':scope > rect') &&
+        group.querySelector(':scope > text')
+    );
+  const term_of = (bar) => bar.querySelector('text').textContent;
+  const gene_spans = () => [
+    ...el.querySelectorAll('.celldega-enrich__paragraph span'),
+  ];
+  const gene_of = (span) => span.textContent.replace(', ', '');
+  const click = (target) =>
+    target?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const selected_term = () => {
+    const term = model.get('selected_term');
+    return term && term !== 'Select Term' ? term : '';
+  };
+  const focused_gene = () => model.get('focused_gene') || '';
+  const failed = () => /Error loading/.test(root()?.textContent ?? '');
+  // Enrichr has answered: the terms are drawn, or a message is in their place.
+  const settled = async (ms = 15000) => {
+    const start = performance.now();
+    while (performance.now() - start < ms) {
+      if (term_bars().length || failed()) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  return {
+    ...panel,
+    settled,
+    term_bar: (term) => term_bars().find((bar) => term_of(bar) === term),
+    gene_span: (gene) => gene_spans().find((span) => gene_of(span) === gene),
+    library_menu: () => root()?.querySelector('select'),
+    get_replay_state: () => ({
+      library: model.get('inst_lib'),
+      term: selected_term(),
+      gene: focused_gene(),
+    }),
+    apply_state: async ({ library, term, gene } = {}) => {
+      if (library !== undefined && library !== model.get('inst_lib')) {
+        model.set('inst_lib', library);
+        await settled();
+      }
+      // A click on a term or a gene selects it; on the one selected, clears it.
+      if (term !== undefined && term !== selected_term()) {
+        const name = term || selected_term();
+        click(term_bars().find((bar) => term_of(bar) === name));
+      }
+      if (gene !== undefined && gene !== focused_gene()) {
+        const name = gene || focused_gene();
+        click(gene_spans().find((span) => gene_of(span) === name));
+      }
+    },
+    get_state: () => ({
+      library: model.get('inst_lib'),
+      terms: term_bars().map(term_of),
+      genes: gene_spans().map(gene_of),
+      term: selected_term(),
+      gene: focused_gene(),
+      failed: failed(),
+    }),
+  };
+};
 
 const PREVIEWS = {
   // The whole kidney section; zoom in for glomeruli, tubules, and transcripts
@@ -66,11 +177,30 @@ const PREVIEWS = {
       height: 450,
     }),
 
-  // Top marker genes of Tabula Sapiens cell types, as a dot plot.
+  // Podocyte genes, looked up in Enrichr's cell-type library when the preview
+  // loads (the visitor's browser asks Enrichr). It fills its box, which the
+  // pages keep narrow (.viz-preview-narrow).
+  'preview-enrich': async (el) => {
+    const view = enrich_view(
+      el,
+      await celldega.enrich(el, {
+        gene_list: PODOCYTE_GENES,
+        width: 0,
+        height: 500,
+      })
+    );
+    view.model.set('source_label', 'Kidney podocyte genes');
+    await view.settled();
+    return view;
+  },
+
+  // Top marker genes of Tabula Sapiens cell types, as a dot plot: as wide as
+  // its box (the canvas is 100px wider than the matrix, for labels and
+  // dendrograms), and no narrower than 520px.
   'preview-clustergram': (el) =>
     celldega.clustergram(el, {
       url: `${TABULA_SAPIENS}/tabula_sapiens_cell_type_markers.zarr`,
-      width: 520,
+      width: Math.max(520, el.clientWidth - 100),
       height: 450,
       viz_mode: 'dotplot',
       rank_dim: 3,
@@ -385,9 +515,167 @@ const yearbook_demo = (el, viz) => {
   ];
 };
 
+// A menu's options, drawn open under it for a demo: a script cannot open the
+// browser's own menu, and the visitor should see where the choice is made.
+const open_menu = (el, select) => {
+  const box = el.getBoundingClientRect();
+  const at = select.getBoundingClientRect();
+  const list = document.createElement('div');
+  list.className = 'viz-demo-menu';
+  list.setAttribute('aria-hidden', 'true');
+  Object.assign(list.style, {
+    position: 'absolute',
+    left: `${at.left - box.left}px`,
+    top: `${at.bottom - box.top + 2}px`,
+    minWidth: `${Math.min(at.width, 300)}px`,
+    padding: '4px 0',
+    background: 'white',
+    border: '1px solid #999',
+    borderRadius: '4px',
+    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+    font: getComputedStyle(select).font,
+    // Over the visualization, under the demo's dot and captions.
+    zIndex: '10',
+    pointerEvents: 'none',
+  });
+  const rows = new Map(
+    [...select.options].map((option) => {
+      const row = document.createElement('div');
+      row.textContent = option.textContent;
+      Object.assign(row.style, {
+        padding: '2px 12px',
+        whiteSpace: 'nowrap',
+        fontWeight: option.selected ? '700' : '400',
+      });
+      list.append(row);
+      return [option.value, row];
+    })
+  );
+  el.append(list);
+  return {
+    option: (value) => rows.get(value),
+    // As the pointer over an option marks it.
+    point_at: (value) => {
+      const row = rows.get(value);
+      if (!row) return;
+      row.style.background = '#1a73e8';
+      row.style.color = 'white';
+    },
+    close: () => list.remove(),
+  };
+};
+
+// The Enrich guide's interactions: reading the terms, selecting one, choosing
+// a library, and looking up a gene. Terms are named from what Enrichr returned,
+// whose libraries change from year to year.
+const enrich_demo = (el, viz) => {
+  const terms = (demo) => demo.state().terms;
+  // A step that needs Enrichr's results is passed over without them.
+  const with_terms = (run) => async (demo) => {
+    if (terms(demo).length) await run(demo);
+  };
+  const GENE = 'NPHS2';
+  const LIBRARY = 'GO_Biological_Process_2025';
+
+  return [
+    step('Introduction', async (demo) => {
+      await demo.say(
+        'Enrich looks up a list of genes\nin public gene-set libraries',
+        4000
+      );
+      if (await demo.until(() => terms(demo).length > 0, 6000)) {
+        await demo.say(
+          `Here, ${PODOCYTE_GENES.length} genes of kidney podocytes`,
+          3000
+        );
+      } else {
+        await demo.say(
+          'Enrichr did not answer:\nreload the page to try again',
+          4500
+        );
+      }
+    }),
+    step(
+      'Read the terms',
+      with_terms(async (demo) => {
+        const caption = demo.say(
+          'Each bar is a gene set, or term,\nranked by how well it matches the genes',
+          6000
+        );
+        await demo.wait(800);
+        const clear = demo.outline(
+          ...terms(demo).slice(0, 5).map(viz.term_bar)
+        );
+        await caption;
+        clear();
+      })
+    ),
+    step(
+      'Select a term',
+      with_terms(async (demo) => {
+        const [top] = terms(demo);
+        const caption = demo.say(
+          'Click a term, here the top one,\nto highlight its genes in the list',
+          6500
+        );
+        await demo.wait(1000);
+        await demo.click(viz.term_bar(top));
+        await demo.apply({ term: top });
+        await caption;
+        await demo.click(viz.term_bar(top));
+        await demo.apply({ term: '' });
+        await demo.wait(600);
+      })
+    ),
+    step(
+      'Choose a library',
+      with_terms(async (demo) => {
+        const caption = demo.say(
+          'Choose another library,\nhere biological processes',
+          6500
+        );
+        await demo.wait(1000);
+        const menu = viz.library_menu();
+        await demo.click(menu);
+        // The menu opens, and the dot goes to the library in it.
+        const list = open_menu(el, menu);
+        try {
+          await demo.wait(900);
+          list.point_at(LIBRARY);
+          await demo.click(list.option(LIBRARY));
+        } finally {
+          // (Also when the demo is stopped while the menu is open.)
+          list.close();
+        }
+        await demo.apply({ library: LIBRARY });
+        await caption;
+      })
+    ),
+    step(
+      'Look up a gene',
+      with_terms(async (demo) => {
+        const caption = demo.say(
+          `Click a gene, here ${GENE},\nfor its name and description`,
+          6500
+        );
+        await demo.wait(1000);
+        await demo.click(viz.gene_span(GENE));
+        await demo.apply({ gene: GENE });
+        await caption;
+        // The description, under where the caption was.
+        await demo.wait(3000);
+      })
+    ),
+    step('Try it yourself', async (demo) => {
+      await demo.say('Now try it yourself', 2500);
+    }),
+  ];
+};
+
 // Demos, by preview: the steps (given the element and the visualization), the
 // margins of the canvas around the view (a Clustergram's labels and
-// dendrograms).
+// dendrograms), and other margins for the captions alone (`caption_inset`: a
+// function of the element).
 const DEMOS = {
   'preview-clustergram': {
     steps: clustergram_demo,
@@ -396,32 +684,54 @@ const DEMOS = {
   'preview-landscape': { steps: atera_kidney_demo },
   'preview-cell-cloud': { steps: cell_cloud_demo },
   'preview-yearbook': { steps: yearbook_demo },
+  // Captions over the gene information box, which is empty until the demo's
+  // last step, so that they hide neither the terms nor the genes.
+  'preview-enrich': {
+    steps: enrich_demo,
+    caption_inset: (el) => {
+      const box = el.querySelector('.celldega-enrich__gene-info');
+      if (!box) return {};
+      const top =
+        box.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      return { top: Math.max(0, Math.round(top) - 6) };
+    },
+  },
 };
 
-document.addEventListener('DOMContentLoaded', async () => {
+const load_preview = async (id, render, el) => {
+  const status = el.parentElement.querySelector('.viz-preview-status');
+  try {
+    const viz = await render(el);
+    if (status) status.hidden = true;
+    // For the browser console, and for checks of the page.
+    el.viz = viz;
+    const demo = DEMOS[id];
+    if (demo) {
+      el.demo = add_demo(el, viz, demo.steps(el, viz), {
+        inset: demo.inset,
+        ...(demo.caption_inset
+          ? { caption_inset: demo.caption_inset(el) }
+          : {}),
+        pace: DEMO_PACE,
+      });
+    }
+  } catch (error) {
+    if (status) {
+      status.hidden = false;
+      status.textContent =
+        'The preview could not load. Please reload to try again.';
+    }
+    console.error(`Unable to load ${id}`, error);
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
   for (const [id, render] of Object.entries(PREVIEWS)) {
     const el = document.getElementById(id);
     if (!el) continue;
-    const status = el.parentElement.querySelector('.viz-preview-status');
-    try {
-      const viz = await render(el);
-      if (status) status.hidden = true;
-      // For the browser console, and for checks of the page.
-      el.viz = viz;
-      const demo = DEMOS[id];
-      if (demo) {
-        el.demo = add_demo(el, viz, demo.steps(el, viz), {
-          inset: demo.inset,
-          pace: DEMO_PACE,
-        });
-      }
-    } catch (error) {
-      if (status) {
-        status.hidden = false;
-        status.textContent =
-          'The preview could not load. Please reload to try again.';
-      }
-      console.error(`Unable to load ${id}`, error);
-    }
+    // The preview's box: its border, and what the page asks of it.
+    const box = el.parentElement;
+    if (box.hasAttribute('data-wheel-gate')) gate_wheel(box);
+    when_near(box, () => load_preview(id, render, el));
   }
 });

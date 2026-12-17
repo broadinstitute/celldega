@@ -212,6 +212,19 @@ Additional maintenance:
   bucket and project path, and the AWS CLI). Still to add: how the workbenches
   are set up, including where `workbench/data/instrument_data` sits under the
   project's S3 path. Test the download commands from outside Manifold.
+- [ ] Deferred: a linked Clustergram–Enrich demo under the Landscape–Clustergram
+  one on the Visualizations page. It was left out so the page does not hold
+  another Clustergram (see their memory use below); revisit once that is
+  lower. `docs/assets/js/linked_examples.js` already links
+  an Enrich panel when a page gives it one (`data-linked-view="enrich"`); the
+  demo script needs a way to do what a click on a column label does (send that
+  column's top genes to Enrich), which the Clustergram's settings do not offer
+  yet.
+- [ ] Look into the Clustergram's memory use in a web page. Measured in
+  headless Chrome after garbage collection: the Tabula Sapiens preview page
+  holds about 218 MB and the linked hippocampus example about 196 MB, against
+  62 MB for a page with the kidney Landscape and 18 MB for a page without a
+  live view.
 - [ ] Consider naming the gallery category “Single-cell and multi-omics” now that
   it includes Tabula Sapiens, while keeping gallery and navigation order aligned.
 

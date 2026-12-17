@@ -10,18 +10,23 @@ click and search them without a kernel. They are grouped by what they show.
 Some walk through a whole dataset; others show one method or widget. To use one
 on your own data, see [Adapting a notebook](#adapting-a-notebook).
 
-[Spatial transcriptomics](#spatial-transcriptomics) ·
-[Neighborhoods and niches](#neighborhoods) ·
-[Spatial cohorts](#spatial-cohorts) ·
-[3D](#3d) ·
-[Yearbook reviews](#yearbook-reviews) ·
-[Single-cell](#single-cell) ·
-[Multi-omics](#multi-omics) ·
-[Cell sets](#cell-sets) ·
-[Clerk](#clerk) ·
-[Your own data](#your-own-data)
+<div class="example-topics" markdown>
+
+- [**Spatial transcriptomics**](#spatial-transcriptomics): one section in linked views, and Yearbook reviews of its cells
+- [**Spatial cohorts**](#spatial-cohorts): several sections side by side in a group landscape
+- [**3D spatial transcriptomics**](#3d): aligned serial sections and thick tissue in a CellCloud
+- [**Neighborhoods and niches**](#neighborhoods): hexagons, gradients and alpha shapes
+- [**Single-cell**](#single-cell): UMAP Landscapes, up to a 1.1-million-cell atlas
+- [**Multi-omics**](#multi-omics): RNA with surface proteins, and post-translational modifications
+- [**Cell sets**](#cell-sets): clusterings and signatures compared
+- [**Clerk**](#clerk): a saved case of Celldega's AI tool, reopened
+- [**Your own data**](#your-own-data): pre-processing, hosting and custom segmentation
+
+</div>
 
 <span id="spatial-transcriptomics-tutorials"></span>
+<span id="brief-notebooks"></span>
+<span id="yearbook-reviews"></span>
 
 ## Spatial transcriptomics {#spatial-transcriptomics}
 
@@ -29,7 +34,9 @@ One tissue section, from its clusters to linked views of where they are and
 what they express: a [Landscape](../visualizations/landscape/index.md) of the
 tissue, a [Clustergram](../visualizations/clustergram.md) with
 [Enrich](../visualizations/enrich.md), and a
-[Yearbook](../visualizations/yearbook.md) of single cells.
+[Yearbook](../visualizations/yearbook.md) of single cells. The three Yearbook
+reviews pick cells with [`dega.select`](../python/select/api.md) and judge them
+by eye, a page of portraits at a time.
 
 <div class="grid cards example-cards" markdown>
 
@@ -93,36 +100,17 @@ tissue, a [Clustergram](../visualizations/clustergram.md) with
 
     [![Xenium pancreas Landscape](../assets/img/examples/UMAP-Cluster_Pancreas_Xenium.webp)](brief_notebooks/UMAP-Cluster_Pancreas_Xenium.ipynb)
 
-</div>
+-   **[Atera Kidney Yearbook Review](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)**
 
-## Neighborhoods and niches {#neighborhoods}
+    Find large endothelial cells with podocyte transcripts using `dega.select`, review their portraits, and keep the IDs you select.
 
-Regions of tissue described by the cells they hold: hexagons clustered into
-niches, rings stepping away from a structure, and alpha shapes around a cell
-type. They are kept in a
-[`NeighborhoodCollection`](../python/nbhd/api.md) and drawn on the
-[Landscape](../visualizations/landscape/neighborhoods.md). The niches of a
-whole cohort are under [Spatial cohorts](#spatial-cohorts).
+    [![Yearbook of kidney cell portraits](../assets/img/examples/Atera_Kidney_Yearbook_Review.webp)](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)
 
-<div class="grid cards example-cards" markdown>
+-   **[Atera Kidney Yearbook: Low-Quality Cell Review](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)**
 
--   **[Atera Breast Cancer Neighborhood Exploration](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)**
+    Sample the cells a quality filter would remove and check them by eye before applying it.
 
-    Continues the breast cancer tutorial: hexagonal niches by cell-type composition, and overlapping alpha shapes.
-
-    [![Hexagonal niches on the Atera breast cancer section](../assets/img/examples/Atera_Breast_Cancer_Neighborhood_Exploration.webp)](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)
-
--   **[Gradient Neighborhood Pancreas Islets](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)**
-
-    Rings inward and outward from pancreatic islets, and how cell types and hormones change with distance from the edge.
-
-    [![Gradient rings around pancreatic islets](../assets/img/examples/Gradient_Neighborhood_Pancreas_Islets.webp)](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)
-
--   **[NeighborhoodCollection Hexagonal Niches](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)**
-
-    Cluster a simulated tissue's hexagonal neighborhoods by composition into niches.
-
-    [![Clustergram of hexagonal neighborhoods by composition](../assets/img/examples/NeighborhoodCollection_Hextile_Niches.webp)](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)
+    [![Yearbook of low-quality kidney cells](../assets/img/examples/Atera_Kidney_Low_Quality_Review.webp)](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)
 
 </div>
 
@@ -143,9 +131,9 @@ themselves.
 
 -   **[Xenium Colorectal Cancer Cohort Hexagonal Niches](tutorial_notebooks/Xenium_HCRC_Cohort_Hextile_Niches.ipynb)**
 
-    Hexagons from three patients' sections in one NeighborhoodCollection, clustered into niches that are shared or found in one patient.
+    Hexagons from three patients' sections in one NeighborhoodCollection, clustered by cell-type composition into named niches.
 
-    [![Three colorectal cancer sections colored by niche in a group landscape, linked to a Clustergram and Enrich](../assets/img/examples/Xenium_HCRC_Cohort_Hextile_Niches.webp)](tutorial_notebooks/Xenium_HCRC_Cohort_Hextile_Niches.ipynb)
+    [![Three colorectal cancer sections colored by niche in a group landscape, linked to a Clustergram of niches by cell types](../assets/img/examples/Xenium_HCRC_Cohort_Hextile_Niches.webp)](tutorial_notebooks/Xenium_HCRC_Cohort_Hextile_Niches.ipynb)
 
 -   **[DatasetCollection Feature Spaces](brief_notebooks/DatasetCollection_Feature_Spaces.ipynb)**
 
@@ -184,28 +172,34 @@ use the DegaFiles already hosted.
 
 </div>
 
-<span id="brief-notebooks"></span>
+## Neighborhoods and niches {#neighborhoods}
 
-## Reviewing cells in a Yearbook {#yearbook-reviews}
-
-Pick cells with [`dega.select`](../python/select/api.md) and judge them by eye,
-a page of portraits at a time. The
-[ectopic expression review](brief_notebooks/Atera_Kidney_Ectopic_Expression_Review.ipynb),
-with the spatial transcriptomics examples above, is a third.
+Regions of tissue described by the cells they hold: hexagons clustered into
+niches, rings stepping away from a structure, and alpha shapes around a cell
+type. They are kept in a
+[`NeighborhoodCollection`](../python/nbhd/api.md) and drawn on the
+[Landscape](../visualizations/landscape/neighborhoods.md). The niches of a
+whole cohort are under [Spatial cohorts](#spatial-cohorts).
 
 <div class="grid cards example-cards" markdown>
 
--   **[Atera Kidney Yearbook Review](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)**
+-   **[Atera Breast Cancer Neighborhood Exploration](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)**
 
-    Find large endothelial cells with podocyte transcripts using `dega.select`, review their portraits, and keep the IDs you select.
+    Continues the breast cancer tutorial: hexagonal niches by cell-type composition, and overlapping alpha shapes.
 
-    [![Yearbook of kidney cell portraits](../assets/img/examples/Atera_Kidney_Yearbook_Review.webp)](brief_notebooks/Atera_Kidney_Yearbook_Review.ipynb)
+    [![Hexagonal niches on the Atera breast cancer section](../assets/img/examples/Atera_Breast_Cancer_Neighborhood_Exploration.webp)](tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb)
 
--   **[Atera Kidney Low-Quality Cell Review](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)**
+-   **[Gradient Neighborhood Pancreas Islets](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)**
 
-    Sample the cells a quality filter would remove and check them by eye before applying it.
+    Rings inward and outward from pancreatic islets, and how cell types and hormones change with distance from the edge.
 
-    [![Yearbook of low-quality kidney cells](../assets/img/examples/Atera_Kidney_Low_Quality_Review.webp)](brief_notebooks/Atera_Kidney_Low_Quality_Review.ipynb)
+    [![Gradient rings around pancreatic islets](../assets/img/examples/Gradient_Neighborhood_Pancreas_Islets.webp)](brief_notebooks/Gradient_Neighborhood_Pancreas_Islets.ipynb)
+
+-   **[NeighborhoodCollection Hexagonal Niches](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)**
+
+    Cluster a simulated tissue's hexagonal neighborhoods by composition into niches.
+
+    [![Clustergram of hexagonal neighborhoods by composition](../assets/img/examples/NeighborhoodCollection_Hextile_Niches.webp)](brief_notebooks/NeighborhoodCollection_Hextile_Niches.ipynb)
 
 </div>
 
@@ -237,10 +231,16 @@ Single-cell RNA-seq as a UMAP Landscape linked to Clustergrams.
 
 ## Multi-omics {#multi-omics}
 
-Several omics measured on the same samples, kept in one MuData and shown as
-Clustergrams of each omic, alone or stacked.
+Several omics measured on the same cells or samples, kept in one MuData and
+shown as Clustergrams of each omic, alone or stacked.
 
 <div class="grid cards example-cards" markdown>
+
+-   **[Flex CITE-seq PBMC Landscape-Clustergram-Enrich](tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich.ipynb)**
+
+    RNA and 184 surface proteins in 12,242 PBMCs: cell types compared across the two, B-cell subtypes, and suspected doublets.
+
+    [![PBMC UMAP Landscape linked to a Clustergram of genes and surface proteins](../assets/img/examples/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich.webp)](tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich.ipynb)
 
 -   **[CST Lung Cancer PTM Clustergram-Enrich](tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich.ipynb)**
 
@@ -249,10 +249,6 @@ Clustergrams of each omic, alone or stacked.
     [![Clustergram of post-translational modifications across lung cancer cell lines](../assets/img/examples/CST_Lung_Cancer_PTM_Clustergram-Enrich.webp)](tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich.ipynb)
 
 </div>
-
-<!-- Hidden while it is revised (see exclude_docs in mkdocs.yaml):
-- [Flex CITE-seq PBMC Landscape-Clustergram-Enrich](tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich.ipynb) - Explores RNA and 184 surface proteins in 12,242 PBMCs across levels of the cell hierarchy: QC-guided filtering with a UMAP linked to a cluster Clustergram, cell types compared across RNA and protein, and single-cell Clustergrams of B-cell subtypes and suspected B + T doublets
--->
 
 ## Cell sets {#cell-sets}
 

@@ -13,6 +13,7 @@ Celldega is a spatial and single-cell analysis and visualization library develop
 
 - [Getting Started](getting-started/index.md)
 - [Installation](getting-started/installation.md)
+- [Visualizations](visualizations/index.md)
 - [GitHub Repository](https://github.com/broadinstitute/celldega)
 
 ## What's New

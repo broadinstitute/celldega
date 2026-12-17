@@ -73,6 +73,7 @@ CARDS: dict[str, dict] = {
     },
     "tutorial_notebooks/Scanpy_Chromium": {"output": 0},
     "tutorial_notebooks/Tabula_Sapiens_Landscape-Clustergram-Enrich": {"output": 1, "wait": 50},
+    "tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich": {"output": 4},
     # The top row of its four Clustergrams, one per PTM type.
     "tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich": {
         "output": 0,

@@ -231,8 +231,10 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
     margin: 0;
 }
 /* A preview keeps its place while it waits to load (each loads as the visitor
-   nears it), so the page under it does not jump. */
-#preview-landscape {
+   nears it), so the page under it does not jump. The landing page's Landscape
+   is the same view, so it holds the same height from the first paint. */
+#preview-landscape,
+#home-landscape {
     min-height: 550px;
 }
 #preview-clustergram {
@@ -339,6 +341,21 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
    images of a row line up whatever the length of the text above them. */
 .md-typeset .grid.example-cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+}
+/* The list of topics above the cards: each group's name and what its notebooks
+   show, in two columns where the page is wide enough. */
+.md-typeset .example-topics > ul {
+  columns: 2 19rem;
+  column-gap: 2rem;
+  margin: 0.8em 0 1.2em;
+  padding: 0.7em 1em 0.7em 0.4em;
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  font-size: 0.72rem;
+}
+.md-typeset .example-topics > ul > li {
+  break-inside: avoid;
+  margin-bottom: 0.35em;
 }
 .md-typeset .example-cards > ul > li {
   display: flex;

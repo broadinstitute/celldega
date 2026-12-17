@@ -331,3 +331,40 @@ body:has(.jupyter-wrapper):not(.celldega-nav-open) .jupyter-wrapper .jp-OutputAr
 .jupyter-wrapper [hidden] {
     display: none !important;
 }
+
+/* Example Notebooks page: a card per notebook, its title and one line above
+   its image. Three cards fit a wide row, and a group with one card keeps a
+   card's width (auto-fill, where the theme's auto-fit would stretch it).
+   Every image takes the same box, whole, at the foot of its card, so the
+   images of a row line up whatever the length of the text above them. */
+.md-typeset .grid.example-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+}
+.md-typeset .example-cards > ul > li {
+  display: flex;
+  flex-direction: column;
+}
+.md-typeset .example-cards > ul > li > p {
+  margin: 0 0 0.5em;
+  font-size: 0.72rem;
+}
+.md-typeset .example-cards > ul > li > p:first-child {
+  font-size: 0.8rem;
+}
+.md-typeset .example-cards > ul > li > p:last-child {
+  margin: auto 0 0;
+}
+.md-typeset .example-cards img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  background: #fff;
+}
+
+/* The link to a notebook's plain-text copy, above the notebook. */
+.md-typeset .notebook-markdown-link {
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+  margin: 0 0 0.5em;
+}

@@ -3,13 +3,7 @@
 `Yearbook` shows a grid of cell **portraits**: small, zoomed-in views of the
 tissue, each centered on one cell. Use it to compare many individual cells side
 by side, such as the cells with the highest expression of a gene or a sample of
-a cluster, and to mark cells for review. Its portraits can also show whole
-datasets: a [multiverse Yearbook](#multiverse-yearbook) lets you view one dataset
-across a multiverse of different analysis approaches, and
-[portraits of datasets](#portraits-of-datasets) compare the datasets of a
-cohort. Where a [Landscape](landscape/index.md) is one view under one camera, a
-Yearbook is a page of portraits; see
-[Group landscapes and multiverse Yearbooks](index.md#group-landscapes-and-portraits).
+a cluster, and to mark cells for review.
 
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
@@ -17,8 +11,18 @@ Yearbook is a page of portraits; see
 </div>
 
 *Interactive preview: kidney cells with the highest expression of the podocyte
-marker NPHS2, from the same Atera kidney section. Page through the portraits,
-scroll to zoom them together, or query another gene or cluster.*
+marker NPHS2, from an Atera whole-transcriptome kidney section. Press the
+**play button** for a [guided demo](index.md#demos), or explore it yourself:
+page through the portraits, scroll to zoom them together, or query another gene
+or cluster.*
+
+A Yearbook's portraits can also show whole datasets: a
+[multiverse Yearbook](#multiverse-yearbook) lets you view one dataset across a
+multiverse of different analysis approaches, and
+[portraits of datasets](#portraits-of-datasets) compare the datasets of a
+cohort. Where a [Landscape](landscape/index.md) is one view under one camera, a
+Yearbook is a page of portraits; see
+[Group landscapes and multiverse Yearbooks](landscape/index.md#group-landscapes-and-portraits).
 
 ## Reading a Yearbook
 
@@ -35,7 +39,7 @@ same scale.
 | --- | --- | --- |
 | 1 | Query | Find cells by **CLUSTER**, **GENE**, or both; see [Querying cells](#querying-cells). |
 | 2 | Pages | Under the query box: move between pages of portraits. |
-| 3 | Image | **IMG** shows or hides the image, and **SNAP** saves a [Snapshot](index.md#snapshots); each channel button toggles a channel, and its slider sets the channel's brightness. |
+| 3 | Image | **IMG** shows or hides the image, and **SNAP** saves a [Snapshot](snapshots.md); each channel button toggles a channel, and its slider sets the channel's brightness. |
 | 4 | **CELL** | Shows or hides the cells; the slider sets their size. The bars count the clusters of the cells shown; click a bar to show only that cluster's cells. |
 | 5 | **TRX** | Shows or hides transcripts; the slider sets their size. Click a gene's bar, or shift-click several, to show only those genes' transcripts. Two or more genes get distinct colors, and typed genes turn the bars into their key (see [Genes and transcripts](landscape/index.md#genes-and-transcripts)). |
 | 6 | Gene search | Choose genes by name, as in a Landscape. |
@@ -237,7 +241,7 @@ expression scale, and with one color per category in every dataset. Newly
 selected genes show in every portrait together, once each dataset has loaded
 them; a loading mark covers a portrait while its dataset loads.
 
-A [Snapshot](index.md#snapshots) of a multiverse Yearbook, or of portraits of
+A [Snapshot](snapshots.md) of a multiverse Yearbook, or of portraits of
 datasets, records what its portraits show, and `dega.viz.from_png` reopens it as
 the same Yearbook, on the dataset that was in focus. Pass the AnnData again
 where its attributes came from one: `dega.viz.from_png(path, adata=adata)`.

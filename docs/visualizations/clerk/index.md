@@ -18,7 +18,7 @@ name reads as both a *law clerk* (gathers evidence and drafts the reasoning; you
 and a *bodega clerk* (fetches what you ask for).
 
 Genes, clusters and cited views can be clicked to inspect the evidence in your widgets.
-The conversation can be exported with [Snapshots](../index.md#snapshots): screenshots
+The conversation can be exported with [Snapshots](../snapshots.md): screenshots
 of the linked views, memos and reproducibility metadata, including observed evidence
 and supported replay settings. Full view restoration is not implemented yet. Clerk
 runs through your own Claude account, using the `claude` command-line tool on the
@@ -50,7 +50,7 @@ which needs no Python, or reopen the same case in the
 - **Answer questions from several kinds of evidence at once**: the tissue image, gene
   expression, enrichment and papers, with the evidence behind each claim.
 - **Annotate.** It records tentative cell types, offers to label the Clustergram with
-  them, and keeps the views it was shown as [Snapshots](../index.md#snapshots)
+  them, and keeps the views it was shown as [Snapshots](../snapshots.md)
   (`clerk.snapshots`): images with the state to return to them.
 - **Draft analysis notebooks.** When you ask for new analysis, Clerk writes a Jupyter
   notebook for it (Scanpy, Squidpy, Celldega); when it thinks one would help, it
@@ -760,7 +760,7 @@ cell that requests a capture can't wait for it.
 <span id="screenshots"></span>
 
 Ask Clerk to save evidence ("save a Snapshot of this for the report") and it takes a
-[Snapshot](../index.md#snapshots) of the linked views after any requested changes.
+[Snapshot](../snapshots.md) of the linked views after any requested changes.
 The screenshot, Clerk's memo and reproducibility metadata are saved together.
 Snapshots are written to `clerk_files/screenshots/` (or `clerk.screenshot_dir`),
 marked as made by Clerk, listed
@@ -824,7 +824,7 @@ clerk.export(title="Kidney exploration")                 # named report under cl
   (lookups and their results, view changes, replies), each capture's observed evidence
   (`observations`), available widget sources and partial replay settings.
 - `screenshots/`: each capture as a
-  [Snapshot](../index.md#snapshots), one per widget (`q1_1.png` for the
+  [Snapshot](../snapshots.md), one per widget (`q1_1.png` for the
   Landscape, `q1_1_clustergram.png` for the Clustergram). Like SNAP's, each PNG carries
   the record to reopen its view, e.g. `dega.viz.from_png("report/screenshots/q1_1.png")`.
 - `findings.csv`: the cell types Clerk proposed.

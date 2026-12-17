@@ -17,6 +17,20 @@ All notable changes to Celldega are documented here. This project follows
 - The Usage page is now part of Getting Started: preparing DegaFiles is step 3
   of the Quick Start, followed by hosting and sharing prepared data and the
   notebook, web page and desktop options. The old address redirects there.
+- **Visualizations page:** now a short page of live demos that routes to each
+  visualization's guide. The Landscape, Clustergram and Enrich demos sit under
+  the spatial, data and information headings, and the linked
+  Landscape–Clustergram demo under Linked visualizations. The tutorial video is
+  at the top, above the introduction, and Clerk is listed with Enrich. Each
+  view loads as you near it (on a phone, the first loads on its own and the
+  others when asked), and the scroll wheel scrolls the page over a view until
+  you click it. How a demo's buttons work is explained once, under Guided
+  demos.
+- **Enrich demo:** the Enrich guide starts with a live Enrich of kidney podocyte
+  genes and a guided demo (terms, selecting one, another library, a gene).
+- **Snapshots** have their own page. Pins and the comparison of group
+  landscapes and multiverse Yearbooks are now in the Landscape guide, and the
+  Landscape and Yearbook guides start with their demos.
 
 ## [0.30.0] - 2026-12-15
 

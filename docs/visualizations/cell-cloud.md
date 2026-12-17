@@ -11,9 +11,10 @@ to see how cell types and gene expression are arranged through the tissue. For
   <div id="preview-cell-cloud"></div>
 </div>
 
-*Interactive preview: 76,356 cells imaged in 3D with thick-tissue MERFISH. Drag
-to orbit and scroll to zoom. Open the [full-size view](../gallery/gallery_merfish_thick_tissue.md)
-in the Gallery.*
+*Interactive preview: 76,356 cells imaged in 3D with thick-tissue MERFISH. Press
+the **play button** for a [guided demo](index.md#demos), or explore it yourself:
+drag to orbit and scroll to zoom. Open the
+[full-size view](../gallery/gallery_merfish_thick_tissue.md) in the Gallery.*
 
 ## Reading a CellCloud
 

@@ -1,8 +1,9 @@
 """The docs' guided demos, on the pages a visitor gets (the site built with
 ``mkdocs build``): the Atera kidney Landscape's demo on the Landscape guide and on
 the landing page, at desktop and phone widths, and the lock, Pause (which gives the
-visualization to the visitor to explore), stop button and Replay of every demo. A real
-mouse and keyboard stand in for the visitor.
+visualization to the visitor to explore), stop button and Replay of every demo; and the
+Visualizations page, whose views load as the visitor nears them and leave the scroll
+wheel to the page until clicked. A real mouse and keyboard stand in for the visitor.
 
 The Landscape guide's tests share one page and run in order: the first ones follow
 one play of the demo from its play button to its end.
@@ -807,8 +808,12 @@ def test_the_demo_fits_a_narrow_page(docs_site, browser, artifacts, path, select
         ("/visualizations/clustergram/", "#preview-clustergram"),
         ("/visualizations/yearbook/", "#preview-yearbook"),
         ("/visualizations/cell-cloud/", "#preview-cell-cloud"),
+        # A view without a canvas, whose terms Enrichr gives when the page loads.
+        ("/visualizations/enrich/", "#preview-enrich"),
         # Several linked views under one demo: every one of them is locked.
         ("/visualizations/landscape-clustergram-enrich/", ".linked-example"),
+        # The same linked views, far down the Visualizations page.
+        ("/visualizations/", ".linked-example"),
     ],
 )
 def test_every_demo_locks_its_views_pauses_stops_and_replays(
@@ -868,6 +873,140 @@ def test_every_demo_locks_its_views_pauses_stops_and_replays(
         assert page.errors() == []
     except Exception:
         print(page.failure_notes(f"demo{path.replace('/', '_')}"))
+        raise
+    finally:
+        page.close()
+
+
+# --- the Visualizations page --------------------------------------------------------
+
+VISUALIZATIONS = "/visualizations/"
+# Whether each live view of the page has loaded.
+LOADED = """() => Object.fromEntries(
+  ['#preview-landscape', '#preview-clustergram', '#preview-enrich', '.linked-example']
+    .map((selector) => [selector, Boolean(document.querySelector(selector)?.demo)])
+)"""
+
+
+def test_the_visualizations_page_loads_its_views_as_they_are_neared(docs_site, browser, artifacts):
+    page = DocsPage(browser, docs_site, VISUALIZATIONS, "#preview-landscape", artifacts=artifacts)
+    try:
+        # The Landscape, near the top, has loaded; the views far below it have not.
+        loaded = page.page.evaluate(LOADED)
+        assert loaded["#preview-landscape"]
+        assert not loaded["#preview-enrich"] and not loaded[".linked-example"]
+        for selector in ("#preview-clustergram", "#preview-enrich", ".linked-example"):
+            page.page.locator(selector).scroll_into_view_if_needed()
+            page.page.wait_for_function(
+                "(selector) => document.querySelector(selector)?.demo",
+                arg=selector,
+                timeout=120_000,
+            )
+        assert all(page.page.evaluate(LOADED).values())
+        # The linked views sit side by side in the page's column.
+        tops = page.page.evaluate(
+            """() => [...document.querySelectorAll('.linked-example [data-linked-view]')]
+              .map((view) => Math.round(view.getBoundingClientRect().top))"""
+        )
+        assert len(tops) == 2 and tops[0] == tops[1]
+        assert page.errors() == []
+    except Exception:
+        print(page.failure_notes("visualizations_loading"))
+        raise
+    finally:
+        page.close()
+
+
+def test_the_scroll_wheel_is_the_pages_until_a_view_is_clicked(docs_site, browser, artifacts):
+    page = DocsPage(browser, docs_site, VISUALIZATIONS, "#preview-landscape", artifacts=artifacts)
+    scroll = "() => window.scrollY"
+    gate = "() => document.querySelector('#preview-landscape').parentElement.dataset.wheelGate"
+    try:
+        before = page.probe()
+        page.in_view()
+        at = page.page.evaluate(scroll)
+        # Over a view nobody has clicked, the wheel scrolls the page and the view stays.
+        page.wheel(240)
+        page.page.wait_for_function("(at) => window.scrollY > at + 100", arg=at)
+        assert page.page.evaluate(gate) == ""
+        assert page.probe()["zoom"] == before["zoom"]
+
+        # A click in the view gives it the wheel: it zooms, and the page stays.
+        page.in_view()
+        box = page.canvas_box()
+        page.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.3)
+        assert page.page.evaluate(gate) == "open"
+        at = page.page.evaluate(scroll)
+        page.page.mouse.wheel(0, -240)
+        page.wait(f"(el) => el.viz.get_state().view_state.zoom > {before['zoom']} + 0.1")
+        assert page.page.evaluate(scroll) == at
+        assert page.errors() == []
+    except Exception:
+        print(page.failure_notes("visualizations_wheel"))
+        raise
+    finally:
+        page.close()
+
+
+def test_the_play_button_passes_under_the_pages_header(docs_site, browser, artifacts):
+    page = DocsPage(
+        browser,
+        docs_site,
+        VISUALIZATIONS,
+        "#preview-clustergram",
+        artifacts=artifacts,
+        landscape=False,
+    )
+    try:
+        # Scroll the page until the middle of the play button is behind the header.
+        found = page.page.evaluate(
+            """(selector) => {
+              const button = document.querySelector(selector).querySelector('.viz-demo-play');
+              const header = document.querySelector('.md-header').getBoundingClientRect();
+              const box = button.getBoundingClientRect();
+              window.scrollBy(0, box.top + box.height / 2 - header.height / 2);
+              const now = button.getBoundingClientRect();
+              const top = document.elementFromPoint(now.left + now.width / 2, now.top + now.height / 2);
+              return { behind: now.top < header.bottom, in_header: Boolean(top?.closest('.md-header')) };
+            }""",
+            page.selector,
+        )
+        assert found == {"behind": True, "in_header": True}
+    except Exception:
+        print(page.failure_notes("visualizations_header"))
+        raise
+    finally:
+        page.close()
+
+
+def test_on_a_phone_the_page_loads_one_view_and_the_others_when_asked(
+    docs_site, browser, artifacts
+):
+    page = DocsPage(
+        browser,
+        docs_site,
+        VISUALIZATIONS,
+        "#preview-landscape",
+        viewport=(390, 844),
+        artifacts=artifacts,
+    )
+    waiting = """() => [...document.querySelectorAll('.viz-tap-to-load')]
+      .map((box) => box.querySelector('[id], [data-linked-view]')?.id || 'linked')"""
+    try:
+        # The Landscape loaded on its own; each of the others waits for its button.
+        assert page.page.evaluate(waiting) == ["preview-clustergram", "preview-enrich", "linked"]
+        box = page.page.locator(".viz-tap-to-load", has=page.page.locator("#preview-clustergram"))
+        box.scroll_into_view_if_needed()
+        time.sleep(2)
+        assert not page.page.evaluate(LOADED)["#preview-clustergram"]
+        box.locator(".viz-load-button").click()
+        page.page.wait_for_function(
+            "() => document.querySelector('#preview-clustergram')?.demo", timeout=120_000
+        )
+        assert page.page.evaluate(waiting) == ["preview-enrich", "linked"]
+        assert page.errors() == []
+    except Exception:
+        print(page.failure_notes("visualizations_phone"))
         raise
     finally:
         page.close()

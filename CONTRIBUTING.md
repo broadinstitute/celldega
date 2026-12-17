@@ -127,7 +127,7 @@ Use **Snapshot** (plural **Snapshots**) for Celldega's captured visualization
 artifact: a screenshot (raster image), a memo, and reproducibility metadata. The
 screenshot is its visual component; Snapshot names the whole artifact, whether
 held in memory or exported as a PNG. Capitalize it as a product concept, like
-Landscape, Clustergram and Yearbook. See the [Snapshot guide](docs/visualizations/index.md#snapshots).
+Landscape, Clustergram and Yearbook. See the [Snapshot guide](docs/visualizations/snapshots.md).
 
 Use **screenshot** for the image component or an ordinary screen capture, and
 **state query** for observations returned by `get_state()` / `request_state()`.

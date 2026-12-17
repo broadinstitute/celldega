@@ -1,6 +1,82 @@
-// What the demo scripts share (visualization_previews.js, the Atera kidney
-// Landscape's demo): finding a visualization's controls as a person names
-// them, and typing into them.
+// What the docs' live views and their demo scripts share
+// (visualization_previews.js, linked_examples.js, the Atera kidney Landscape's
+// demo): when a view loads, what its scroll wheel does, finding a
+// visualization's controls as a person names them, and typing into them.
+
+// The boxes of a page's live views, and whether `el` is the first of them down
+// the page (whichever script gets to its view first).
+const LIVE_VIEWS = '.viz-preview, .linked-example';
+const first_on_page = (el) => document.querySelector(LIVE_VIEWS) === el;
+const on_a_phone = () =>
+  Boolean(window.matchMedia?.('(max-width: 800px)').matches);
+
+// A button in the live view's box that loads it.
+const ask_first = (el, start) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'viz-load-button md-button';
+  button.textContent = 'Load this live view';
+  el.classList.add('viz-tap-to-load');
+  el.append(button);
+  button.addEventListener(
+    'click',
+    () => {
+      button.remove();
+      el.classList.remove('viz-tap-to-load');
+      start();
+    },
+    { once: true }
+  );
+};
+
+/**
+ * Runs `start` once `el` is on screen or within `margin` px of it, so a page
+ * of several live views loads each as the visitor gets near it. On a phone,
+ * only the page's first live view loads on its own: each of the others shows a
+ * button that loads it, since several at once can take more memory than a
+ * phone gives a page.
+ */
+export const when_near = (el, start, margin = 600) => {
+  if (on_a_phone() && !first_on_page(el)) {
+    ask_first(el, start);
+    return;
+  }
+  if (!('IntersectionObserver' in window)) {
+    start();
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      start();
+    },
+    { rootMargin: `${margin}px 0px` }
+  );
+  observer.observe(el);
+};
+
+/**
+ * Leaves the scroll wheel to the page over the live view in `el` until the
+ * visitor clicks in it, or presses its play button: scrolling down a page of
+ * several views does not zoom each one the pointer passes over. A page asks
+ * for this with `data-wheel-gate` on the element; it reads "open" from then.
+ */
+export const gate_wheel = (el) => {
+  // Not seen by the view, and not prevented: the page scrolls.
+  const pass = (event) => {
+    if (event.isTrusted) event.stopPropagation();
+  };
+  const OPENERS = ['pointerdown', 'click'];
+  const open = (event) => {
+    if (!event.isTrusted) return;
+    el.removeEventListener('wheel', pass, true);
+    OPENERS.forEach((type) => el.removeEventListener(type, open, true));
+    el.dataset.wheelGate = 'open';
+  };
+  el.addEventListener('wheel', pass, { capture: true, passive: true });
+  OPENERS.forEach((type) => el.addEventListener(type, open, true));
+};
 
 // The docs' demos play their scripts' timings 10% slower than written.
 export const DEMO_PACE = 1.1;

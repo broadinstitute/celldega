@@ -85,6 +85,7 @@ nav:
           - visualizations/linked/index.md
           - Landscape–Clustergram–Enrich: visualizations/landscape-clustergram-enrich.md
           - CellCloud–Clustergram: visualizations/cell-cloud-clustergram.md
+      - Snapshots: visualizations/snapshots.md
       - Clerk:
           - visualizations/clerk/index.md
           - "Embedding Clerk": visualizations/clerk/hosting.md

@@ -150,10 +150,12 @@ class DocsPage:
         self.page.on("console", lambda message: self.console.append((message.type, message.text)))
         self.page.on("request", lambda request: self.requests.append(request.url))
         self.page.goto(site + path)
+        # A view loads once the visitor is near it: go to it, then wait for it.
+        self.el = self.page.locator(selector)
+        self.el.scroll_into_view_if_needed()
         self.page.wait_for_function(
             "(selector) => document.querySelector(selector)?.demo", arg=selector, timeout=180_000
         )
-        self.el = self.page.locator(selector)
         self.el.scroll_into_view_if_needed()
         # The first tiles and bar charts.
         time.sleep(2)

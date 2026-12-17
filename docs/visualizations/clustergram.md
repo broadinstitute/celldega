@@ -21,19 +21,10 @@ Data: Tabula Sapiens Consortium, via
 [CZ CELLxGENE Discover](https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5)
 · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
-Press the **play button** in the middle of the preview for a short demo. It
-walks through the interactions this page describes (zooming, reordering,
-dendrograms, the number of markers, the marks' size, searching and cropping),
-with a caption for each step and a green circle where a click would go, and
-then puts the Clustergram back as it was. While a demo plays, the Clustergram
-takes no clicks, drags, scrolling or keys of your own. **Pause** holds the demo
-where it is and gives you the Clustergram to explore; **Resume** puts back what
-you changed and goes on from there. **×** stops the demo and gives back the view
-you had before it (or leaves the view as it is, if you changed it during a
-pause). Both buttons also work from the keyboard. The play button is gone
-once pressed: after the demo, a small **Replay** button at the lower right of
-the preview plays it again, and pointing at it shows the demo's sections, where
-a click on one plays the demo from there.
+Press the **play button** in the middle of the preview for a short
+[guided demo](index.md#demos) of the interactions this page describes: zooming,
+reordering, dendrograms, the number of markers, the marks' size, searching and
+cropping.
 
 ## Reading a Clustergram
 
@@ -56,7 +47,7 @@ such as *PPBP* and *PF4* in cluster 8, and NK-cell genes such as *GZMB* and
 | --- | --- | --- |
 | 1 | **COL** / **ROW** | Order each axis (**CLUST**, **SUM**, **VAR**, or **INI**), and cut its dendrogram with the slider. |
 | 2 | **DIM** | Choose how many genes to show, from views precomputed in Python; here, five markers per cluster. |
-| 3 | **CROP** · **UNDO** · **PROP** · **UNIT** · **SNAP** | Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a [Snapshot](index.md#snapshots). |
+| 3 | **CROP** · **UNDO** · **PROP** · **UNIT** · **SNAP** | Crop to a region and undo the crop; switch dot-plot marks between proportional and full size; save a [Snapshot](snapshots.md). |
 | 4 | Category bars | Count the categories in view, such as clusters. Hover a bar to highlight its rows or columns. |
 | 5 | Search | Find a gene and zoom to it. The box below describes a clicked gene. |
 | 6 | Celldega logo | Opens this page. |
@@ -335,7 +326,7 @@ As a notebook widget, a Clustergram also shares its state with Python:
   saved into the notebook. In JavaScript, `matrix.capture_raster()` returns the same.
 - **Snapshots**: `cgm.snapshot(description="...", name="...")` saves the screenshot
   together with a memo and reproducibility metadata in a PNG that can be reopened.
-  See [Snapshots](index.md#snapshots).
+  See [Snapshots](snapshots.md).
 
 ```python
 cgm = dega.viz.Clustergram(matrix=mat, manual_col_cat="cell_type")

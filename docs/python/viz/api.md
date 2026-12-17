@@ -206,7 +206,7 @@ landscape.restore_png(saved.path)    # or restore into a widget already open
 
 Pass in-memory inputs back, such as `from_png(path, matrix=mat)` or
 `from_png(path, adata=adata)`. See
-[Snapshots](../../visualizations/index.md#snapshots) and
+[Snapshots](../../visualizations/snapshots.md) and
 [Portable Snapshots](../../javascript/saved-views.md#reopen-a-png-as-an-interactive-visualization).
 The earlier `screenshot()` spelling remains supported for compatibility.
 

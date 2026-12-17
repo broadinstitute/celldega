@@ -1,21 +1,8 @@
 # Landscape
 
-`Landscape` shows where cells are and what they express. In spatial data, it
-draws tissue images, cells, transcripts, and neighborhoods together, so you can
-ask where a cell type sits in the tissue, which cells express a gene, and which
-cells neighbor each other. The same cells can also be shown in a
-low dimensional embedding, such as a UMAP.
-
-A Landscape is one view, under one camera, of one dataset or of several side by
-side (a group landscape). A [Yearbook](../yearbook.md) gives each dataset, or
-each analysis of one dataset (a multiverse Yearbook), a portrait of its own; see
-[Group landscapes and multiverse Yearbooks](../index.md#group-landscapes-and-portraits).
-
-Spatial Landscapes read [DegaFiles](../../getting-started/file_formats.md#degafiles),
-loading the image, cell, and transcript tiles needed for the current view. This
-page covers the spatial view. [UMAP and XY](umap-xy.md) covers embeddings and
-single-cell data, and [Neighborhoods](neighborhoods.md) covers drawing and
-using tissue regions and gates.
+`Landscape` shows where cells are and what they express: tissue images, cells,
+transcripts, and neighborhoods drawn together, or the same cells in a
+low dimensional embedding such as a UMAP.
 
 <div class="viz-preview">
   <p class="viz-preview-status" role="status">Loading an interactive preview…</p>
@@ -23,17 +10,25 @@ using tissue regions and gates.
 </div>
 
 *Interactive preview: an Atera whole-transcriptome kidney section. Press the
-**play button** for a guided demo of about two and a half minutes: from the whole
-tissue down to transcripts and cell boundaries, the cloud of transcripts in a
-cell and a transcript's tooltip, the bar charts of the current viewport,
-selecting cell clusters and genes, a search for several genes, and a glomerulus,
-a blood vessel and a tubule. While it plays the Landscape takes no input of your
-own. **Pause** holds the demo and gives you the Landscape to explore where it
-stopped (hover, zoom, pan, select); **Resume** puts the view back and goes on
-from there, and **×** stops the demo. After the demo, a small **Replay** button
-at the lower right plays it again. Or explore it yourself: scroll to zoom, drag
-to pan, and click a cell cluster or gene. Open a
+**play button** for a [guided demo](../index.md#demos) of about two and a half
+minutes: from the whole tissue down to single transcripts, then cell clusters,
+genes, and a glomerulus, a blood vessel and a tubule. Or explore it yourself:
+scroll to zoom, drag to pan, and click a cell cluster or gene. Open a
 [larger view](../../gallery/gallery_atera_kidney.md) in the Gallery.*
+
+In spatial data, a Landscape lets you ask where a cell type sits in the tissue,
+which cells express a gene, and which cells neighbor each other.
+
+A Landscape is one view, under one camera, of one dataset or of several side by
+side (a group landscape). A [Yearbook](../yearbook.md) gives each dataset, or
+each analysis of one dataset (a multiverse Yearbook), a portrait of its own; see
+[Group landscapes and multiverse Yearbooks](#group-landscapes-and-portraits).
+
+Spatial Landscapes read [DegaFiles](../../getting-started/file_formats.md#degafiles),
+loading the image, cell, and transcript tiles needed for the current view. This
+page covers the spatial view. [UMAP and XY](umap-xy.md) covers embeddings and
+single-cell data, and [Neighborhoods](neighborhoods.md) covers drawing and
+using tissue regions and gates.
 
 ## Reading a Landscape
 
@@ -51,7 +46,7 @@ are what is in view.*
 
 | | Control | What it does |
 | --- | --- | --- |
-| 1 | View and image | The view menu (here **SPATIAL**) switches between the tissue, a **UMAP**, and an **XY** view of two genes, when the data have them. The image menu (**IMG**) shows or hides the image, and **SNAP** saves a [Snapshot](../index.md#snapshots). Each channel button toggles a channel, and its slider sets the channel's brightness. |
+| 1 | View and image | The view menu (here **SPATIAL**) switches between the tissue, a **UMAP**, and an **XY** view of two genes, when the data have them. The image menu (**IMG**) shows or hides the image, and **SNAP** saves a [Snapshot](../snapshots.md). Each channel button toggles a channel, and its slider sets the channel's brightness. |
 | 2 | **CELL** | Shows or hides cells; the slider sets their size. The bars rank clusters by the number of cells in view. |
 | 3 | **TRX** | Transcripts and gene expression. Its button and slider depend on the zoom; see [Genes and transcripts](#genes-and-transcripts). The bars rank genes. |
 | 4 | Gene search | Color cells by one or more genes. The box below describes the selected gene. |
@@ -367,7 +362,7 @@ the first frame. With one AnnData covering the datasets, another cell
 attribute's categories keep one color across the datasets, including
 categories the dataset in focus lacks; the bars count the dataset in focus.
 
-A [Snapshot](../index.md#snapshots) of a group landscape records its grid and
+A [Snapshot](../snapshots.md) of a group landscape records its grid and
 the dataset in focus, and `dega.viz.from_png` reopens the datasets side by side
 on that dataset. From Python, `landscape.apply_state({"dataset": "section_2"})`
 brings a dataset into focus by its name or its position (from 0); with a dataset
@@ -375,6 +370,95 @@ menu it picks that dataset.
 
 To give each dataset a view of its own instead, with the cameras in step, use a
 Yearbook's [portraits of datasets](../yearbook.md#portraits-of-datasets).
+
+### Group landscapes and multiverse Yearbooks {#group-landscapes-and-portraits}
+
+A **Landscape** is one view, under one camera. A **Yearbook** is a page of
+portraits: a view for each subject, side by side. Either one can show one
+dataset across a multiverse of analysis approaches (the results of different
+algorithms or parameters), or several datasets with one result:
+
+| | One dataset, a multiverse of results | Several datasets, one result |
+| --- | --- | --- |
+| **Landscape** | One view of the dataset. Give the results as `cell_attr` and switch between them with the attribute menu under **CELL**. | A **group landscape**: the datasets side by side in one view (`grid`). Zoom in on one to bring it into focus. |
+| **Yearbook**, portraits | A **multiverse Yearbook**: a portrait per result (`multiverse=[...]`), each of the same cells. | A portrait per dataset (a list of `base_url`). |
+
+Portraits of datasets share one camera: pan or zoom one and the others follow.
+The Yearbook's original portraits are of cells: different cells of one dataset,
+each portrait centered on its own cell.
+
+Working with a cohort takes two steps. First, look across the multiverse on one
+dataset of the cohort: run several spatial-domain methods on it, for example,
+or one method with several parameters, and decide which works best, which ones
+agree, and what consensus to define from them. Then give the whole cohort the
+result you chose: run that analysis on every dataset, and compare niches,
+cell-type composition, or gene expression across the cohort.
+
+```python
+import celldega as dega
+
+# 1. A multiverse Yearbook: the domains of three methods on one section.
+yb = dega.viz.Yearbook(
+    base_url=section_url,
+    adata=section,
+    multiverse=["domain_a", "domain_b", "domain_c"],
+)
+
+# 2. One result on the cohort: neighborhoods on every section, each in a
+#    folder of cohort_url named after it, from one AnnData whose obs names
+#    start with each section's name.
+sections = ["section_1", "section_2", "section_3"]
+landscape = dega.viz.Landscape(  # a group landscape
+    base_url=cohort_url,
+    datasets=sections,
+    adata=adata,
+    cluster_attr="neighborhood",
+    cell_name_prefix=True,
+    grid=True,
+)
+yb = dega.viz.Yearbook(  # a portrait per section
+    base_url=cohort_url,
+    datasets=sections,
+    adata=adata,
+    color="neighborhood",
+    cell_name_prefix=True,
+)
+```
+
+## Pins: points of interest {#pins-points-of-interest}
+
+[Snapshots](../snapshots.md) can also annotate the tissue itself, like pins on a map of places you've
+been, each with a photo and a postcard about it. Give a Landscape a collection of
+Snapshots and each one becomes a pin at the center of its view. **PINS** shows or
+hides them; hovering a pin shows its Snapshot's name and memo, and clicking it opens
+its view. Where drawn neighborhoods outline regions, pins mark points of interest
+with whatever explanation you write, for your future self or a collaborator.
+
+```python
+poi = dega.viz.Snapshots(landscape.snap)          # the Snapshots you saved with SNAP
+poi = dega.viz.Snapshots("celldega_files/snapshots")  # or every Snapshot PNG in a folder
+poi = dega.viz.Snapshots(["glomerulus.png", "medulla.png"])  # or chosen files
+
+landscape.pins = poi
+landscape.show_pins = True  # or press PINS
+
+# Pins can also be pre-loaded when the Landscape is created:
+landscape = dega.viz.Landscape(base_url=..., snapshots=poi, show_pins=True)
+```
+
+`Snapshots` is a small named collection (`poi.names()`, `poi["Glomerulus"]`,
+`poi.add(path, name=...)`, and `poi.card("Glomerulus", landscape=landscape)` for a
+postcard chosen by name). While shown, the pins are also listed by name in place of
+the image controls; click one to open its view. Snapshots of other data than the
+Landscape's are skipped, with a warning. A pin sits in the space its Snapshot shows,
+the tissue or the UMAP, and appears while the Landscape shows that space; the list
+names them all and marks those in the other space, which opening switches to. XY
+Snapshots aren't pinned (their axes depend on the genes chosen), and Clustergram and
+Yearbook Snapshots are shown as cards instead. Pins live in
+the widget's state, so opening one works in a saved notebook or static page without a
+kernel. In JavaScript, pass `pins` (or `pin_data`) and `show_pins` to
+`celldega.landscape(el, {...})`: each pin is `{name, description, target: [x, y],
+space, snapshot}`, with `space` `"spatial"` (the default) or `"umap"`.
 
 ## Linking to other visualizations
 

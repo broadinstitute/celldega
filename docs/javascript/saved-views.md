@@ -16,7 +16,7 @@ A **Snapshot** combines a screenshot (raster image of the visualization), a memo
 (`description`) and reproducibility metadata. The screenshot is the visual component;
 Snapshot names the complete Celldega artifact. The same name covers the in-memory
 capture and its exported PNG. Python also writes a readable Markdown companion.
-See [Snapshots](../visualizations/index.md#snapshots) for the concept and notebook workflow.
+See [Snapshots](../visualizations/snapshots.md) for the concept and notebook workflow.
 
 A **raster capture** provides the image component on its own. A **state query**
 reports what the visualization shows, and a **saved view** holds the settings and
@@ -33,7 +33,7 @@ Snapshot.
 | Reopen from disk | `await celldega.from_png(el, file)` | `dega.viz.from_png(path)` |
 
 Snapshots can serve as evidence in an explanation or report. The lightweight
-[notebook postcard](../visualizations/index.md#postcards-in-a-notebook) displays the
+[notebook postcard](../visualizations/snapshots.md#postcards-in-a-notebook) displays the
 picture and memo without loading data. Older `screenshot` API spellings remain
 compatible; the PNG metadata schema is unchanged.
 

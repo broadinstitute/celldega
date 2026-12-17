@@ -34,11 +34,12 @@ Development notebooks should be promoted selectively, rather than all rerun.
 ## Update, 2026-12-17: examples grouped by what they show
 
 The Example Notebooks page and its navigation no longer separate tutorials from
-brief notebooks. The groups are: Spatial transcriptomics, Neighborhoods and
-niches, Spatial cohorts, 3D spatial transcriptomics, Reviewing cells in a
-Yearbook, Single-cell, Multi-omics, Cell sets, Clerk, Your own data. A short
-notebook is an example of one method or widget, and sits with the group it
-belongs to. The files have not moved: `tutorial_notebooks/` and
+brief notebooks. The groups are, in order: Spatial transcriptomics, Spatial
+cohorts, 3D spatial transcriptomics, Neighborhoods and niches, Single-cell,
+Multi-omics, Cell sets, Clerk, Your own data. The page starts with a list of
+the groups, each with a few words on what its notebooks show
+(`.example-topics`): keep it in step with the sections. A short notebook is an
+example of one method or widget, and sits with the group it belongs to. The files have not moved: `tutorial_notebooks/` and
 `brief_notebooks/` are only folders now, kept so published addresses and the
 links to them from other pages keep working. This section supersedes the
 "Tutorials" and "Brief notebooks" wording further down.
@@ -53,15 +54,40 @@ Changes with the regrouping:
 
 - **Xenium colorectal cancer cohort hexagonal niches** (new, listed under
   Spatial cohorts; executed on 0.30.0). It reads the same cohort AnnData as the
-  cohort tutorial, so it too waits for the Hugging Face upload below.
+  cohort tutorial, so it too waits for the Hugging Face upload below. It names
+  the shared clusters with cell types from marker genes (`MARKERS`), counts the
+  cell types in each hexagon, and names its nine niches by hand (`NICHES`, by
+  number): after any change that moves the k-means numbering, read its table of
+  niches again and rename. On 0.30.0 its cohort view links the niches only: a
+  group landscape follows one cell attribute, so a click on a cell type hides
+  the cells until a niche is clicked (the notebook says so). The view of one
+  section links both. A second bug shows there: with `cell_type` chosen in the
+  CELL menu, zooming in on a section other than the one in focus puts the
+  cells back on `niche`. Both are logged for 0.30.1 in
+  `src/celldega/viz/ROADMAP.md`. Once a release fixes them, re-execute the
+  notebook with it and remove the paragraph on the limitation under "The niches
+  across the cohort".
 - **CST lung cancer PTM** is listed, under Multi-omics, and was re-executed on
-  0.30.0 (20 of 20 cells, five views). Its `md.set_options(pull_on_update=False)`
-  call is now skipped on MuData 0.4, which has no `set_options`; the excluded
-  Flex CITE-seq notebook has the same call and needs the same guard when it is
-  revised.
-- **Atera kidney ectopic expression review** is a card of Spatial
-  transcriptomics, so that group shows a Yearbook; the other two reviews stay
-  under Reviewing cells in a Yearbook.
+  0.30.0 (20 of 20 cells, five views).
+- **Flex CITE-seq PBMC** is listed again, under Multi-omics, as it was saved
+  (its widgets load the 0.27.0 front end). It was not re-executed: in today's
+  clean environment Leiden gives other clusters than the saved run (the IFN
+  monocytes join the CD14 monocytes and the NK cells split differently, besides
+  new numbers), so its hand-written `CELL_TYPES` and `B_SUBTYPES` mislabel the
+  cells. The notebook now warns of this. To re-execute it, either host the
+  saved run's cluster labels with its data and read them (they are in the
+  notebook's saved widget state, `meta_cell_parquet`), or revise the labels and
+  text on the new clusters, which also changes the CITE-seq gallery page's 20
+  cell types. One label to correct then: cluster 17, "Monocyte + platelet", is
+  monocyte + T cell doublets (CD3E in 81% of its cells, the most transcripts of
+  any cluster, and no more CD41 or CD61 than other monocytes).
+- **MuData 0.3 and 0.4.** MuData 0.4 needs Python 3.12 and has no
+  `mudata.set_options`; Python 3.11 still installs 0.3. A notebook that sets
+  `pull_on_update` uses `mudata.settings` when it exists and `set_options`
+  otherwise (both multi-omics notebooks do).
+- **The three Atera kidney Yearbook reviews** are cards of Spatial
+  transcriptomics: the ectopic expression review second, so the first row shows
+  a Yearbook, and the other two at the end of the group.
 - **Card images** can show one widget of a linked view closer (`canvas`,
   `wheel`, `drag`, `fit`: the 3D CellCloud) or part of an output (`part`: the
   top row of the CST Clustergrams).
@@ -80,6 +106,8 @@ Celldega):
 - [ ] The cohort's niches as polygons on every section at once, when a group
   landscape can draw neighborhoods for all its datasets (see
   `src/celldega/viz/ROADMAP.md`).
+- [ ] A Clerk demo on the Visualizations and Clerk pages: a saved conversation
+  replayed by the demo player (see `src/celldega/viz/ROADMAP.md`).
 
 ## Update, 2026-12-16: listed notebooks rerun on 0.30.0
 

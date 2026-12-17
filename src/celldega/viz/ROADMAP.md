@@ -85,6 +85,93 @@ sections in a CellCloud or NeighborhoodCloud), and most cohorts are 2D.
   across a cohort.
 - [ ] **Neighborhoods and sets as entities.** Portraits of neighborhoods or sets.
   Needs a NeighborhoodCollection that may span several datasets.
+- [ ] **Neighborhoods on every dataset of a group landscape** (proposed for
+  0.30.1). `nbhd` polygons are drawn on one dataset: Python converts them with
+  the first dataset's `micron_to_image_transform` (`nbhd_geojson`), and the
+  front end places only the other datasets' backgrounds, images, cells and
+  labels (`landscape_datasets.js`). Until then a cohort's niches are shown as a
+  cell attribute (each cell takes its hexagon's niche), as the cohort niches
+  example does, and as polygons one section at a time. The plan:
+    - **One collection, each dataset in its own space.** `nbhd` stays one
+      `NeighborhoodCollection` (or GeoDataFrame) for the cohort. A `dataset`
+      column names each polygon's dataset, and its geometry is in that
+      dataset's own microns, as the cells of a cohort AnnData are
+      (`obs["dataset"]`, names `<dataset>_<neighborhood>`). No new argument:
+      `Landscape(base_url=..., datasets=[...], grid=..., nbhd=hexagons)`.
+      Without the column, a grid keeps today's behavior and says which dataset
+      the polygons were drawn on.
+    - **Python:** keep `dataset` on each feature and convert each dataset's
+      polygons with that dataset's transform (or send microns and let the front
+      end convert, which also serves gallery pages: it already holds every
+      dataset's transform).
+    - **Front end:** split the features by dataset. The focused dataset's go to
+      `nbhd_layer` as today; each other dataset gets the same layer under its
+      `dataset_matrix`, as its cells do (`dataset_cell_layer`), re-split when
+      the focus moves. Selection is by name (`selected_nbhds`, `cat`), so one
+      click selects a niche in every dataset, and the NBHD bar lists the
+      categories of all of them.
+    - **Left for later:** editing polygons (`nbhd_edit`) outside the focused
+      dataset, and polygons sent as binary tables rather than GeoJSON, which a
+      large cohort needs (15,510 hexagons are about 5 MB of GeoJSON).
+- [ ] **A linked Clustergram switches the Landscape's cell attribute** (bug, for
+  0.30.1; reported on the cohort niches example, 2026-12-17: clicking a
+  cell-type row did not show the cells by cell type). A click on a Clustergram
+  axis of cell categories selects that name among the categories of the
+  Landscape's clusters
+  (`show_clicked_attribute` returns to `cluster_attr` first). When the axis
+  names another attribute the Landscape holds (rows of `cell_type` beside a
+  group landscape whose clusters are `niche`), nothing matches and the cells
+  disappear until a category of the clusters is clicked. Switch to the
+  attribute whose categories hold the clicked names (`show_cell_attribute`),
+  then select. Also, a row axis counts as cell categories only when its
+  attribute is `leiden`, `cluster`, `cell_type` or `cell_cluster`
+  (`is_cell_cluster`); any other name is read as a gene. Accept any attribute
+  the Landscape holds. The cohort niches example then links both axes of its
+  niches-by-cell-types Clustergram with no change to the notebook.
+- [ ] **A group landscape keeps its cell attribute when the focus moves** (bug,
+  for 0.30.1; reported on the cohort niches example, 2026-12-17, and reproduced
+  on 0.30.0). Choose another attribute in the CELL menu (`cell_type`, where the
+  clusters are `niche`), then zoom in on a dataset other than the one in focus:
+  the cells, legend and bars go back to the clusters. Zooming in brings that
+  dataset into focus, and `switch_dataset` resets the attribute before it loads
+  the dataset's cells and bars ("The new dataset is shown by its clusters":
+  `reset_cell_attribute`, and the model's `cell_attribute` set to `''`, in
+  `js/ui/switch_dataset.js`). Zooming in on the dataset already in focus keeps
+  the attribute. Fix: remember the attribute shown, and once the new dataset's
+  categories and cluster metadata have loaded, show it again
+  (`show_cell_attribute`) when that dataset has it, as every dataset of one
+  AnnData does; clear the model's `cell_attribute` only when it does not. Test
+  with a Jest case for the switch and a browser case on a group landscape with
+  two cell attributes.
+- [ ] **Cluster shapes at low zoom (level of detail).** In a large group
+  landscape (the 43 sections of the Broad-Allen mouse brain, side by side) a
+  cell is smaller than a pixel. Draw each dataset's cell clusters as alpha
+  shapes until the view is close enough for cells, as transcripts and
+  boundaries appear only when zoomed in. A Landscape option (a name such as
+  `overview="shapes"`), not a new widget. Notes:
+    - It is the 2D counterpart of NeighborhoodCloud, which already draws the
+      alpha shapes of each section's clusters in 3D and reads them from
+      DegaFiles. Read the same files, so one set of cluster shapes per dataset
+      serves both.
+    - It builds on neighborhoods across a group landscape (above): the same
+      per-dataset polygon layers, shown by zoom instead of by the NBHD button.
+    - Shapes carry their cluster's name, so Clustergram links and the legend
+      select them as they select cells. A gene could color each shape by its
+      cluster's mean expression, with no per-cell expression loaded.
+    - Open: shapes hide mixing (overlapping clusters need an order and an
+      opacity), the zoom at which to change over, and whether CellCloud and
+      NeighborhoodCloud become one widget with a level of detail. Decide the
+      last once the 2D version exists: then cells and shapes are two levels of
+      detail in both 2D and 3D.
+- [ ] **A Clerk demo for the docs.** A guided demo (`viz_demo.js`) that replays
+  a saved Clerk conversation beside a Landscape and Clustergram: the question
+  appears, then the saved answer, then the demo clicks a view it cites. Nothing
+  is sent to an AI on a docs page, so the demo says it is a saved conversation.
+  The Atera kidney case on Hugging Face already holds "What cell types are
+  these clusters?" (distal nephron and collecting duct); a question about one
+  structure in view (a collecting duct and its intercalated cells) has to be
+  asked in a notebook and saved to the case first. Needs demo steps that drive
+  the Clerk panel, which the player does not have yet.
 - [ ] **Dispute per hextile, shown.** `calc_dispute` already takes sets of
   hextiles; show it on hextile neighborhoods, with domains computed on hextiles
   from raw transcripts rather than segmented cells.

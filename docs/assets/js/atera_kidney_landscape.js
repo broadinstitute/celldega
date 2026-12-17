@@ -203,9 +203,10 @@ const show_genes = async (demo, genes) => {
  * boundaries, the cloud of transcripts and a transcript's tooltip, the bar
  * charts of the current viewport, selecting cell clusters and genes, the
  * transcript size, expression across the tissue, a search for several genes,
- * three kidney structures, and an image channel. Each step goes where it
- * takes place first, and sets the transcript size it shows, so it plays the
- * same when the progress bar jumps to it.
+ * three kidney structures, an image channel, and what else Celldega has (its
+ * linked visualizations, and its methods for neighborhoods and cohorts). Each
+ * step goes where it takes place first, and sets the transcript size it shows,
+ * so it plays the same when the progress bar jumps to it.
  */
 export const atera_kidney_demo = (el) => {
   const search = () =>
@@ -534,7 +535,31 @@ export const atera_kidney_demo = (el) => {
       6500
     ),
     step(
-      'Back to the whole tissue',
+      'Beyond the Landscape',
+      async (demo) => {
+        // Said over the whole tissue, as the view pulls back to it.
+        await demo.apply({ genes: [] });
+        const caption = demo.say(
+          'Celldega also has linkable data and\n' +
+            'information visualizations, such as a\n' +
+            'Clustergram for exploring high-dimensional\n' +
+            'gene expression or neighborhood data',
+          6200
+        );
+        await demo.view(overview(demo), 2200);
+        await caption;
+        await demo.say(
+          'Supporting analysis methods and data\n' +
+            'structures enable neighborhood- and\n' +
+            'cohort-level spatial multi-omic analysis',
+          5200
+        );
+        await demo.say('Explore these in the documentation', 2800);
+      },
+      16500
+    ),
+    step(
+      'Try it yourself',
       async (demo) => {
         await demo.apply({ genes: [] });
         const caption = demo.say('Now try it yourself', 2600);

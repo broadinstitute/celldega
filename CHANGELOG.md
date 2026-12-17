@@ -36,11 +36,39 @@ All notable changes to Celldega are documented here. This project follows
   colored by the shared clusters, a Clustergram of their marker genes with a
   bar marking the clusters found in one patient, and Enrich. Its AnnData is
   read from Hugging Face, and it ends with what to change for another cohort.
-- **Example Notebooks page:** now a gallery by topic, with a card, a line of
-  description and an image for each notebook. The cohort tutorial has its own
-  group, Spatial cohorts, and the brief notebooks are grouped (Landscapes,
-  Preparing data, Reviewing cells in a Yearbook, Neighborhoods, Collections,
-  Clerk) on the page and in the navigation.
+- **Spatial cohort niches tutorial:** a second notebook on the same three
+  sections names the shared clusters with twelve high-level cell types from
+  marker genes (the markers and each cluster's score are in two tables), tiles
+  each section with hexagons, keeps the hexagons of all three in one
+  `NeighborhoodCollection`, and clusters them by cell-type composition into
+  nine niches with tentative names (tumor core, lymphoid aggregate, vascular
+  stroma and others). The niches are shown across the cohort in a group
+  landscape (each cell takes its hexagon's niche) linked to a Clustergram of
+  niches by cell types, and as hexagons on one section beside the niches'
+  composition.
+- **Example Notebooks page:** now a gallery, with a card, a line of description
+  and an image for each notebook, grouped by what the notebooks show instead of
+  by tutorials and brief notebooks: Spatial transcriptomics, Spatial cohorts,
+  3D spatial transcriptomics, Neighborhoods and niches, Single-cell,
+  Multi-omics, Cell sets, Clerk and Your own data. A list at the top names each
+  group and what its notebooks show. The three Yearbook reviews of kidney cells
+  are among the spatial transcriptomics examples, and the 3D visualization
+  card shows its CellCloud alone and larger. The navigation has the same
+  groups. The notebooks' files and addresses have not moved.
+- **Multi-omics tutorials:** the CST Lung Cancer PTM and Flex CITE-seq PBMC
+  tutorials are listed, under Multi-omics. The CST tutorial is re-executed with
+  Celldega 0.30.0. Both now run with MuData 0.3 and 0.4: MuData 0.4 (Python
+  3.12 and later) replaced `mudata.set_options` with `mudata.settings`, so a
+  fresh install stopped at that line. The CITE-seq gallery page links its
+  tutorial again.
+- **Landing page:** the Landscape holds its height while it loads, so the text
+  under it no longer jumps, and the list under the introduction links the
+  Visualizations page.
+- **Landing page demo:** the Atera kidney demo has one more part before "Try it
+  yourself". "Beyond the Landscape" says that Celldega also has linked data and
+  information visualizations, such as the Clustergram, and analysis methods and
+  data structures for neighborhoods and cohorts, and points to the
+  documentation.
 - **Notebooks for AI agents:** each example notebook's page links a plain-text
   copy (`index.html.md` beside the page: the notebook's text, code and short
   outputs, a few kilobytes instead of tens of megabytes, with absolute links),
@@ -48,15 +76,16 @@ All notable changes to Celldega are documented here. This project follows
   card on the Example Notebooks page. That page explains how to adapt a
   notebook to your data, with or without an agent, and
   `python scripts/notebook_markdown.py <notebook>` prints the copy in a
-  checkout. The Chromium PBMC, Landscape View Xenium and three Atera
-  Landscape-Matrix notebooks end with a "Use your own data" section, and
+  checkout. The Chromium PBMC, Landscape View Xenium, Atera kidney ectopic
+  expression review and three Atera Landscape-Matrix notebooks end with a
+  "Use your own data" section, and
   Landscape View Xenium, Custom Segmentation and UMAP-Cluster Pancreas Xenium
   start by saying what they show.
 - **Example notebooks re-executed with Celldega 0.30.0** in a clean
   environment, so their saved widgets load the 0.30.0 front end: the Atera
   kidney, hippocampus, breast cancer and colorectal cancer tutorials, Visium HD
   colorectal cancer, Scanpy-Squidpy Xenium pancreas, the Broad-Allen mouse brain
-  visualization, Chromium PBMC, Tabula Sapiens, and the brief notebooks on
+  visualization, Chromium PBMC, Tabula Sapiens, and the shorter notebooks on
   Landscapes, kidney cell reviews, gradient neighborhoods, the Clerk case and
   collections. The Atera kidney tutorial no longer embeds a copy of the
   JavaScript bundle in four of its widgets, which roughly halves its page.

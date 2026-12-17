@@ -32,7 +32,8 @@ TOPICS = [
     "Search for several genes",
     "Kidney structures",
     "Image channels",
-    "Back to the whole tissue",
+    "Beyond the Landscape",
+    "Try it yourself",
 ]
 # The demo's places (docs/assets/js/atera_kidney_landscape.js).
 OVERVIEW = [28965, 16350]
@@ -189,7 +190,7 @@ def test_the_play_button_starts_a_demo_that_takes_the_landscape_from_the_visitor
         "datasets across vast distance scales, from whole tissue to sub-cellular"
     )
     assert playing["demo"] == "playing" and locked(playing)
-    assert playing["counter"] == "1 / 11" and not playing["play_shown"]
+    assert playing["counter"] == "1 / 12" and not playing["play_shown"]
     # A labeled Pause beside the stop button, the keyboard on Pause.
     assert guide.page.get_by_role("button", name="Pause the demo").is_visible()
     assert guide.page.get_by_role("button", name="Stop the demo").is_visible()
@@ -201,7 +202,7 @@ def test_the_play_button_starts_a_demo_that_takes_the_landscape_from_the_visitor
     guide.poke()
     after = guide.probe()
     assert {key: after[key] for key in HELD} == {key: playing[key] for key in HELD}
-    assert after["demo"] == "playing" and after["counter"] == "1 / 11" and locked(after)
+    assert after["demo"] == "playing" and after["counter"] == "1 / 12" and locked(after)
 
 
 def test_pause_gives_the_landscape_to_the_visitor_and_resume_puts_it_back(guide):
@@ -226,7 +227,7 @@ def test_pause_gives_the_landscape_to_the_visitor_and_resume_puts_it_back(guide)
     guide.page.keyboard.press("Enter")
     resumed = guide.probe()
     assert resumed["demo"] == "playing" and resumed["pause"] == "Pause" and locked(resumed)
-    assert not resumed["exploring"] and resumed["counter"] == "1 / 11"
+    assert not resumed["exploring"] and resumed["counter"] == "1 / 12"
     assert guide.page.evaluate("() => window.__changes") == []
 
     # Paused again, the visitor explores with a real mouse: scrolls in on the view,
@@ -243,7 +244,7 @@ def test_pause_gives_the_landscape_to_the_visitor_and_resume_puts_it_back(guide)
     )
     explored = guide.probe()
     assert explored["demo"] == "paused" and explored["caption"] == held["caption"]
-    assert explored["counter"] == "1 / 11" and explored["fills"] == again["fills"]
+    assert explored["counter"] == "1 / 12" and explored["fills"] == again["fills"]
 
     # Resume puts the view back as the demo left it, locked while it does, and then
     # the same caption ends and the next one comes: nothing starts again, and nothing
@@ -257,7 +258,7 @@ def test_pause_gives_the_landscape_to_the_visitor_and_resume_puts_it_back(guide)
         {"asked": "resuming", "made": "resuming", "locked": True}
     ]
     following = guide.wait_caption("Here we're exploring an Atera kidney dataset", timeout=10)
-    assert following["counter"] == "1 / 11" and following["zoom"] == -6.5
+    assert following["counter"] == "1 / 12" and following["zoom"] == -6.5
 
 
 def test_pause_holds_the_camera_and_then_what_loads(guide):
@@ -285,7 +286,7 @@ def test_pause_holds_the_camera_and_then_what_loads(guide):
         guide.wait(f"(el) => {{ const zoom = {ZOOM}; return zoom > -6.3 && zoom < -3.5; }}", 20)
         guide.part("pause").click()
         held = guide.probe()
-        assert held["demo"] == "paused" and held["counter"] == "2 / 11"
+        assert held["demo"] == "paused" and held["counter"] == "2 / 12"
         assert -6.5 < held["zoom"] < -1.2
         # The camera stands still, and the Landscape is the visitor's where it stopped.
         guide.wait_exploring()
@@ -343,7 +344,7 @@ def test_pause_holds_the_camera_and_then_what_loads(guide):
     )
     assert described["close_up"]["transcripts"] > 100_000
     assert drawn(described) and at(described, TUBULES) and zoomed(described, CLOUD_ZOOM)
-    assert described["counter"] == "2 / 11" and described["trx_size"] == 50
+    assert described["counter"] == "2 / 12" and described["trx_size"] == 50
 
 
 def test_the_first_zoom_draws_transcripts_and_cell_boundaries(guide):
@@ -368,7 +369,7 @@ def test_the_first_zoom_draws_transcripts_and_cell_boundaries(guide):
 def test_paused_up_close_the_visitor_hovers_a_transcript_and_resume_puts_the_view_back(guide):
     """Pause where something is interesting, look at it with the mouse, and go on."""
     guide.wait(
-        "(el) => el.querySelector('.viz-demo-counter').textContent === '3 / 11'"
+        "(el) => el.querySelector('.viz-demo-counter').textContent === '3 / 12'"
         f" && Math.abs({ZOOM} - {SINGLE_ZOOM}) < 1e-6",
         timeout=60,
     )
@@ -404,7 +405,7 @@ def test_paused_up_close_the_visitor_hovers_a_transcript_and_resume_puts_the_vie
     guide.wait_demo("playing", timeout=60)
     back = guide.probe()
     assert locked(back) and zoomed(back, SINGLE_ZOOM) and at(back, TUBULES)
-    assert back["counter"] == "3 / 11" and back["trx_size"] == SINGLE_SIZE
+    assert back["counter"] == "3 / 12" and back["trx_size"] == SINGLE_SIZE
     assert guide.errors() == []
 
 
@@ -414,7 +415,7 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     playing = [probe for probe in seen if probe["demo"] != "idle"]
     assert all(locked(probe) for probe in playing)
     assert all(probe["caption_within"] and probe["controls_within"] for probe in playing)
-    assert sorted({step(probe) for probe in playing}) == list(range(3, 12))
+    assert sorted({step(probe) for probe in playing}) == list(range(3, 13))
 
     def part(number):
         return [probe for probe in playing if step(probe) == number]
@@ -527,8 +528,15 @@ def test_the_demo_plays_to_its_end_on_the_whole_tissue(guide):
     assert {probe["dapi"] for probe in image} - {start["dapi"]}
     assert image[-1]["dapi"] == start["dapi"]
 
+    # What else Celldega has, said over the whole tissue.
+    beyond = part(11)
+    assert said(beyond, "Celldega also has linkable data and")
+    assert said(beyond, "Supporting analysis methods and data")
+    for probe in said(beyond, "Explore these in the documentation"):
+        assert at(probe, OVERVIEW) and probe["genes"] == []
+
     # The end: the whole tissue, as the view first loaded, and the visitor's again.
-    assert said(part(11), "Now try it yourself")
+    assert said(part(12), "Now try it yourself")
     assert seen[-1]["demo"] == "idle"
     guide.wait_caption_gone()
     end = guide.probe()
@@ -582,7 +590,7 @@ def test_the_x_stops_a_playing_demo_and_gives_back_the_view_from_before_it(guide
     guide.press_play()
     # The camera on its way in (the demo starts from the whole section).
     guide.wait(
-        "(el) => el.querySelector('.viz-demo-counter').textContent === '2 / 11'"
+        "(el) => el.querySelector('.viz-demo-counter').textContent === '2 / 12'"
         " && el.viz.get_state({ max_bars: 0 }).view_state.zoom > -5.6",
         timeout=40,
     )
@@ -687,7 +695,7 @@ def test_replay_is_all_that_is_left_and_its_timeline_plays_from_a_section(guide)
     section.click()
     guide.wait(
         "(el) => el.demo.state() === 'playing'"
-        " && el.querySelector('.viz-demo-counter').textContent === '4 / 11'",
+        " && el.querySelector('.viz-demo-counter').textContent === '4 / 12'",
         timeout=20,
     )
     playing = guide.probe()
@@ -778,7 +786,7 @@ def test_the_demo_fits_a_narrow_page(docs_site, browser, artifacts, path, select
         # panel, wider than the page, is scrolled to the chart outlined.
         page.page.locator(f"{selector} .viz-demo-progress button").nth(3).click()
         genes = page.wait_caption("The gene bars count", timeout=120)
-        assert genes["counter"] == "4 / 11" and drawn(genes)
+        assert genes["counter"] == "4 / 12" and drawn(genes)
         assert genes["outlines"] >= 1 and genes["outlines_within"] and genes["caption_within"]
         assert genes["panel_scroll"] > 0 and locked(genes)
 

@@ -12,6 +12,10 @@ which renders from the widget state saved in the notebook, with no kernel.
 
 ``CARDS`` names, for each notebook, which output to capture: its position among
 the page's outputs that hold a canvas or an image (0 is the first, -1 the last).
+A card can show one widget of a linked view closer instead (``canvas``, with
+``wheel``, ``drag`` and ``fit``), as the 3D CellCloud's does: beside its
+Clustergram the brain is too small to read as 3D on a card. Or it can show
+part of an output (``part``).
 ``--list`` saves every candidate to ``--candidates`` so one can be chosen by eye,
 and writes no card; ``--candidates <dir>`` alone writes the cards and the
 candidates in one pass. Images are written to
@@ -27,15 +31,25 @@ import argparse
 import io
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "docs" / "assets" / "img" / "examples"
 
-#: notebook (path under docs/examples, without .ipynb) -> the output to capture,
-#: and optionally seconds to wait for its data (default 25).
+#: notebook (path under docs/examples, without .ipynb) -> the output to capture
+#: (``output``), and optionally:
+#:
+#: - ``wait``: seconds to wait for its data (default 25);
+#: - ``canvas``: capture this one of the output's large canvases alone (a linked
+#:   view has one per widget; 0 is the first);
+#: - ``wheel``: scroll by this much over it first (negative zooms in);
+#: - ``drag``: then drag it by ``[dx, dy]`` pixels (orbits a CellCloud);
+#: - ``fit``: crop to what is drawn on the white background, at this
+#:   width / height;
+#: - ``part``: capture only this part of the output, as fractions of its box
+#:   (``[left, top, right, bottom]``): the top row of a grid of widgets, say.
 CARDS: dict[str, dict] = {
     "tutorial_notebooks/Atera_Kidney_Landscape-Clustergram": {"output": 0},
     "tutorial_notebooks/Atera_Brain_Hippocampus_Landscape-Matrix": {"output": -1},
@@ -46,10 +60,25 @@ CARDS: dict[str, dict] = {
     "tutorial_notebooks/Visium_HD_Human_CRC_Landscape-Clustergram-Enrich": {"output": 3},
     "tutorial_notebooks/Scanpy-Squidpy_Xenium_Pancreas": {"output": -1},
     "tutorial_notebooks/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich": {"output": -1},
+    "tutorial_notebooks/Xenium_HCRC_Cohort_Hextile_Niches": {"output": 0},
     "tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Align": {"output": -1},
-    "tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz": {"output": -1},
+    # The CellCloud alone, a little closer and turned to show both hemispheres.
+    "tutorial_notebooks/Broad-Allen_Dev-Mouse-Brain_E15.5_Viz": {
+        "output": -1,
+        "wait": 30,
+        "canvas": 0,
+        "wheel": -35,
+        "drag": [-110, 0],
+        "fit": 1.6,
+    },
     "tutorial_notebooks/Scanpy_Chromium": {"output": 0},
     "tutorial_notebooks/Tabula_Sapiens_Landscape-Clustergram-Enrich": {"output": 1, "wait": 50},
+    "tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich": {"output": 4},
+    # The top row of its four Clustergrams, one per PTM type.
+    "tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich": {
+        "output": 0,
+        "part": [0, 0, 1, 0.5],
+    },
     "brief_notebooks/Landscape_View_Xenium": {"output": 0},
     "brief_notebooks/Landscape_Local_Server": {"output": 0},
     "brief_notebooks/Atera_Kidney_Yearbook_Review": {"output": -1},
@@ -96,17 +125,53 @@ FIND_OUTPUTS = """() => {
       .filter((r) => r.width > 0 && r.height > 0 && r.width < outer.width - 2);
     const drawn = boxes.length ? Math.max(...boxes.map((r) => r.right)) + 8 : outer.right;
     const right = Math.min(outer.right, drawn);
-    return { x: outer.left + scrollX, y: outer.top + scrollY, width: right - outer.left, height: outer.height };
+    // Its large canvases (one per widget of a linked view), cut to the output.
+    const canvases = [...el.querySelectorAll('canvas')]
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.width > 300 && r.height > 300)
+      .map((r) => ({
+        x: r.left + scrollX,
+        y: r.top + scrollY,
+        width: Math.min(r.right, outer.right) - r.left,
+        height: Math.min(r.bottom, outer.bottom) - r.top,
+      }));
+    return {
+      x: outer.left + scrollX, y: outer.top + scrollY, width: right - outer.left, height: outer.height, canvases,
+    };
   });
 }"""
 
 
-def capture(page, base: str, name: str, wait: float) -> list[bytes]:
+def closer(page, box: dict, card: dict) -> dict:
+    """Zoom and turn one widget of a linked view, and return its box to capture."""
+    canvases = box.get("canvases") or []
+    if card["canvas"] >= len(canvases):
+        return box
+    canvas = canvases[card["canvas"]]
+    scroll = page.evaluate("[scrollX, scrollY]")
+    x = canvas["x"] + canvas["width"] / 2 - scroll[0]
+    y = canvas["y"] + canvas["height"] / 2 - scroll[1]
+    page.mouse.move(x, y)
+    if card.get("wheel"):
+        page.mouse.wheel(0, card["wheel"])
+        page.wait_for_timeout(2500)
+    if card.get("drag"):
+        dx, dy = card["drag"]
+        page.mouse.down()
+        page.mouse.move(x + dx / 2, y + dy / 2, steps=6)
+        page.mouse.move(x + dx, y + dy, steps=6)
+        page.mouse.up()
+        page.wait_for_timeout(2500)
+    return canvas
+
+
+def capture(page, base: str, name: str, card: dict) -> list[bytes]:
     """Open a notebook's page and return a screenshot of each drawn output."""
     page.goto(f"{base}/examples/{name}/", wait_until="load", timeout=180_000)
-    page.wait_for_timeout(int(wait * 1000))
+    page.wait_for_timeout(int(card.get("wait", 25) * 1000))
     shots = []
-    for i in range(len(page.evaluate(FIND_OUTPUTS))):
+    count = len(page.evaluate(FIND_OUTPUTS))
+    for i in range(count):
         # Bring the output into view and measure it again: a widget that draws
         # late moves the outputs below it.
         boxes = page.evaluate(FIND_OUTPUTS)
@@ -117,11 +182,50 @@ def capture(page, base: str, name: str, wait: float) -> list[bytes]:
         boxes = page.evaluate(FIND_OUTPUTS)
         if i >= len(boxes):
             break
-        clip = {k: max(0, boxes[i][k]) for k in ("x", "y", "width", "height")}
+        box = boxes[i]
+        if "canvas" in card and i == card["output"] % count:
+            box = closer(page, box, card)
+        if "part" in card and i == card["output"] % count:
+            left, top, right, bottom = card["part"]
+            box = {
+                "x": box["x"] + box["width"] * left,
+                "y": box["y"] + box["height"] * top,
+                "width": box["width"] * (right - left),
+                "height": box["height"] * (bottom - top),
+            }
+        clip = {k: max(0, box[k]) for k in ("x", "y", "width", "height")}
         if clip["width"] < 50 or clip["height"] < 50:
             continue
         shots.append(page.screenshot(clip=clip, full_page=True))
     return shots
+
+
+def fit(png: bytes, aspect: float, pad: float = 0.04) -> bytes:
+    """Crop a screenshot to what is drawn on its white background, at `aspect`.
+
+    A row or column counts as drawn when over 1% of it is not white, so a few
+    stray cells far from the tissue do not widen the crop.
+    """
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    white = Image.new("RGB", image.size, "white")
+    ink = ImageChops.difference(image, white).convert("L").point(lambda v: 255 if v > 24 else 0)
+
+    def span(profile: list[int]) -> tuple[int, int]:
+        drawn = [i for i, v in enumerate(profile) if v > 255 * 0.01]
+        return (drawn[0], drawn[-1] + 1) if drawn else (0, len(profile))
+
+    left, right = span(list(ink.resize((image.width, 1), Image.BOX).tobytes()))
+    top, bottom = span(list(ink.resize((1, image.height), Image.BOX).tobytes()))
+    width = (right - left) * (1 + 2 * pad)
+    height = (bottom - top) * (1 + 2 * pad)
+    width, height = max(width, height * aspect), max(height, width / aspect)
+    scale = min(1, image.width / width, image.height / height)
+    width, height = width * scale, height * scale
+    x = min(max(0, (left + right - width) / 2), image.width - width)
+    y = min(max(0, (top + bottom - height) / 2), image.height - height)
+    out = io.BytesIO()
+    image.crop((round(x), round(y), round(x + width), round(y + height))).save(out, "PNG")
+    return out.getvalue()
 
 
 def save(png: bytes, path: Path, width: int) -> None:
@@ -166,7 +270,7 @@ def main() -> None:
         page.route("**/g/collect*", lambda route: route.abort())
         page.route("**/googletagmanager.com/**", lambda route: route.abort())
         for name, card in chosen.items():
-            shots = capture(page, args.base, name, card.get("wait", 25))
+            shots = capture(page, args.base, name, card)
             stem = name.split("/")[-1]
             if args.candidates is not None:
                 for i, png in enumerate(shots):
@@ -177,7 +281,10 @@ def main() -> None:
             if not shots:
                 print(f"{stem}: nothing drawn on the page, no image written", flush=True)
                 continue
-            save(shots[card["output"]], OUT / f"{stem}.webp", args.width)
+            shot = shots[card["output"]]
+            if card.get("fit"):
+                shot = fit(shot, card["fit"])
+            save(shot, OUT / f"{stem}.webp", args.width)
             print(f"{stem}: output {card['output']} of {len(shots)}", flush=True)
         browser.close()
 

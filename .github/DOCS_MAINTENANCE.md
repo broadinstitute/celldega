@@ -31,6 +31,84 @@ untracked local draft. The two Broad–Allen mouse-brain notebooks have been
 restored from the published documentation, retaining their saved outputs.
 Development notebooks should be promoted selectively, rather than all rerun.
 
+## Update, 2026-12-17: examples grouped by what they show
+
+The Example Notebooks page and its navigation no longer separate tutorials from
+brief notebooks. The groups are, in order: Spatial transcriptomics, Spatial
+cohorts, 3D spatial transcriptomics, Neighborhoods and niches, Single-cell,
+Multi-omics, Cell sets, Clerk, Your own data. The page starts with a list of
+the groups, each with a few words on what its notebooks show
+(`.example-topics`): keep it in step with the sections. A short notebook is an
+example of one method or widget, and sits with the group it belongs to. The files have not moved: `tutorial_notebooks/` and
+`brief_notebooks/` are only folders now, kept so published addresses and the
+links to them from other pages keep working. This section supersedes the
+"Tutorials" and "Brief notebooks" wording further down.
+
+To list a notebook: add it to its group in the `nav` of `mkdocs.yaml`, add its
+card (title, one line, image) to the same group on `docs/examples/index.md`,
+add it to `CARDS` in `scripts/docs_screenshots/example_cards.py` and capture
+its image, and allowlist the file in `.gitignore`. `llms.txt` takes its
+sections from the nav groups and each notebook's description from its card.
+
+Changes with the regrouping:
+
+- **Xenium colorectal cancer cohort hexagonal niches** (new, listed under
+  Spatial cohorts; executed on 0.30.0). It reads the same cohort AnnData as the
+  cohort tutorial, so it too waits for the Hugging Face upload below. It names
+  the shared clusters with cell types from marker genes (`MARKERS`), counts the
+  cell types in each hexagon, and names its nine niches by hand (`NICHES`, by
+  number): after any change that moves the k-means numbering, read its table of
+  niches again and rename. On 0.30.0 its cohort view links the niches only: a
+  group landscape follows one cell attribute, so a click on a cell type hides
+  the cells until a niche is clicked (the notebook says so). The view of one
+  section links both. A second bug shows there: with `cell_type` chosen in the
+  CELL menu, zooming in on a section other than the one in focus puts the
+  cells back on `niche`. Both are logged for 0.30.1 in
+  `src/celldega/viz/ROADMAP.md`. Once a release fixes them, re-execute the
+  notebook with it and remove the paragraph on the limitation under "The niches
+  across the cohort".
+- **CST lung cancer PTM** is listed, under Multi-omics, and was re-executed on
+  0.30.0 (20 of 20 cells, five views).
+- **Flex CITE-seq PBMC** is listed again, under Multi-omics, as it was saved
+  (its widgets load the 0.27.0 front end). It was not re-executed: in today's
+  clean environment Leiden gives other clusters than the saved run (the IFN
+  monocytes join the CD14 monocytes and the NK cells split differently, besides
+  new numbers), so its hand-written `CELL_TYPES` and `B_SUBTYPES` mislabel the
+  cells. The notebook now warns of this. To re-execute it, either host the
+  saved run's cluster labels with its data and read them (they are in the
+  notebook's saved widget state, `meta_cell_parquet`), or revise the labels and
+  text on the new clusters, which also changes the CITE-seq gallery page's 20
+  cell types. One label to correct then: cluster 17, "Monocyte + platelet", is
+  monocyte + T cell doublets (CD3E in 81% of its cells, the most transcripts of
+  any cluster, and no more CD41 or CD61 than other monocytes).
+- **MuData 0.3 and 0.4.** MuData 0.4 needs Python 3.12 and has no
+  `mudata.set_options`; Python 3.11 still installs 0.3. A notebook that sets
+  `pull_on_update` uses `mudata.settings` when it exists and `set_options`
+  otherwise (both multi-omics notebooks do).
+- **The three Atera kidney Yearbook reviews** are cards of Spatial
+  transcriptomics: the ectopic expression review second, so the first row shows
+  a Yearbook, and the other two at the end of the group.
+- **Card images** can show one widget of a linked view closer (`canvas`,
+  `wheel`, `drag`, `fit`: the 3D CellCloud) or part of an output (`part`: the
+  top row of the CST Clustergrams).
+
+Examples worth adding, as time allows (each highlights something particular to
+Celldega):
+
+- [ ] A NeighborhoodCloud example (neighborhoods in 3D across aligned sections).
+- [ ] Alpha shapes on their own: one cell type's shapes, their overlap, and what
+  lies inside them. Today they are the second half of the breast cancer
+  neighborhood notebook.
+- [ ] A `DatasetCollection` of a real cohort (the colorectal cancer sections),
+  beside the simulated Feature Spaces notebook.
+- [ ] Gradients on a second tissue, such as tumor margins in the cohort.
+- [ ] More public cohorts as group landscapes.
+- [ ] The cohort's niches as polygons on every section at once, when a group
+  landscape can draw neighborhoods for all its datasets (see
+  `src/celldega/viz/ROADMAP.md`).
+- [ ] A Clerk demo on the Visualizations and Clerk pages: a saved conversation
+  replayed by the demo player (see `src/celldega/viz/ROADMAP.md`).
+
 ## Update, 2026-12-16: listed notebooks rerun on 0.30.0
 
 The listed example notebooks were re-executed in a clean environment
@@ -95,12 +173,13 @@ CELLDEGA_ESM_VERSION=0.30.0 jupyter nbconvert --to notebook --execute --inplace 
 Then rebuild the docs and re-capture its card image
 (`python scripts/docs_screenshots/example_cards.py <notebook name>`).
 
-Still to publish: the cohort tutorial reads
+Still to publish: the two cohort notebooks (the tutorial and the hexagonal
+niches) read
 `Xenium_V1_Human_Colon_Cancer_P1-P2-P5/Xenium_V1_Human_Colon_Cancer_P1-P2-P5.h5ad`
 from Celldega Supporting Data on Hugging Face. The file, a README and the
 script that made it are staged in
 `data/hf_upload/Xenium_V1_Human_Colon_Cancer_P1-P2-P5/` (not tracked); until
-they are uploaded, the notebook's download cell fails for readers.
+they are uploaded, the notebooks' download cells fail for readers.
 
 ## Do these first
 
@@ -181,7 +260,6 @@ notebooks do not need to enter the 0.28.0 changelog.
 | [Aligned H&E](../docs/examples/tutorial_notebooks/Xenium_Aligned_HE.ipynb) | Unlisted; six code cells unexecuted, no widget state; local helper and localhost dependencies. | Upload the cropped DegaFiles, transform/alignment provenance, and source/license notes. Replace the checkout-only display path with a hosted preview; rerun and capture fluorescence/H&E screenshots. |
 | [Tabula Sapiens](../docs/examples/tutorial_notebooks/Tabula_Sapiens_Landscape-Clustergram-Enrich.ipynb) | Unlisted notebook; public gallery; saved state pins 0.28.0-alpha.2. | All five referenced Zarr directories, preparation notebook, README, and license are already hosted. Refresh saved widgets and test on a fresh browser; a full data re-upload is not indicated. |
 | [MIX-seq drug screen](../docs/examples/tutorial_notebooks/MIX-seq_Drug_Screen_Landscape-Clustergram-Enrich.ipynb) | Unlisted; saved state pins 0.28.0-alpha.1. | H5AD, both referenced Zarr directories, and preparation notebook are already hosted under `McFarland_2020/`. Review the analysis and refresh linked views before promotion. |
-| [CST lung cancer PTM](../docs/examples/tutorial_notebooks/CST_Lung_Cancer_PTM_Clustergram-Enrich.ipynb) | Unlisted; saved state pins 0.28.0-alpha.1. | H5MU and preparation notebook are already hosted. Rerun, verify data/feature labels and enrichment, and finish analysis review. |
 | [Flex CITE-seq PBMC](../docs/examples/tutorial_notebooks/Flex_CITE-seq_PBMC_Landscape-Clustergram-Enrich.ipynb) | Excluded while revised; saved state pins 0.27.0. | H5MU and `matrices/cell_types.zarr` plus `cluster_markers.zarr` already exist on HF. Refresh and review RNA/protein interpretation, then restore the notebook, index, and gallery links together. |
 | [CCLE/DepMap series](../notebooks/CCLE_Multiomics_README.md), chapters 00–09 | Ten docs notebooks excluded; visual chapters pin 0.26.1; inputs/archive are local. | Finalize the chosen data release, publish the processed `ccle_multiomics.h5mu` plus source/provenance information if redistribution permits, add a download path, then rerun 00 followed by 01–09. The inspected HF repo has no CCLE directory/archive. |
 | Atera biological exploration (`docs/examples/tutorial_notebooks/Atera_Breast_Cancer_Biological_Exploration.ipynb`) | Untracked local draft; built locally but absent from nav; unexecuted, with no widget state. Its preparation helpers are also local, untracked files. | Keep it out of ordinary local search while being prepared, then deliberately add the notebook and helpers when ready. Publish `marker_<family>.h5ad`, cell observations, niche summaries and geometry, and remove local-only transform paths before rerunning. |

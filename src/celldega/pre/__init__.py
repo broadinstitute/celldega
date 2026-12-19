@@ -18,15 +18,18 @@ AnnData Zarr store directly.
 
 try:
     import pyvips
-except ImportError:
+
+    _PYVIPS_ERROR = None
+# OSError: pyvips is installed but cannot load the libvips library.
+except (ImportError, OSError) as _error:
     pyvips = None
+    _PYVIPS_ERROR = _error
 
 import base64
 import colorsys
 import hashlib
 import json
 from pathlib import Path
-import subprocess
 import warnings
 import xml.etree.ElementTree as ET
 
@@ -79,6 +82,12 @@ from .point_cloud import (
 )
 from .sbg_tile import write_pseudotranscripts_from_sbg
 from .trx_tile import make_trx_tiles, make_trx_tiles_row_groups
+from .xenium_bundle import (
+    missing_xenium_files,
+    read_xenium_cells,
+    read_xenium_clusters,
+    xenium_folder,
+)
 
 
 # Display max for Xenium/Atera morphology channels without an instrument "Suggested LUT max"
@@ -92,6 +101,24 @@ IMAGE_FALLBACK_PERCENTILE = 99.9
 IMAGE_DISPLAY_MAX_FACTOR = 5.0
 
 
+def require_pyvips():
+    """Raise a clear error when pyvips (and its libvips library) cannot be used.
+
+    Image tiling needs pyvips, which is in the ``pre`` extra and not in the
+    base install. ``pre.main`` calls this before it writes anything.
+
+    Raises:
+        ImportError: If pyvips is not installed or cannot load libvips.
+    """
+    if pyvips is not None:
+        return
+    raise ImportError(
+        "Pre-processing tiles images with pyvips, which could not be imported "
+        f'({_PYVIPS_ERROR}). Install it with: pip install "celldega[pre]" '
+        "(it includes a libvips binary, so no system libvips is needed)."
+    ) from _PYVIPS_ERROR
+
+
 def main(
     sample,
     data_root_dir,
@@ -102,12 +129,20 @@ def main(
     max_workers=1,
     use_row_groups=False,
     max_row_groups_per_file=400,
+    copy_cell_feature_matrix=True,
 ):
     """Pre-process a Xenium (including Atera) or MERSCOPE output directory into DegaFiles.
 
     Writes tiled images, cell boundaries and transcripts, per-gene expression,
     and cell and gene metadata to ``path_dega_files``, ready for ``Landscape``.
     Imports its dependencies on first call.
+
+    The input is only read: a Xenium bundle is taken as delivered (its
+    ``.tar.gz`` archives packed, ``cells.parquet`` or ``cells.csv.gz``), so it
+    can be read-only or a folder of symlinks. Needs the ``pre`` extra
+    (``pip install "celldega[pre]"``); a missing pyvips, a missing input file
+    or an image without the requested channels is reported before anything is
+    written. A run that stops can be run again: finished steps are skipped.
 
     Args:
         sample: Name of the sample directory inside ``data_root_dir`` (e.g.
@@ -123,6 +158,9 @@ def main(
             there are fewer files to host (default ``False``).
         max_row_groups_per_file: Row groups per chunk file with
             ``use_row_groups`` (default 400).
+        copy_cell_feature_matrix: Copy a Xenium bundle's
+            ``cell_feature_matrix.h5`` into the DegaFiles (default ``True``),
+            so a notebook can build its AnnData from the DegaFiles alone.
 
     Example::
 
@@ -145,6 +183,7 @@ def main(
         max_workers=max_workers,
         use_row_groups=use_row_groups,
         max_row_groups_per_file=max_row_groups_per_file,
+        copy_cell_feature_matrix=copy_cell_feature_matrix,
     )
 
 
@@ -164,14 +203,7 @@ def _load_xenium_cluster_data(data_dir, meta_cell):
         default_clustering = read_atera_clusters(atera_paths(data_dir)["cbg_matrix"])
         default_clustering = default_clustering.dropna().to_frame("cluster")
     else:
-        default_clustering = pd.read_csv(
-            Path(data_dir)
-            / "analysis"
-            / "clustering"
-            / "gene_expression_graphclust"
-            / "clusters.csv",
-            index_col=0,
-        )
+        default_clustering = read_xenium_clusters(data_dir)
     default_clustering.columns = default_clustering.columns.str.lower()
 
     # Prepare the clustering data
@@ -274,22 +306,12 @@ def cluster_gene_expression(
         list_ser = [df_sig_atera[inst_cat] for inst_cat in clusters]
 
     elif technology == "Xenium":
-        cells_csv_path = Path(data_dir) / "cells.csv.gz"
-        clusters_csv_path = (
-            Path(data_dir)
-            / "analysis"
-            / "clustering"
-            / "gene_expression_graphclust"
-            / "clusters.csv"
-        )
-
         # Load the cell metadata
-        usecols = ["cell_id", "x_centroid", "y_centroid"]
-        meta_cell = pd.read_csv(cells_csv_path, index_col=0, usecols=usecols)
+        meta_cell = read_xenium_cells(data_dir)
         meta_cell.columns = ["center_x", "center_y"]
 
         # Load the clustering data
-        df_meta = pd.read_csv(clusters_csv_path, index_col=0)
+        df_meta = read_xenium_clusters(data_dir)
         df_meta["Cluster"] = df_meta["Cluster"].astype("string")
         df_meta.columns = ["cluster"]
 
@@ -327,8 +349,15 @@ def cluster_gene_expression(
                 inst_ser.name = inst_cat
                 list_ser.append(inst_ser)
 
-    # Combine the signatures into a DataFrame
+    # Combine the signatures into a DataFrame. The means of a sparse matrix come
+    # back sparse; a table of cluster means is small, and dense columns keep
+    # pandas from warning (PerformanceWarning) when empty clusters are dropped.
     df_sig = pd.concat(list_ser, axis=1)
+    df_sig = df_sig.apply(
+        lambda column: (
+            column.sparse.to_dense() if isinstance(column.dtype, pd.SparseDtype) else column
+        )
+    )
 
     # Handle potential multiindex issues
     df_sig.columns = df_sig.columns.tolist()
@@ -595,18 +624,27 @@ def create_image_tiles(
         FileNotFoundError: If the required input image file is not found.
     """
     print("\n========Generating image tiles========")
+    require_pyvips()
     image_scaling = None
-    if technology == "Xenium":
-        print("------ xenium")
-        image_scaling = create_image_tiles_xenium(
-            data_dir, path_dega_files, image_tile_layer=image_tile_layer
-        )
-    elif technology == "MERSCOPE":
-        print("------ merscope")
-        create_image_tiles_merscope(data_dir, path_dega_files, image_tile_layer=image_tile_layer)
-    elif technology == "h&e":
-        print("------ h&e")
-        create_image_tiles_h_and_e(data_dir, path_dega_files, image_tile_layer=image_tile_layer)
+    try:
+        if technology == "Xenium":
+            print("------ xenium")
+            image_scaling = create_image_tiles_xenium(
+                data_dir, path_dega_files, image_tile_layer=image_tile_layer
+            )
+        elif technology == "MERSCOPE":
+            print("------ merscope")
+            create_image_tiles_merscope(
+                data_dir, path_dega_files, image_tile_layer=image_tile_layer
+            )
+        elif technology == "h&e":
+            print("------ h&e")
+            create_image_tiles_h_and_e(data_dir, path_dega_files, image_tile_layer=image_tile_layer)
+    except BaseException:
+        # A failed run leaves no full-size intermediate image behind.
+        if Path(path_dega_files).is_dir():
+            remove_intermediate_files(path_dega_files)
+        raise
 
     print("Image tiles created successfully.")
     return image_scaling
@@ -661,6 +699,52 @@ def remove_intermediate_files(path_dega_files):
         file.unlink()
 
 
+def _max_projection(series):
+    """The maximum over the planes of a ZYX series, read one plane at a time."""
+    projection = series.asarray(key=0)
+    for z in range(1, series.shape[0]):
+        np.maximum(projection, series.asarray(key=z), out=projection)
+    return projection
+
+
+def check_xenium_image_layers(data_dir, image_tile_layer="dapi"):
+    """Find a Xenium bundle's morphology image and check it has the layers asked for.
+
+    ``image_tile_layer="all"`` tiles four channels (DAPI, boundary, RNA,
+    protein), which only bundles stained for multimodal segmentation have.
+    ``pre.main`` calls this before it writes anything.
+
+    Args:
+        data_dir: The bundle's folder.
+        image_tile_layer: ``"dapi"`` or ``"all"``.
+
+    Returns:
+        pathlib.Path: The morphology image that will be tiled (see
+            ``resolve_xenium_morphology_ome_path``).
+
+    Raises:
+        FileNotFoundError: If the bundle has no morphology image.
+        ValueError: If ``"all"`` is asked of an image with fewer than four channels.
+    """
+    file_path = resolve_xenium_morphology_ome_path(data_dir)
+    if image_tile_layer != "all":
+        return file_path
+    with tifffile.TiffFile(file_path) as tif:
+        series = tif.series[0]
+        n_channels = series.shape[0] if series.axes == "CYX" else 1
+    # The root morphology.ome.tif is the DAPI Z-stack, whatever its axes are read as.
+    if file_path.name == "morphology.ome.tif":
+        n_channels = 1
+    if n_channels < 4:
+        what = "1 channel" if n_channels == 1 else f"{n_channels} channels"
+        raise ValueError(
+            f"The morphology image ({file_path.name}) has {what}, and "
+            "image_tile_layer='all' needs 4 (DAPI, boundary, RNA, protein); "
+            "use image_tile_layer='dapi'."
+        )
+    return file_path
+
+
 def create_image_tiles_xenium(data_dir, path_dega_files, image_tile_layer="dapi"):
     """
     Creates image tiles for visualization from the Xenium morphology image.
@@ -679,8 +763,8 @@ def create_image_tiles_xenium(data_dir, path_dega_files, image_tile_layer="dapi"
 
     Raises:
         FileNotFoundError: If the required input image file is not found.
-        ValueError: If the image layout is unexpected or 'all' is requested for a bundle
-            that only has morphology.ome.tif.
+        ValueError: If the image layout is unexpected or 'all' is requested of an image
+            with fewer than four channels (see ``check_xenium_image_layers``).
     """
     if image_tile_layer not in ["dapi", "all"]:
         raise ValueError(f"Invalid image_tile_layer: {image_tile_layer}. Must be 'dapi' or 'all'.")
@@ -688,15 +772,8 @@ def create_image_tiles_xenium(data_dir, path_dega_files, image_tile_layer="dapi"
     if is_atera_bundle(data_dir):
         return _create_image_tiles_atera(data_dir, path_dega_files, image_tile_layer)
 
-    file_path = resolve_xenium_morphology_ome_path(data_dir)
+    file_path = check_xenium_image_layers(data_dir, image_tile_layer)
     print(f"Using morphology image: {file_path}")
-
-    if image_tile_layer == "all" and file_path.name == "morphology.ome.tif":
-        raise ValueError(
-            "image_tile_layer='all' needs a multi-channel morphology_focus OME-TIFF; "
-            "this bundle only has morphology.ome.tif. Use image_tile_layer='dapi' or "
-            "supply morphology_focus/*.ome.tif from the instrument output."
-        )
 
     channel_map = [{"name": "dapi", "index": 0}]
     if image_tile_layer == "all":
@@ -711,11 +788,16 @@ def create_image_tiles_xenium(data_dir, path_dega_files, image_tile_layer="dapi"
     with tifffile.TiffFile(file_path) as tif:
         series = tif.series[0]
 
-        # tifffile squeezes single-channel images to YX
-        if series.axes not in ("CYX", "YX"):
+        # tifffile squeezes single-channel images to YX. ZYX is the Z-stack of an
+        # older bundle that has no 2D image: its maximum projection is tiled.
+        if series.axes not in ("CYX", "YX", "ZYX"):
             raise ValueError(
-                f"Expected Xenium morphology image axes to be 'CYX' or 'YX', got '{series.axes}'"
+                "Expected Xenium morphology image axes to be 'CYX', 'YX' or 'ZYX', "
+                f"got '{series.axes}'"
             )
+        z_stack = series.axes == "ZYX"
+        if z_stack:
+            print(f"{file_path.name} is a Z-stack: tiling its maximum projection.")
 
         lut_max_by_index = _parse_xenium_lut_max(tif.ome_metadata)
         if not lut_max_by_index:
@@ -736,7 +818,7 @@ def create_image_tiles_xenium(data_dir, path_dega_files, image_tile_layer="dapi"
             scaling_record[channel_info["name"]] = _tile_morphology_channel(
                 path_dega_files,
                 channel_info["name"],
-                series.asarray(key=channel_index),
+                _max_projection(series) if z_stack else series.asarray(key=channel_index),
                 lut_max_by_index.get(channel_index),
             )
 
@@ -884,11 +966,7 @@ def _reduce_image_size(image_path, scale_image=0.5, path_dega_files=""):
     Returns:
         str: Path to the resized image file.
     """
-    if pyvips is None:
-        # pyvips isn't required overall, but it's required if calling this function.
-        raise NotImplementedError(
-            "The pyvips package is required for this operation and was not imported successfully."
-        )
+    require_pyvips()
     image = pyvips.Image.new_from_file(image_path, access="sequential")
     resized_image = image.resize(scale_image)
 
@@ -909,6 +987,7 @@ def _convert_to_jpeg(image_path, quality=80):
     Returns:
         str: Path to the JPEG image file.
     """
+    require_pyvips()
     image = pyvips.Image.new_from_file(image_path, access="sequential")
     new_image_path = str(Path(image_path).with_suffix(".jpeg"))
     image.jpegsave(new_image_path, Q=quality)
@@ -925,6 +1004,7 @@ def _convert_to_png(image_path):
     Returns:
         str: Path to the PNG image file.
     """
+    require_pyvips()
     image = pyvips.Image.new_from_file(image_path, access="sequential")
     new_image_path = str(Path(image_path).with_suffix(".png"))
     image.pngsave(new_image_path)
@@ -942,6 +1022,7 @@ def _convert_to_webp(image_path, quality=100):
     Returns:
         str: Path to the WEBP image file.
     """
+    require_pyvips()
     image = pyvips.Image.new_from_file(image_path, access="sequential")
     new_image_path = str(Path(image_path).with_suffix(".webp"))
     image.webpsave(new_image_path, Q=quality)
@@ -966,6 +1047,7 @@ def make_deepzoom_pyramid(
         None
     """
     output_path = Path(output_path)
+    require_pyvips()
     image = pyvips.Image.new_from_file(image_path, access="sequential")
     output_path.mkdir(parents=True, exist_ok=True)
     output_path = output_path / pyramid_name
@@ -1231,8 +1313,8 @@ def _load_meta_cell_by_technology(technology, path_meta_cell_micron, paths=None,
     elif technology == "Xenium" and is_atera_store(path_meta_cell_micron):
         meta_cell = read_atera_meta_cell(path_meta_cell_micron)
     elif technology == "Xenium":
-        usecols = ["cell_id", "x_centroid", "y_centroid"]
-        meta_cell = pd.read_csv(path_meta_cell_micron, index_col=0, usecols=usecols)
+        # cells.parquet when the bundle has it, else cells.csv.gz.
+        meta_cell = read_xenium_cells(path_meta_cell_micron)
         meta_cell.columns = ["center_x", "center_y"]
         meta_cell["name"] = pd.Series(meta_cell.index, index=meta_cell.index)
 
@@ -1905,62 +1987,6 @@ def write_xenium_transform(
     return transformation_matrix
 
 
-def _xenium_unzipper(target_dir):
-    """
-    Unzips and extracts Xenium-related files in the specified directory.
-    If the unzipped files already exist, the function skips those steps.
-
-    Args:
-        target_dir (str): Path to the directory containing the compressed files.
-
-    Raises:
-        subprocess.CalledProcessError: If any of the commands fail to execute.
-        FileNotFoundError: If the target directory does not exist.
-    """
-    print("\n========Unzip and extract Xenium-related files========")
-    target_path = Path(target_dir)
-
-    # Check if the target directory exists
-    if not target_path.exists():
-        raise FileNotFoundError(f"The directory '{target_dir}' does not exist.")
-
-    # Save the current working directory
-    original_dir = Path.cwd()
-
-    try:
-        # Change to the target directory
-        import os
-
-        os.chdir(target_path)
-
-        extraction_tasks = [
-            ("cells.csv", ["gzip", "-dk", "cells.csv.gz"]),
-            ("cells.zarr", ["unzip", "cells.zarr.zip", "-d", "cells.zarr"]),
-            ("analysis", ["tar", "-xvzf", "analysis.tar.gz"]),
-            ("cell_feature_matrix", ["tar", "-xvzf", "cell_feature_matrix.tar.gz"]),
-        ]
-
-        for target_file, command in extraction_tasks:
-            if not Path(target_file).exists():
-                subprocess.run(
-                    command,
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-
-        print("All files have been successfully extracted or skipped.")
-    except subprocess.CalledProcessError as e:
-        print(f"An error occurred while executing a command: {e}")
-        raise
-    except Exception as e:
-        print(f"An unexpected error occurred: {e}")
-        raise
-    finally:
-        # Restore the original working directory
-        os.chdir(original_dir)
-
-
 def _check_required_files(technology, data_dir):
     """
     Checks if all required files or directories exist for the specified technology.
@@ -1977,16 +2003,8 @@ def _check_required_files(technology, data_dir):
 
     # Define required files or directories for each technology
     required_files_mapping = {
-        "Xenium": [
-            "cells.zarr",
-            "cells.csv",
-            "cells.csv.gz",
-            "cells.parquet",
-            "transcripts.parquet",
-            "cell_boundaries.parquet",
-            "cell_feature_matrix",  # directory
-            "analysis",  # directory
-        ],
+        # Checked by missing_xenium_files: each file in any form it comes in.
+        "Xenium": [],
         "MERSCOPE": [
             "images/mosaic_DAPI_z3.tif",
             # "images/mosaic_Cellbound1_z3.tif",
@@ -2008,6 +2026,8 @@ def _check_required_files(technology, data_dir):
 
     if technology == "Xenium" and is_atera_bundle(data_dir):
         missing_files_or_dir = check_atera_files(data_dir)
+    elif technology == "Xenium":
+        missing_files_or_dir = missing_xenium_files(data_dir)
     else:
         missing_files_or_dir = [
             file for file in required_files_or_dir if not (data_path / file).exists()
@@ -2017,7 +2037,8 @@ def _check_required_files(technology, data_dir):
             resolve_xenium_morphology_ome_path(data_path)
         except FileNotFoundError:
             missing_files_or_dir.append(
-                "morphology OME-TIFF (morphology_focus/… or morphology.ome.tif)"
+                "morphology OME-TIFF (morphology_focus/…, morphology_focus.ome.tif, "
+                "morphology_mip.ome.tif or morphology.ome.tif)"
             )
 
     if missing_files_or_dir:
@@ -2157,6 +2178,9 @@ __all__ = [
     "nbhd_cloud",
     "point_cloud",
     "read_cbg_mtx",
+    "read_xenium_cells",
+    "read_xenium_clusters",
+    "require_pyvips",
     "resolve_xenium_morphology_ome_path",
     "trx_tile",
     "write_cell_clusters_meta",
@@ -2169,4 +2193,5 @@ __all__ = [
     "write_nbhd_cloud_shapes_and_features",
     "write_point_cloud_dataset",
     "write_point_cloud_zarr",
+    "xenium_folder",
 ]

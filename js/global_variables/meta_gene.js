@@ -48,7 +48,8 @@ export const set_meta_gene = async (
   genes,
   base_url,
   seg_version = 'default',
-  aws
+  aws,
+  cache = null
 ) => {
   let meta_gene_url;
 
@@ -61,7 +62,8 @@ export const set_meta_gene = async (
   const meta_gene_table = await get_arrow_table(
     meta_gene_url,
     options.fetch,
-    aws
+    aws,
+    cache
   );
 
   // meta_gene_table is [] (not a real Arrow table) when the dataset has no

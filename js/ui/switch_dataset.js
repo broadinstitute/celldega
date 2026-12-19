@@ -260,8 +260,23 @@ export const switch_dataset = async (
     // Update global base URL
     set_global_base_url(viz_state, new_base_url);
 
+    // Files read at each change of focus are downloaded once (they are small
+    // next to the tiles): coming back to a dataset, or to one drawn beside the
+    // others, must not wait on the network again.
+    viz_state.dataset_files ??= new Map();
+    const files = viz_state.dataset_files;
+    // Datasets side by side already read each dataset's parameters and size.
+    const drawn = viz_state.dataset_grid?.entries?.[new_index];
+    const known = drawn?.url === new_base_url && drawn.params ? drawn : null;
+
     // Load new landscape parameters
-    await set_landscape_parameters(viz_state.img, new_base_url, viz_state.aws);
+    if (known) viz_state.img.landscape_parameters = known.params;
+    else
+      await set_landscape_parameters(
+        viz_state.img,
+        new_base_url,
+        viz_state.aws
+      );
 
     const { landscape_parameters } = viz_state.img;
     const { technology: tech, image_format } = landscape_parameters;
@@ -285,7 +300,9 @@ export const switch_dataset = async (
     );
 
     // Update dimensions
-    if (has_image_layer) {
+    if (has_image_layer && known?.dimensions) {
+      viz_state.dimensions = { ...known.dimensions };
+    } else if (has_image_layer) {
       await set_dimensions(viz_state, new_base_url, image_name_for_dim);
     } else {
       viz_state.dimensions = { width: 1, height: 1, tileSize: 1 };
@@ -298,7 +315,8 @@ export const switch_dataset = async (
       viz_state.genes,
       new_base_url,
       viz_state.seg.version,
-      viz_state.aws
+      viz_state.aws,
+      files
     );
     viz_state.genes.top_gene_counts = viz_state.genes.gene_counts.slice(0, 100);
 
@@ -310,7 +328,8 @@ export const switch_dataset = async (
       viz_state.genes,
       new_base_url,
       viz_state.seg.version,
-      viz_state.aws
+      viz_state.aws,
+      files
     );
 
     // Load new cell metadata. An alignment variant overrides only the
@@ -329,12 +348,13 @@ export const switch_dataset = async (
     const identity_path =
       pointCloud && viz_state.img.landscape_parameters.cell_ids;
     const [cell_arrow_table, identity_table] = await Promise.all([
-      get_arrow_table(cell_url, options.fetch, viz_state.aws),
+      get_arrow_table(cell_url, options.fetch, viz_state.aws, files),
       identity_path
         ? get_arrow_table(
             `${new_base_url}/${identity_path}`,
             options.fetch,
-            viz_state.aws
+            viz_state.aws,
+            files
           )
         : null,
     ]);
@@ -374,7 +394,8 @@ export const switch_dataset = async (
       const cluster_arrow_table = await get_arrow_table(
         `${new_base_url}/cell_clusters${viz_state.seg.version && viz_state.seg.version !== 'default' ? `_${viz_state.seg.version}` : ''}/cluster.parquet`,
         options.fetch,
-        viz_state.aws
+        viz_state.aws,
+        files
       );
       set_cell_cats(viz_state.cats, cluster_arrow_table, 'cluster');
     }

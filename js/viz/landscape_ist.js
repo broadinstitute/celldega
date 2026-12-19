@@ -144,7 +144,9 @@ import {
 import {
   dataset_grid_extent,
   dataset_grid_view,
+  fit_label_strip,
   grid_frame_size,
+  label_zoom_changed,
   ini_dataset_grid,
   load_expression_beside,
   wait_for_gene_colors,
@@ -1169,6 +1171,8 @@ export const landscape_ist = async (
     // With portraits, the camera frames one panel, and moving it in a panel
     // is about that panel's dataset.
     datasets.view_changed = (view_state, view_id, interaction) => {
+      // A long label is cut to the room its dataset has at this zoom.
+      if (label_zoom_changed(datasets, view_state?.zoom)) datasets.redraw();
       const { width: view_width, height: view_height } = view_size(
         viz_state,
         deck_ist.width,
@@ -1344,11 +1348,14 @@ export const landscape_ist = async (
         map_width,
         map_height
       );
+      // Room for the labels above each row, for this view's size.
+      fit_label_strip(viz_state, view_width, view_height);
       const view = dataset_grid_view(
         viz_state.dataset_grid,
         view_width,
         view_height
       );
+      label_zoom_changed(viz_state.dataset_grid, view.zoom);
       deck_ist.setProps({ initialViewState: view });
       viz_state.initial_view_state = view;
       viz_state.current_view_state = view;

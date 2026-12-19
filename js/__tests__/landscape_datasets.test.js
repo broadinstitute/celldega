@@ -120,6 +120,7 @@ const api = new Function(
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
     dataset_center, dataset_matrix, ini_dataset_grid, dataset_grid_view,
     grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
+    fit_label_strip, fitted_label, label_zoom_changed,
     dataset_cell_colors, dataset_grid_layers, dataset_at, zoomed_in_dataset,
     on_dataset_grid_view, dataset_tooltip_html, dataset_loading,
     dataset_screen_rect, make_dataset_loading_marks, shared_expression_max,
@@ -143,6 +144,9 @@ const {
   dataset_grid_view,
   grid_frame_size,
   dataset_grid_extent,
+  fit_label_strip,
+  fitted_label,
+  label_zoom_changed,
   refocus_dataset_grid,
   dataset_categories,
   dataset_cell_colors,
@@ -389,7 +393,7 @@ describe('layout', () => {
     expect(h).toBeCloseTo(100);
   });
 
-  test('datasets fill equal cells, as large as the largest, a gap apart', () => {
+  test('datasets fill equal cells under a label strip, a gap apart', () => {
     const entries = Object.values(SIZES).map((dimensions, index) => ({
       index,
       dimensions,
@@ -398,12 +402,26 @@ describe('layout', () => {
 
     expect(layout.cell).toEqual([1000, 800]);
     expect(layout.gap).toBeCloseTo(40);
-    expect(layout.size).toEqual([3080, 800]);
+    // Above the row, a strip for the labels (6% of the largest dataset).
+    expect(layout.label_strip).toBeCloseTo(60);
+    expect(layout.size).toEqual([3080, 860]);
     expect(entries.map((entry) => entry.slot)).toEqual([
-      [500, 400],
-      [1540, 400],
-      [2580, 400],
+      [500, 460],
+      [1540, 460],
+      [2580, 460],
     ]);
+  });
+
+  test('the label strip can be given, or left out', () => {
+    const entries = Object.values(SIZES).map((dimensions, index) => ({
+      index,
+      dimensions,
+    }));
+    const layout = layout_datasets(entries, { rows: 1, cols: 3 }, 0, {
+      label_strip: 0,
+    });
+    expect(layout.size).toEqual([3080, 800]);
+    expect(entries[0].slot).toEqual([500, 400]);
   });
 
   test('a grid with fewer columns wraps to the next row', () => {
@@ -412,7 +430,8 @@ describe('layout', () => {
       dimensions,
     }));
     layout_datasets(entries, { rows: 2, cols: 2 });
-    expect(entries[2].slot).toEqual([500, 1240]);
+    // Each row has its own label strip above it.
+    expect(entries[2].slot).toEqual([500, 1360]);
   });
 });
 
@@ -497,6 +516,114 @@ describe('rotation', () => {
   });
 });
 
+describe('labels', () => {
+  const label_layer = (viz_state) =>
+    dataset_grid_layers(viz_state, { image_layers: [] }).labels;
+
+  test('a label sits above its image, never on it', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    const { props } = label_layer(viz_state);
+
+    expect(props.getAlignmentBaseline).toBe('bottom');
+    expect(props.getPixelOffset[1]).toBeLessThan(0);
+    state.entries.forEach((entry) => {
+      const [cx, cy] = dataset_center(state, entry);
+      // Anchored at the image's top-left corner, its text going up from there.
+      expect(props.getPosition(entry)).toEqual([
+        cx - entry.footprint[0] / 2,
+        cy - entry.footprint[1] / 2,
+      ]);
+      // The strip above keeps it off the layout's top edge.
+      expect(
+        cy - entry.footprint[1] / 2 - state.origin[1]
+      ).toBeGreaterThanOrEqual(state.label_strip - 1e-6);
+    });
+  });
+
+  test.each([
+    [1100, 800],
+    [3000, 300],
+    [400, 900],
+  ])(
+    'the strip is 28 pixels high in a %i x %i view framing the datasets',
+    async (width, height) => {
+      const viz_state = await ini();
+      const state = viz_state.dataset_grid;
+      const focused = dataset_center(state, state.entries[0]);
+      fit_label_strip(viz_state, width, height);
+      // -0.05 zoom of margin (dataset_grid_view).
+      const scale = 2 ** (dataset_grid_view(state, width, height).zoom + 0.05);
+
+      expect(state.label_strip * scale).toBeCloseTo(28);
+      expect(state.size[0] * scale).toBeLessThanOrEqual(width + 1e-6);
+      expect(state.size[1] * scale).toBeLessThanOrEqual(height + 1e-6);
+      // The focused dataset stays at its own coordinates.
+      const [x, y] = dataset_center(state, state.entries[0]);
+      expect(x).toBeCloseTo(focused[0]);
+      expect(y).toBeCloseTo(focused[1]);
+    }
+  );
+
+  test('two rows of datasets each keep a strip, between the rows too', async () => {
+    const viz_state = await ini({}, [2, 2]);
+    const state = viz_state.dataset_grid;
+    fit_label_strip(viz_state, 800, 800);
+    const [first, , third] = state.entries;
+    const bottom_of_first = dataset_center(state, first)[1] + state.cell[1] / 2;
+    const top_of_third = dataset_center(state, third)[1] - state.cell[1] / 2;
+    expect(top_of_third - bottom_of_first).toBeCloseTo(
+      state.gap + state.label_strip
+    );
+  });
+
+  test('a slot takes in its label strip', async () => {
+    const { dataset_grid: state } = await ini();
+    const entry = state.entries[1];
+    const [cx, cy] = dataset_center(state, entry);
+    const top = cy - state.cell[1] / 2;
+    expect(dataset_at(state, [cx, top - state.label_strip / 2])).toBe(1);
+    expect(dataset_at(state, [cx, top - state.label_strip - state.gap])).toBe(
+      -1
+    );
+  });
+
+  test('a long label is cut to the room it has', () => {
+    expect(fitted_label('Section 1', 200)).toBe('Section 1');
+    expect(fitted_label('A very long section name', 100)).toBe(
+      'A very long\u2026'
+    );
+    expect(fitted_label('Section 1', 20)).toBe('');
+    // Whole until the view's zoom is known.
+    expect(fitted_label('A very long section name', undefined)).toBe(
+      'A very long section name'
+    );
+  });
+
+  test('zooming out cuts long labels, and zooming in brings them back', async () => {
+    const viz_state = await ini({
+      base_urls: ['u0', 'u1', 'u2'].map((url, i) => ({
+        url,
+        label: `A long name for section ${i + 1}`,
+      })),
+    });
+    const state = viz_state.dataset_grid;
+    const texts = () => {
+      const { props } = label_layer(viz_state);
+      return props.data.map(props.getText);
+    };
+    expect(texts()[0]).toBe('A long name for section 1');
+
+    // 1000 units across at 1/16 scale: 62 pixels a dataset, 7 characters.
+    expect(label_zoom_changed(state, -4)).toBe(true);
+    expect(texts()[0]).toBe('A long\u2026');
+    // A small move that changes no label needs no redraw.
+    expect(label_zoom_changed(state, -3.99)).toBe(false);
+    expect(label_zoom_changed(state, 0)).toBe(true);
+    expect(texts()[0]).toBe('A long name for section 1');
+  });
+});
+
 describe('camera', () => {
   test('the first view frames every dataset', async () => {
     const { dataset_grid: state } = await ini();
@@ -552,7 +679,7 @@ describe('camera', () => {
     const viz_state = await ini();
     expect(dataset_grid_extent(viz_state)).toEqual({
       data_width: 3080,
-      data_height: 800,
+      data_height: 860,
     });
     viz_state.view.umap = true;
     expect(dataset_grid_extent(viz_state)).toBeNull();

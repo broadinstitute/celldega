@@ -6,8 +6,109 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-19
+
+Fixes found while building two public Xenium cohorts with 0.30.0: group
+landscapes, pre-processing of older and read-only Xenium bundles, a dependency
+that broke `sc.pp.neighbors`, and DegaFiles kept in a private S3 bucket.
+
+### Fixed
+
+#### Group landscapes
+
+- **Labels no longer cover the tissue.** Each dataset's label sits in a strip
+  above its image, which the layout reserves above every row. A long name is
+  cut with an ellipsis to the width its dataset has at the current zoom.
+- **The first click on another dataset's cell selects its cluster.** The click
+  only brought that dataset into focus, so selecting took a second click. With
+  one AnnData covering the datasets, the cluster is now selected at once, in
+  every dataset, and nothing takes focus (a dataset still takes focus when
+  zoomed in on, or from the dataset menu). Datasets with clusters of their own
+  take focus and select the cluster in one click.
+- **The bars describe every dataset.** The cluster and attribute bars counted
+  the focused dataset's cells and changed with the focus; they now count the
+  cells of all the datasets shown. The gene bars show each gene's mean over all
+  of them, weighted by cells.
+- **Bringing a dataset into focus no longer shows a loading mark each time.**
+  The switch downloaded the dataset's parameters, image size, gene metadata
+  (twice), cells and clusters at every change of focus. It now reuses what the
+  group landscape already read and downloads each of these files once.
+- **Each dataset uses its own micron-to-image transform.** Only the first
+  dataset's `micron_to_image_transform.csv` was read. A gate or neighborhood
+  drawn on a dataset now comes back in that dataset's microns, with its
+  dataset's position in a `dataset` column of `nbhd` and `nbhd_polygons`;
+  neighborhoods passed in can name their dataset the same way.
+
+#### Landscape
+
+- **A transform that cannot be read says what follows.** When Python could not
+  read `base_url` (a path only the browser resolves, a private bucket), the
+  Landscape fell back to the identity with a short warning, and drawn gates
+  came back in pixels. The warning now says so and how to fix it, and
+  `transform=` also takes the path of the file or of the DegaFiles folder, or a
+  list with one transform per dataset.
+- **Private S3 buckets:** with `creds`, Python reads the transform from the
+  bucket too.
+
+#### Pre-processing (`dega.pre.main`)
+
+- **The input bundle is only read.** `pre.main` ran `gzip`, `unzip` and `tar`
+  inside a Xenium bundle and hid their errors, so it failed on read-only
+  inputs (an S3 mount, a shared instrument folder) and on symlinked bundles
+  with `CalledProcessError ... exit status 1`. It now reads `cells.parquet`
+  (else `cells.csv.gz`) directly, reads `analysis.tar.gz` and
+  `cell_feature_matrix.tar.gz` from the archive or unpacks them into a
+  temporary folder, and takes a bundle as downloaded, with its archives
+  packed.
+- **Older Xenium layouts:** the root-level `morphology_focus.ome.tif` and
+  `morphology_mip.ome.tif` of Xenium Onboard Analysis 1.x and Xenium Ranger
+  1.6 are found before the Z-stack `morphology.ome.tif`, which failed with
+  `Expected ... 'CYX' or 'YX', got 'ZYX'`. A bundle with only the Z-stack is
+  tiled from its maximum projection. The layout is found per bundle, so a
+  cohort can mix versions.
+- **Problems are reported before anything is written:** a missing pyvips (with
+  the install command, instead of `'NoneType' object has no attribute 'Image'`
+  after the cells and expression were written), a missing input file, and
+  `image_tile_layer="all"` asked of a single-channel image ("use
+  `image_tile_layer='dapi'`"). A failed image step no longer leaves its
+  full-size intermediate image behind.
+- A pandas `PerformanceWarning` while writing the cluster signatures is gone.
+
+#### Dependencies
+
+- **`sc.pp.neighbors` on 8,192 cells or more:** a fresh install resolved
+  pynndescent 0.7 or newer, whose results Scanpy 1.11 cannot read
+  (`'csr_array' object has no attribute 'getnnz'`). Celldega now requires
+  `pynndescent<0.7` and `umap-learn<0.6`.
+- **`pip install "celldega[pre]"` is enough for pre-processing:** the extra
+  installs pyvips 3 with a libvips binary, so no system libvips is needed.
+
+### Added
+
+- **`dega.viz.aws_creds()`:** the kernel's temporary AWS credentials in the
+  form a widget's `creds` takes, to draw DegaFiles kept in a private S3
+  bucket. It uses `botocore`, which the new `aws` extra installs
+  (`pip install "celldega[aws]"`); installing `boto3` separately can break the
+  environment's `botocore` pin.
+- **`cell_feature_matrix.h5` in the DegaFiles:** `pre.main` copies a Xenium
+  bundle's file, so a notebook can build its AnnData from the DegaFiles alone
+  (`copy_cell_feature_matrix=False` leaves it out).
+- **Readers for a Xenium bundle as delivered:** `pre.read_xenium_cells`,
+  `pre.read_xenium_clusters` and `pre.xenium_folder`.
+
 ### Documentation
 
+- **DegaFiles on a Manifold bucket:** Celldega on Manifold shows how to put
+  DegaFiles in a project's bucket and draw them, one section or a group
+  landscape, with `creds=dega.viz.aws_creds()`, with what to know about expiring
+  credentials, saved widget state and the workbench mount, and a
+  troubleshooting table.
+- **Installation:** the `pre` and `aws` extras, and a note to install into a
+  fresh environment when upgrading from a version before 0.30.
+- **Spatial cohort tutorial:** a cluster is called by a patient from its share
+  of each section weighted by the section's size, so that in a cohort of
+  unequal groups a cluster is not called by the largest group only because
+  that group is large. No cluster's call changes in this cohort.
 - **Cloud Usage:** a new section under Getting Started covers running Celldega
   on cloud platforms. Celldega on Manifold shows how to create a Celldega
   environment in a workbench, run the notebook prepared for your data, update

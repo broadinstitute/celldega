@@ -16,7 +16,6 @@ import re
 import threading
 import time
 from typing import Any, Literal
-import urllib.error
 from urllib.parse import quote, urlparse
 import uuid
 import warnings
@@ -29,6 +28,7 @@ import traitlets
 
 from celldega.nbhd.utils import _nbhd_geometry
 
+from ._transforms import DatasetTransforms
 from ._widget_lifecycle import CelldegaWidget
 from .screenshots import Screenshots
 
@@ -919,15 +919,6 @@ def _signature_parquet(adata_sig: Any, groupby: str) -> bytes:
     return data
 
 
-def _coerce_transform_matrix(transform: Any) -> np.ndarray:
-    matrix = np.asarray(transform, dtype=float)
-    if matrix.shape == (2, 3):
-        matrix = np.vstack([matrix, [0.0, 0.0, 1.0]])
-    if matrix.shape != (3, 3):
-        raise ValueError("transform must be a 3x3 homogeneous matrix or a 2x3 affine matrix")
-    return matrix
-
-
 def _metadata_from_nbhd_like(nbhd_like: Any) -> pd.DataFrame | None:
     obs = getattr(nbhd_like, "obs", None)
     if isinstance(obs, pd.DataFrame):
@@ -1475,6 +1466,18 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             Example: [{'url': 'http://...', 'label': 'Dataset1'}, ...]
             You can also pass a simple list of URL strings. With ``datasets``,
             the folder that holds the datasets.
+        transform (array-like, str or list, optional): The micron-to-image
+            transform, which puts neighborhoods given in microns on the image
+            and returns drawn gates and neighborhoods (``nbhd``,
+            ``nbhd_polygons``) in microns. By default each dataset's
+            ``micron_to_image_transform.csv`` is read from its DegaFiles (with
+            ``creds`` when they are in a private S3 bucket). Give it when Python
+            cannot read ``base_url`` (e.g. a path only the browser resolves): a
+            3x3 (or 2x3 affine) matrix or the path of the file, for every
+            dataset, or a list with one per dataset. A transform that cannot
+            be read is the identity, with a warning: shapes are then in pixels.
+        creds (dict, optional): Temporary AWS credentials to read DegaFiles in
+            a private S3 bucket (see ``dega.viz.aws_creds``).
         datasets (list[str], optional): Datasets by name, in the folder
             ``base_url``: each dataset's DegaFiles are at
             ``f"{base_url}/{name}"``, or where its name replaces ``{dataset}``
@@ -2020,40 +2023,20 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             kwargs["base_url"] = base_urls_list[0]["url"]
         kwargs["base_urls"] = base_urls_list
 
-        base_path = (kwargs.get("base_url") or "") + "/"
-        path_transformation_matrix = base_path + "micron_to_image_transform.csv"
-
-        if transform is not None:
-            transformation_matrix = _coerce_transform_matrix(transform)
-        else:
-            try:
-                transformation_matrix = pd.read_csv(
-                    path_transformation_matrix, header=None, sep=r"\s+"
-                ).values
-                transformation_matrix = _coerce_transform_matrix(transformation_matrix)
-            except (FileNotFoundError, urllib.error.HTTPError, urllib.error.URLError):
-                transformation_matrix = np.eye(3)  # Fallback for testing
-                warnings.warn(
-                    f"Transformation matrix not found at {path_transformation_matrix}. "
-                    "Using identity.",
-                    stacklevel=2,
-                )
-
-        if image_scale is not None:
-            scale = float(image_scale)
-            scale_matrix = np.array([[scale, 0.0, 0.0], [0.0, scale, 0.0], [0.0, 0.0, 1.0]])
-            transformation_matrix = scale_matrix @ transformation_matrix
-
+        # Each dataset's micron-to-image transform: given (a matrix or a path,
+        # for every dataset or one per dataset), else read from its DegaFiles,
+        # with the widget's creds when the bucket is private. The first
+        # dataset's is read now, the others when a shape drawn on them needs it.
+        self._transforms = DatasetTransforms(
+            [entry["url"] for entry in base_urls_list] or [kwargs.get("base_url") or ""],
+            transform,
+            creds=kwargs.get("creds"),
+            scale=image_scale,
+            labels=[entry.get("label", "") for entry in base_urls_list],
+        )
+        transformation_matrix = self._transforms.matrix(0)
         self._transformation_matrix = transformation_matrix
-        try:
-            self._inv_transform = np.linalg.inv(transformation_matrix)
-        except np.linalg.LinAlgError as e:
-            self._inv_transform = np.eye(3)
-            warnings.warn(
-                f"Matrix inversion failed for transformation_matrix: {e}. "
-                "Using identity matrix as fallback.",
-                stacklevel=2,
-            )
+        self._inv_transform = self._transforms.inverse(0)
 
         def _df_to_bytes(df):
             import io
@@ -2233,11 +2216,26 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             if "coordinate_space" in gdf_viz:
                 gdf_viz["coordinate_space"] = spaces
             physical = np.array([space.get("kind") == "spatial" for space in spaces], dtype=bool)
-            a, b, tx = transformation_matrix[0]
-            c, d, ty = transformation_matrix[1]
-            gdf_viz.loc[physical, "geometry"] = gdf_viz.loc[physical, "geometry"].map(
-                lambda geom: affine_transform(geom, [a, b, c, d, tx, ty])
-            )
+            # Several datasets: a neighborhood is in its dataset's microns (the
+            # "dataset" column, a position in base_url; the first by default),
+            # and keeps that dataset when it comes back in nbhd_polygons.
+            indices = np.zeros(len(gdf_viz), dtype=int)
+            if len(self._transforms) > 1:
+                if "dataset" in gdf_viz:
+                    indices = (
+                        pd.to_numeric(gdf_viz["dataset"], errors="coerce")
+                        .fillna(0)
+                        .astype(int)
+                        .to_numpy()
+                    )
+                gdf_viz["dataset"] = indices
+            for index in np.unique(indices[physical]):
+                a, b, tx = self._transforms.matrix(index)[0]
+                c, d, ty = self._transforms.matrix(index)[1]
+                rows = physical & (indices == index)
+                gdf_viz.loc[rows, "geometry"] = gdf_viz.loc[rows, "geometry"].map(
+                    lambda geom, m=(a, b, c, d, tx, ty): affine_transform(geom, list(m))
+                )
             if "geometry_pixel" in gdf_viz:
                 has_pixels = physical & gdf_viz["geometry_pixel"].notna()
                 gdf_viz.loc[has_pixels, "geometry"] = gdf_viz.loc[has_pixels, "geometry_pixel"]
@@ -2488,12 +2486,24 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             )
         frame = gpd.GeoDataFrame.from_features(features)
         frame["space"] = frame["coordinate_space"].map(lambda space: space["kind"])
-        a, b, tx = self._inv_transform[0]
-        c, d, ty = self._inv_transform[1]
         physical = frame["space"].eq("spatial")
-        frame.loc[physical, "geometry"] = frame.loc[physical, "geometry"].map(
-            lambda geom: affine_transform(geom, [a, b, c, d, tx, ty])
-        )
+        # Several datasets: a shape is in the pixels of the dataset it was drawn
+        # on (its "dataset", a position in base_url), so it takes that dataset's
+        # transform back to microns.
+        transforms = getattr(self, "_transforms", None)
+        if transforms is not None and len(transforms) > 1 and "dataset" in frame:
+            indices = pd.to_numeric(frame["dataset"], errors="coerce").fillna(0).astype(int)
+            inverses = {index: transforms.inverse(index) for index in indices[physical].unique()}
+        else:
+            indices = pd.Series(0, index=frame.index)
+            inverses = {0: self._inv_transform}
+        for index, inverse in inverses.items():
+            a, b, tx = inverse[0]
+            c, d, ty = inverse[1]
+            rows = physical & indices.eq(index)
+            frame.loc[rows, "geometry"] = frame.loc[rows, "geometry"].map(
+                lambda geom, m=(a, b, c, d, tx, ty): affine_transform(geom, list(m))
+            )
         vertices = frame.geometry.map(self._polygon_vertices)
         frame["x"] = vertices.map(lambda xy: xy[0])
         frame["y"] = vertices.map(lambda xy: xy[1])

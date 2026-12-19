@@ -318,7 +318,9 @@ export const switch_dataset = async (
       viz_state.aws,
       files
     );
-    viz_state.genes.top_gene_counts = viz_state.genes.gene_counts.slice(0, 100);
+    // Datasets side by side: the gene bars stay those of every dataset.
+    viz_state.genes.top_gene_counts =
+      viz_state.group_gene_counts ?? viz_state.genes.gene_counts.slice(0, 100);
 
     // Update gene bar data
     viz_state.obs_store.new_gene_bar_data.set(viz_state.genes.top_gene_counts);

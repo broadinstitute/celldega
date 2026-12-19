@@ -29,6 +29,7 @@ import {
   prime_cell_layer_transitions,
   refresh_cell_layer_data,
   reveal_cell_layer_after_prime,
+  select_cell_category,
   set_cell_layer_onclick,
   toggle_spatial_umap,
   update_cell_layer_radius,
@@ -78,7 +79,10 @@ import {
   rescale_cell_exp_array,
   update_cell_exp_array,
 } from '../global_variables/cell_exp_array';
-import { has_dataset_rows } from '../global_variables/dataset_cells';
+import {
+  has_dataset_rows,
+  shows_every_dataset,
+} from '../global_variables/dataset_cells';
 import { options, set_options } from '../global_variables/fetch_options';
 import { set_global_base_url } from '../global_variables/global_base_url';
 import { set_dimensions } from '../global_variables/image_dimensions';
@@ -147,6 +151,7 @@ import {
   fit_label_strip,
   grid_frame_size,
   label_zoom_changed,
+  load_group_gene_counts,
   ini_dataset_grid,
   load_expression_beside,
   wait_for_gene_colors,
@@ -839,6 +844,12 @@ export const landscape_ist = async (
       viz_state,
       model_option('grid_shape')
     );
+    // Datasets side by side are all on screen: the bars count the cells of
+    // every dataset (dataset_cluster_counts), not only the focused one's.
+    if (shows_every_dataset(viz_state)) {
+      viz_state.cats.cluster_counts = [];
+      await set_cluster_metadata(viz_state);
+    }
   }
   viz_state.views = set_views(tech, null, viz_state.panels);
 
@@ -1149,6 +1160,15 @@ export const landscape_ist = async (
       datasets.retry_timers.forEach((timer) => clearTimeout(timer));
       datasets.retry_timers.clear();
     });
+    // A click on another dataset's cell selects its category, as a click on
+    // the focused dataset's cells does (on_dataset_cell_click).
+    datasets.select_category = (category) => {
+      if (viz_state.disposed || viz_state.obs_store.dataset_switching.get())
+        return;
+      select_cell_category(viz_state, category);
+    };
+    // The gene bars of every dataset together, once their means have loaded.
+    load_group_gene_counts(viz_state).catch(() => {});
     // Bring a dataset into focus, as the dataset menu does; it shows a loading
     // mark until it has.
     datasets.focus = async (index) => {

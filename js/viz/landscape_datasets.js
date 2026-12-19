@@ -301,6 +301,7 @@ export const ini_dataset_grid = async (
     // Set by the Landscape (landscape_ist.js).
     redraw: () => {},
     focus: () => {},
+    select_category: () => {},
     recolor_focused: () => {},
   };
   state.origin = layout_origin(state, viz_state);
@@ -1008,6 +1009,30 @@ export const dataset_cell_colors = (state, entry, viz_state) => {
   return colors;
 };
 
+/**
+ * A click on a cell of a dataset other than the focused one selects the
+ * cell's category at once, as a click on the focused dataset's cells does: one
+ * AnnData gives every dataset the same categories, so the selection is
+ * highlighted in all of them and nothing needs to take focus (a dataset takes
+ * focus when zoomed in on, or from the menu). Datasets with clusters of their
+ * own share no categories: the clicked one takes focus first, and the cell's
+ * cluster is then selected among its own.
+ */
+export const on_dataset_cell_click = async (state, entry, viz_state, info) => {
+  const index = info?.index;
+  const category =
+    entry.cells && index >= 0
+      ? dataset_categories(viz_state, entry)[index]
+      : undefined;
+  if (viz_state.cells_by_dataset?.meta_cell) {
+    if (category !== undefined) state.select_category(category);
+    return;
+  }
+  await state.focus(entry.index);
+  if (category !== undefined && active_index(viz_state) === entry.index)
+    state.select_category(category);
+};
+
 const dataset_cell_layer = (state, entry, viz_state, cell_layer) => {
   if (!entry.cells) {
     load_dataset_cells(state, entry, viz_state);
@@ -1056,7 +1081,7 @@ const dataset_cell_layer = (state, entry, viz_state, cell_layer) => {
     datasetIndex: entry.index,
     modelMatrix: entry.images.matrix,
     transitions: null,
-    onClick: () => state.focus(entry.index),
+    onClick: (info) => on_dataset_cell_click(state, entry, viz_state, info),
   });
 };
 
@@ -1187,6 +1212,82 @@ export const dataset_grid_layers = (viz_state, layers_obj) => {
   // Portraits are titled with their datasets' names instead.
   out.labels = state.stacked ? null : dataset_labels(state, viz_state);
   return out;
+};
+
+/**
+ * The genes' mean expression over the cells of every dataset, most expressed
+ * first: what the gene bars of datasets side by side show, whichever is in
+ * focus (each dataset's `meta_gene.parquet` holds its own means). A dataset
+ * weighs as many cells as `weights` gives it (one when unknown); a gene a
+ * dataset lacks counts as not expressed there. Null when no dataset's file
+ * could be read.
+ */
+export const group_gene_counts = (tables, weights) => {
+  const sums = new Map();
+  let total = 0;
+  tables.forEach((table, i) => {
+    // A file that could not be read is an empty table (get_arrow_table).
+    const names =
+      getRowKeyArray(table, ['__index_level_0__'], {
+        fallbackToRangeIndex: false,
+      }) || [];
+    const means = getTableColumnArray(table, 'mean') || [];
+    if (!names.length || names.length !== means.length) return;
+    const weight = weights[i] > 0 ? weights[i] : 1;
+    total += weight;
+    names.forEach((name, row) => {
+      sums.set(name, (sums.get(name) || 0) + weight * Number(means[row]));
+    });
+  });
+  if (!total) return null;
+  return [...sums]
+    .map(([name, sum]) => ({ name, value: sum / total }))
+    .sort((a, b) => b.value - a.value);
+};
+
+/**
+ * Load every dataset's gene means and show them combined in the gene bars
+ * ({@link group_gene_counts}); the bars show the focused dataset's until
+ * then. A dataset weighs as many cells as the AnnData describes in it, else
+ * its loaded cells. The files are kept (dataset_files), so a dataset taking
+ * focus later does not download its own again. Nothing to do stacked.
+ */
+export const load_group_gene_counts = async (viz_state) => {
+  const state = viz_state.dataset_grid;
+  if (!state || state.stacked) return;
+  const version = viz_state.seg?.version;
+  const file =
+    !version || version === 'default'
+      ? 'meta_gene.parquet'
+      : `meta_gene_${version}.parquet`;
+  const entries = state.entries.filter((entry) => entry.dimensions);
+  const tables = await Promise.all(
+    entries.map((entry) =>
+      get_arrow_table(
+        `${entry.url}/${file}`,
+        options.fetch,
+        viz_state.aws,
+        viz_state.dataset_files
+      )
+    )
+  );
+  if (viz_state.disposed) return;
+  const rows = viz_state.cells_by_dataset?.meta_cell;
+  const weights = entries.map((entry) =>
+    rows?.[entry.index]
+      ? Object.keys(rows[entry.index]).length
+      : (entry.cells?.count ?? 0)
+  );
+  const counts = group_gene_counts(tables, weights);
+  if (!counts) return;
+  const { genes } = viz_state;
+  const shown = viz_state.obs_store?.new_gene_bar_data?.get?.();
+  const showing_dataset = !shown?.length || shown === genes.top_gene_counts;
+  viz_state.group_gene_counts = counts.slice(0, 100);
+  genes.top_gene_counts = viz_state.group_gene_counts;
+  // Bars of the cells in view (zoomed in, UMAP) are left as they are.
+  if (showing_dataset)
+    viz_state.obs_store?.new_gene_bar_data?.set?.(genes.top_gene_counts);
 };
 
 /**

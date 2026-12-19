@@ -30,7 +30,8 @@ const SHIMS = `
 
 const api = new Function(
   `${SHIMS}
-   ${strip('../global_variables/cell_attributes.js')}
+   ${strip('../global_variables/dataset_cells.js')}
+  ${strip('../global_variables/cell_attributes.js')}
    ${strip('../ui/text_menu.js')}
    ${strip('../ui/cell_attribute_menu.js')}
    return { set_cell_attribute, cell_attribute_options, group_bar_data,
@@ -464,7 +465,8 @@ describe('clicking a label bar selects its clusters', () => {
      const register_ui_cleanup = noop;
      const make_gene_hover_tooltip = () => ({});
      const escape_html = (value) => String(value ?? '');
-     ${strip('../global_variables/cell_attributes.js')}
+     ${strip('../global_variables/dataset_cells.js')}
+  ${strip('../global_variables/cell_attributes.js')}
      ${strip('../ui/bar_plot.js')}
      return { bar_callback_cat, cluster_bar_tooltip_html, set_cell_attribute };`
   )();
@@ -519,7 +521,8 @@ describe('the cell tooltip names the attribute shown', () => {
      const is_cluster_color_mode = (cats) => !cats.cat || cats.cat === 'cluster';
      // No Yearbook portraits by attribute here.
      const attribute_panels = () => null;
-     ${strip('../global_variables/cell_attributes.js')}
+     ${strip('../global_variables/dataset_cells.js')}
+  ${strip('../global_variables/cell_attributes.js')}
      ${strip('../deck-gl/utils/tooltips.js')}
      return { make_tooltip, set_cell_attribute };`
   )();

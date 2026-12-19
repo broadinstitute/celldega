@@ -89,7 +89,7 @@ uv pip install --system --upgrade celldega
 To install a specific version instead, name it in the last command:
 
 ```bash
-uv pip install --system celldega==0.31.0
+uv pip install --system celldega==0.30.1
 ```
 
 `--system` installs into the environment's Python instead of a virtual
@@ -213,16 +213,16 @@ bucket is private, so the browser cannot fetch DegaFiles from it anonymously.
 Give the Landscape temporary AWS credentials (`creds`) and it signs its own
 requests to the bucket.
 
-### 1. Use Celldega 0.31 or newer
+### 1. Use Celldega 0.30.1 or newer
 
 `dega.viz.aws_creds` and the per-dataset transforms used below need Celldega
-0.31. Check the version with `dega.__version__`. If the environment's
+0.30.1. Check the version with `dega.__version__`. If the environment's
 **Python 3 (Celldega)** kernel is older, make a kernel of your own from a
 terminal, in a fresh environment:
 
 ```bash
 python -m venv ~/celldega-env
-~/celldega-env/bin/pip install "celldega[aws,scanpy]>=0.31" ipykernel
+~/celldega-env/bin/pip install "celldega[aws,scanpy]>=0.30.1" ipykernel
 ~/celldega-env/bin/python -m ipykernel install --user --name celldega --display-name "Python (Celldega)"
 ```
 
@@ -362,7 +362,7 @@ landscape = dega.viz.Landscape(
 | Warning: "Could not read the micron-to-image transform … Using the identity" | Python cannot read `base_url` | Pass `creds`, or `transform=` from the mounted folder |
 | `FileNotFoundError` for a file you just uploaded | The mount's cache | Wait a few minutes, or read it from the bucket |
 | `pip check` fails after `pip install boto3` | `botocore` too new for `aiobotocore` | Use the `aws` extra instead, in a fresh environment |
-| `'csr_array' object has no attribute 'getnnz'` from `sc.pp.neighbors` | `pynndescent` 0.7 or newer with Scanpy 1.11 | Use Celldega 0.31 or newer, which pins `pynndescent<0.7` and `umap-learn<0.6`, in a fresh environment |
+| `'csr_array' object has no attribute 'getnnz'` from `sc.pp.neighbors` | `pynndescent` 0.7 or newer with Scanpy 1.11 | Use Celldega 0.30.1 or newer, which pins `pynndescent<0.7` and `umap-learn<0.6`, in a fresh environment |
 
 [Manifold's Celldega example](https://www.manifold.ai/resources/your-old-data-has-new-stories-to-tell)
 describes running Celldega on the platform.

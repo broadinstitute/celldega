@@ -193,6 +193,12 @@ that broke `sc.pp.neighbors`, and DegaFiles kept in a private S3 bucket.
   CellCloud Thick MERFISH and Landscape-Heatmap Visium-HD no longer carry
   development-only setup, and Custom Segmentation now shows its Landscape
   (its saved output had no widget state).
+- **Atera breast cancer neighborhood exploration:** the notebook now runs on
+  its own. It used to stop unless the main tutorial's processed AnnData was on
+  disk; it now reads the cells' names and UMAP coordinates from the AnnData
+  hosted on Hugging Face, fetching about 15 MB of the 5 GB file. It is
+  re-executed with Celldega 0.30.0 and gives the same niches and footprints as
+  before.
 - **Desktop App:** the page covers Celldega-App 0.8.0, which uses Celldega
   0.30.0: the guided demo on its start screen, the Clerk case and group
   landscape examples, and Ask Clerk, with what Clerk needs and what a question

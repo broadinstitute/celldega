@@ -54,7 +54,7 @@ Changes with the regrouping:
 
 - **Xenium colorectal cancer cohort hexagonal niches** (new, listed under
   Spatial cohorts; executed on 0.30.0). It reads the same cohort AnnData as the
-  cohort tutorial, so it too waits for the Hugging Face upload below. It names
+  cohort tutorial, from Hugging Face (see below). It names
   the shared clusters with cell types from marker genes (`MARKERS`), counts the
   cell types in each hexagon, and names its nine niches by hand (`NICHES`, by
   number): after any change that moves the k-means numbering, read its table of
@@ -155,7 +155,6 @@ Not rerun, and why:
 | Notebook | State | What it needs |
 | --- | --- | --- |
 | Atera Breast Cancer Landscape-Clustergram | Saved widgets pin 0.26.1 | A machine with room for its download (about 5 GB) |
-| Atera Breast Cancer Neighborhood Exploration | Saved widgets pin 0.26.0 | The processed AnnData the notebook above writes |
 | UMAP-Cluster Pancreas Xenium | Embedded bundle; uses `dega.clust.hc`, `dega.viz.Matrix` and `dega.viz.landscape_matrix`, which no longer exist | A rewrite, or retiring it: its intro now points to the current notebooks |
 | Broad-Allen preprocessing and alignment | No widgets; text says Celldega 0.29 | Not attempted: a long alignment of 3.8 million cells. Nothing in it loads a front end, so no saved state is out of date |
 | Atera Pre-process | A recipe, never executed | An Atera output bundle |
@@ -173,13 +172,12 @@ CELLDEGA_ESM_VERSION=0.30.0 jupyter nbconvert --to notebook --execute --inplace 
 Then rebuild the docs and re-capture its card image
 (`python scripts/docs_screenshots/example_cards.py <notebook name>`).
 
-Still to publish: the two cohort notebooks (the tutorial and the hexagonal
-niches) read
+The two cohort notebooks (the tutorial and the hexagonal niches) read
 `Xenium_V1_Human_Colon_Cancer_P1-P2-P5/Xenium_V1_Human_Colon_Cancer_P1-P2-P5.h5ad`
 from Celldega Supporting Data on Hugging Face. The file, a README and the
-script that made it are staged in
-`data/hf_upload/Xenium_V1_Human_Colon_Cancer_P1-P2-P5/` (not tracked); until
-they are uploaded, the notebooks' download cells fail for readers.
+script that made it were uploaded on 2026-12-18 from
+`data/hf_upload/Xenium_V1_Human_Colon_Cancer_P1-P2-P5/` (not tracked); the
+hosted file's SHA-256 matches the local one.
 
 ## Do these first
 
@@ -189,9 +187,15 @@ they are uploaded, the notebooks' download cells fail for readers.
    server guide contains local-server instructions, but its executed demo uses
    a GitHub URL. Keep the published demo remote so it works for readers, and
    clearly identify the local steps they should run themselves.
-3. [ ] Publish a compatible **processed Atera breast cancer AnnData** and add its
-   download to the neighborhood notebook. That notebook currently requires a
-   local file from an earlier run of the main tutorial.
+3. [x] The **Atera breast cancer neighborhood** notebook runs from hosted data
+   (2026-12-18). Nothing had to be uploaded: the hosted
+   `WTA_Preview_FFPE_Breast_Cancer_outs_AnnData_clustered.h5ad` holds the main
+   tutorial's processed AnnData with Leiden clusters added (the same 170,022
+   cells, in the same order, that the tutorial's filters keep from the hosted
+   raw counts, and the same 18,028 genes). The notebook reads the cells' names
+   and UMAP coordinates from it with `fsspec` and `h5py` (about 15 MB of 5 GB)
+   when the local processed file is absent, and was rerun on 0.30.0 from an
+   empty folder: its counts and its niche table equal the saved 0.26.0 run's.
 4. [ ] Publish a small **aligned H&E DegaFiles example**, then rerun its notebook
    against a shared URL. It currently depends on checkout helpers and localhost.
 5. [ ] Refresh the five main linked tutorials: **Chromium PBMC**, **Atera kidney**,
@@ -234,7 +238,7 @@ GitHub-hosted DegaFiles can stay on GitHub if their browser access works.
 | P1 | [Landscape from a Local Server](../docs/examples/brief_notebooks/Landscape_Local_Server.ipynb) | Saved state pins 0.26.0; the live demo uses remote data, while the local steps are in Markdown. Verify local instructions separately and explain the distinction. | No new upload is required for the existing remote preview. Use a downloadable small DegaFiles fixture if adding a fully reproducible local exercise. |
 | P1 | [Scanpy–Squidpy Xenium Pancreas](../docs/examples/tutorial_notebooks/Scanpy-Squidpy_Xenium_Pancreas.ipynb) | Saved state pins 0.24.2; source starts from a checkout-specific raw-data path. Rerun from a documented input/download step; replace deprecated `mat.clust()` in the example source. | Pancreas AnnData already exists on HF. Verify its metadata against this workflow before reusing it; alternatively document the vendor raw-data download. |
 | P1 | [Atera preprocessing](../docs/examples/brief_notebooks/Atera_Pre-process.ipynb) | Two code cells, neither executed, no saved preview. Test the recipe with the intended bundle; a code-only preprocessing recipe need not embed an expensive full run. | Current `EA_s3_broad_DX002` input is a local sample. Choose a shareable source bundle or document how to obtain it, and provide a prepared output preview. Uploading the full raw instrument bundle is not necessary. |
-| P1 | [Atera breast cancer neighborhoods](../docs/examples/tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb) | Saved state pins 0.26.0; source raises if the main tutorial's processed AnnData is absent. Add a hosted download or an explicit prerequisite, then rerun. | Publish `WTA_Preview_FFPE_Breast_Cancer_outs_AnnData_processed.h5ad` or a smaller cell-metadata/spatial-coordinate input. The similarly named hosted `..._clustered.h5ad` is not proven equivalent. |
+| Done | [Atera breast cancer neighborhoods](../docs/examples/tutorial_notebooks/Atera_Breast_Cancer_Neighborhood_Exploration.ipynb) | Rerun on 0.30.0 (2026-12-18). It reads the cells' names and UMAP coordinates from the hosted AnnData when the main tutorial's processed file is absent. | None: the hosted `WTA_Preview_FFPE_Breast_Cancer_outs_AnnData_clustered.h5ad` was checked to hold the same cells and genes as the processed AnnData. |
 | P1 | [Chromium PBMC](../docs/examples/tutorial_notebooks/Scanpy_Chromium.ipynb) | Saved state pins 0.28.0-alpha.1. Refresh UMAP/XY, marker dot plots, single-cell Clustergram, and Enrich with the matching release. | `pbmc3k/pbmc3k.zarr`, `pbmc3k_leiden_markers.zarr`, and `pbmc3k_raw.h5ad` are already hosted. No new upload is indicated by this audit. |
 | P1 | [Atera kidney](../docs/examples/tutorial_notebooks/Atera_Kidney_Landscape-Clustergram.ipynb) | Saved state includes both 0.27.0 CDN shims and an approximately 10.8 MB inlined bundle. Regenerate consistently and test Yearbook/Composition as well as linked views. | `Atera_v1_WTA_Kidney_non_diseased_FFPE.h5ad` is already on HF; DegaFiles use a fixed GitHub revision. Migration is optional. |
 | P1 | [Atera breast cancer](../docs/examples/tutorial_notebooks/Atera_Breast_Cancer_Landscape-Clustergram.ipynb) | Saved state pins 0.26.1. Rerun and verify the current Scanpy/AnnData flow and linked controls. | Raw matrix and a clustered AnnData already exist on HF. A validated processed cache would support this notebook and the neighborhood tutorial. |
@@ -274,8 +278,10 @@ notebooks do not need to enter the 0.28.0 changelog.
 - [ ] **Custom segmentation:** the Cellpose input files used by the notebook,
   or a small equivalent fixture; document how they were generated. Keep the
   existing GitHub DegaFiles preview or migrate it separately.
-- [ ] **Atera neighborhoods:** a verified processed breast-cancer AnnData or a
-  compact metadata/coordinates-only derivative, with cell labels and colors.
+- [x] **Atera neighborhoods:** nothing to upload. The hosted
+  `WTA_Preview_FFPE_Breast_Cancer_outs_AnnData_clustered.h5ad` is the processed
+  breast cancer AnnData with Leiden clusters added, and the notebook now reads
+  its cell list from it (2026-12-18).
 - [ ] **Aligned H&E:** a small complete DegaFiles directory containing the
   fluorescence and aligned H&E pyramids, plus alignment/source metadata.
 - [ ] **Atera preprocessing preview:** a shared prepared output for the chosen

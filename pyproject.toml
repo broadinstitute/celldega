@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "celldega"
-version = "0.30.0"
+version = "0.31.0"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
@@ -37,6 +37,14 @@ dependencies = [
     "polars>=1.10,<2",
     "pyarrow",
     "statsmodels>=0.14,<0.15",
+
+    # spatialdata-io installs Scanpy, and so umap-learn and pynndescent, with every
+    # Celldega. pynndescent 0.7 returns scipy csr_array, which Scanpy 1.11's
+    # sc.pp.neighbors cannot read from 8,192 cells up ('csr_array' object has no
+    # attribute 'getnnz'), and umap-learn 0.6 requires pynndescent>=0.7. Lift both
+    # when Scanpy supports csr_array (tests/unit/test_clust/test_scanpy_neighbors.py).
+    "pynndescent<0.7",
+    "umap-learn<0.6",
 
     "geopandas",
     "libpysal",
@@ -92,12 +100,20 @@ dev = [
 # Optional dependency for Matrix(adata, groupby=...) dot plots, marker ranking, and
 # Matrix.downsample_to().
 scanpy = [
-    "scanpy>=1.11.5,<1.12"
+    "scanpy>=1.11.5,<1.12",
 ]
 
-# Optional dependencies for pre-processing
+# Optional dependencies for pre-processing. The "binary" extra installs a libvips
+# binary (pyvips-binary), so no system libvips is needed.
 pre = [
-    "pyvips~=2.2.2",
+    "pyvips[binary]>=3,<4",
+]
+
+# Optional dependency for DegaFiles in a private S3 bucket: s3fs brings botocore
+# (for dega.viz.aws_creds and reading a bucket's transform) at the version its
+# aiobotocore pins. Installing boto3 separately can break that pin.
+aws = [
+    "s3fs",
 ]
 
 multimodal = [

@@ -24,8 +24,8 @@ step. To explore the prepared data before installing anything, try the
 ## 1. Prepare DegaFiles from the instrument output
 
 DegaFiles arrange the images, cells, transcripts, and expression so that the
-browser can load only what is in view. Preprocessing needs the `pre` extra and
-a native [libvips](https://www.libvips.org/install.html) installation:
+browser can load only what is in view. Preprocessing needs the `pre` extra,
+which includes pyvips and a libvips binary:
 
 ```bash
 pip install "celldega[pre]"

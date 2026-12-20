@@ -5,20 +5,35 @@ Image information utilities for different spatial transcriptomics technologies.
 from pathlib import Path
 
 
+# Morphology images at a Xenium bundle's root, in the order tried: the 2D focus
+# image and maximum projection of Xenium Onboard Analysis 1.x, then the Z-stack.
+ROOT_MORPHOLOGY_IMAGES = (
+    "morphology_focus.ome.tif",
+    "morphology_mip.ome.tif",
+    "morphology.ome.tif",
+)
+
+
 def resolve_xenium_morphology_ome_path(data_dir: str | Path) -> Path:
     """
     Locate the morphology OME-TIFF for Xenium-class bundles (including Atera WTA preview).
 
-    Standard Xenium output uses ``morphology_focus/morphology_focus_0000.ome.tif``.
-    Some v4-compatible and Atera preview bundles use other names under ``morphology_focus/``
-    or ship ``morphology.ome.tif`` at the bundle root.
+    Xenium Onboard Analysis 2 and later write ``morphology_focus/morphology_focus_0000.ome.tif``.
+    Some v4-compatible and Atera preview bundles use other names under ``morphology_focus/``.
+    Xenium Onboard Analysis 1.x and Xenium Ranger 1.6 write a single-channel (DAPI)
+    ``morphology_focus.ome.tif`` and ``morphology_mip.ome.tif`` at the bundle root, beside
+    the Z-stack ``morphology.ome.tif``. The layout is found per bundle, so a cohort can mix
+    bundles from different software versions.
 
-    Resolution order:
+    Resolution order (2D images before the Z-stack):
 
-    #. ``morphology_focus/morphology_focus_0000.ome.tif`` (classic Xenium)
+    #. ``morphology_focus/morphology_focus_0000.ome.tif``
     #. First ``morphology_focus/morphology_focus_*.ome.tif`` (lexicographic sort)
     #. First ``morphology_focus/*.ome.tif`` if no ``morphology_focus_*`` match
-    #. ``morphology.ome.tif`` at bundle root
+    #. ``morphology_focus.ome.tif`` at bundle root (Xenium Onboard Analysis 1.x)
+    #. ``morphology_mip.ome.tif`` at bundle root (the maximum projection)
+    #. ``morphology.ome.tif`` at bundle root (a Z-stack in 1.x bundles, which is
+       then projected to its maximum)
 
     Parameters
     ----------
@@ -49,14 +64,14 @@ def resolve_xenium_morphology_ome_path(data_dir: str | Path) -> Path:
         if any_focus:
             return any_focus[0]
 
-    root_morph = root / "morphology.ome.tif"
-    if root_morph.is_file():
-        return root_morph
+    for name in ROOT_MORPHOLOGY_IMAGES:
+        if (root / name).is_file():
+            return root / name
 
     raise FileNotFoundError(
         f"No Xenium-compatible morphology OME-TIFF found under '{root}'. "
         "Looked for morphology_focus/morphology_focus_0000.ome.tif, "
-        "morphology_focus/*.ome.tif, and morphology.ome.tif."
+        f"morphology_focus/*.ome.tif, and {', '.join(ROOT_MORPHOLOGY_IMAGES)}."
     )
 
 

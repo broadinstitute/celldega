@@ -79,7 +79,9 @@ export const set_cluster_metadata = async (viz_state) => {
     const meta_cell_arrow_table = await get_arrow_table(
       meta_cell_url,
       options.fetch,
-      viz_state.aws
+      viz_state.aws,
+      // Several datasets: read once, not at each change of focus.
+      viz_state.dataset_files ?? null
     );
 
     let cluster_names = getRowKeyArray(meta_cell_arrow_table, [

@@ -75,6 +75,17 @@ import { panel_grid } from './yearbook_panels';
 
 /** The gap between datasets, as a fraction of the largest dataset's size. */
 const GAP = 0.04;
+/**
+ * The strip above each row of datasets that holds their labels, off the
+ * images: its height in pixels with every dataset in view (fit_label_strip),
+ * and until the view's size is known, as a fraction of the largest dataset's.
+ */
+const LABEL_STRIP_PX = 28;
+const LABEL_STRIP = 0.06;
+/** A label's text size, and the space a character and its box's sides take. */
+const LABEL_SIZE = 13;
+const LABEL_CHAR_PX = 7.5;
+const LABEL_PADDING = [5, 2];
 /** Zoomed in on one dataset: the view spans less than this many datasets. */
 const FOCUS_SPAN = 1.5;
 /** With stacked datasets (portraits), zoomed in past a whole dataset. */
@@ -154,14 +165,17 @@ export const rotated_size = ({ width, height }, angle = 0) => {
 
 /**
  * Each dataset's slot (center) in a `grid` of equal cells, as large as the
- * largest dataset and `GAP` apart, and the grid's size. Stacked, every slot is
- * the same, and the layout is one cell.
+ * largest dataset and `GAP` apart, and the grid's size. Above each row is a
+ * strip `label_strip` high for its datasets' labels (default: `LABEL_STRIP`
+ * of the largest dataset), so that a label is off its image and off the
+ * dataset above. Stacked, every slot is the same, and the layout is one cell
+ * (portraits are titled, not labeled).
  */
 export const layout_datasets = (
   entries,
   grid,
   angle = 0,
-  { stacked = false } = {}
+  { stacked = false, label_strip = null } = {}
 ) => {
   entries.forEach((entry) => {
     entry.footprint = entry.dimensions
@@ -180,24 +194,30 @@ export const layout_datasets = (
     return {
       cell: [cell_width, cell_height],
       gap: 0,
+      label_strip: 0,
       size: [cell_width, cell_height],
     };
   }
   const gap = GAP * Math.max(cell_width, cell_height);
+  const strip =
+    Number.isFinite(label_strip) && label_strip >= 0
+      ? label_strip
+      : LABEL_STRIP * Math.max(cell_width, cell_height);
   entries.forEach((entry) => {
     const col = entry.index % grid.cols;
     const row = Math.floor(entry.index / grid.cols);
     entry.slot = [
       col * (cell_width + gap) + cell_width / 2,
-      row * (cell_height + gap) + cell_height / 2,
+      row * (cell_height + gap + strip) + strip + cell_height / 2,
     ];
   });
   return {
     cell: [cell_width, cell_height],
     gap,
+    label_strip: strip,
     size: [
       grid.cols * cell_width + (grid.cols - 1) * gap,
-      grid.rows * cell_height + (grid.rows - 1) * gap,
+      grid.rows * (cell_height + strip) + (grid.rows - 1) * gap,
     ],
   };
 };
@@ -257,6 +277,9 @@ export const ini_dataset_grid = async (
   const grid = stacked
     ? { rows: 1, cols: 1 }
     : panel_grid(base_urls.length, shape);
+  // The files a dataset reads both beside the others and in focus, downloaded
+  // once (switch_dataset): bringing a dataset into focus then waits on little.
+  viz_state.dataset_files ??= new Map();
   const entries = await Promise.all(
     base_urls.map((dataset, index) => load_entry(viz_state, dataset, index))
   );
@@ -278,6 +301,7 @@ export const ini_dataset_grid = async (
     // Set by the Landscape (landscape_ist.js).
     redraw: () => {},
     focus: () => {},
+    select_category: () => {},
     recolor_focused: () => {},
   };
   state.origin = layout_origin(state, viz_state);
@@ -295,6 +319,45 @@ export const dataset_grid_view = (state, width, height) => {
     target: [state.origin[0] + size_x / 2, state.origin[1] + size_y / 2, 0],
     zoom,
   };
+};
+
+// The datasets' image layers are made again where the layout now puts them.
+const forget_dataset_layers = (state) => {
+  state.entries.forEach((entry) => {
+    entry.images = null;
+  });
+};
+
+/**
+ * Make the label strips `LABEL_STRIP_PX` high in a `width` x `height` view
+ * framing every dataset (dataset_grid_view), whatever the datasets' size and
+ * the grid's shape: the layout is made before the view has a size. The
+ * datasets move, so call it before framing them. Nothing to do stacked.
+ */
+export const fit_label_strip = (viz_state, width, height) => {
+  const state = viz_state.dataset_grid;
+  if (!state || state.stacked || !(width > 0) || !(height > 0)) return;
+  const { rows, cols } = state.grid;
+  const [cell_width, cell_height] = state.cell;
+  const images_x = cols * cell_width + (cols - 1) * state.gap;
+  const images_y = rows * cell_height + (rows - 1) * state.gap;
+  // The strips take their pixels from the view's height; the images fit in
+  // the rest (a view too short for the strips keeps half for the images).
+  const room = Math.max(height - rows * LABEL_STRIP_PX, height / 2);
+  const scale = Math.min(width / images_x, room / images_y);
+  const strip = LABEL_STRIP_PX / scale;
+  if (Math.abs(strip - state.label_strip) < 1e-9) return;
+  Object.assign(
+    state,
+    layout_datasets(
+      state.entries,
+      state.grid,
+      viz_state.rotation?.angleRadians ?? 0,
+      { label_strip: strip }
+    )
+  );
+  state.origin = layout_origin(state, viz_state);
+  forget_dataset_layers(state);
 };
 
 const pixels = (value) => {
@@ -331,12 +394,6 @@ export const dataset_grid_extent = (viz_state) => {
   return state && spatial_view(viz_state)
     ? { data_width: state.size[0], data_height: state.size[1] }
     : null;
-};
-
-const forget_dataset_layers = (state) => {
-  state.entries.forEach((entry) => {
-    entry.images = null;
-  });
 };
 
 /**
@@ -468,12 +525,14 @@ const load_own_clusters = async (entry, viz_state) => {
     get_arrow_table(
       `${entry.url}/${folder}/cluster.parquet`,
       options.fetch,
-      viz_state.aws
+      viz_state.aws,
+      viz_state.dataset_files
     ),
     get_arrow_table(
       `${entry.url}/${folder}/meta_cluster.parquet`,
       options.fetch,
-      viz_state.aws
+      viz_state.aws,
+      viz_state.dataset_files
     ),
   ]);
   const cats = { ...entry.cells.cats };
@@ -501,10 +560,12 @@ const load_dataset_cells = (state, entry, viz_state) => {
       !version || version === 'default'
         ? 'cell_metadata.parquet'
         : `cell_metadata_${version}.parquet`;
+    // Kept (dataset_files): the dataset reads it again when it takes focus.
     const table = await get_arrow_table(
       `${entry.url}/${file}`,
       options.fetch,
-      viz_state.aws
+      viz_state.aws,
+      viz_state.dataset_files
     );
     const cats = {};
     set_cell_names_array(cats, table);
@@ -948,6 +1009,30 @@ export const dataset_cell_colors = (state, entry, viz_state) => {
   return colors;
 };
 
+/**
+ * A click on a cell of a dataset other than the focused one selects the
+ * cell's category at once, as a click on the focused dataset's cells does: one
+ * AnnData gives every dataset the same categories, so the selection is
+ * highlighted in all of them and nothing needs to take focus (a dataset takes
+ * focus when zoomed in on, or from the menu). Datasets with clusters of their
+ * own share no categories: the clicked one takes focus first, and the cell's
+ * cluster is then selected among its own.
+ */
+export const on_dataset_cell_click = async (state, entry, viz_state, info) => {
+  const index = info?.index;
+  const category =
+    entry.cells && index >= 0
+      ? dataset_categories(viz_state, entry)[index]
+      : undefined;
+  if (viz_state.cells_by_dataset?.meta_cell) {
+    if (category !== undefined) state.select_category(category);
+    return;
+  }
+  await state.focus(entry.index);
+  if (category !== undefined && active_index(viz_state) === entry.index)
+    state.select_category(category);
+};
+
 const dataset_cell_layer = (state, entry, viz_state, cell_layer) => {
   if (!entry.cells) {
     load_dataset_cells(state, entry, viz_state);
@@ -996,11 +1081,49 @@ const dataset_cell_layer = (state, entry, viz_state, cell_layer) => {
     datasetIndex: entry.index,
     modelMatrix: entry.images.matrix,
     transitions: null,
-    onClick: () => state.focus(entry.index),
+    onClick: (info) => on_dataset_cell_click(state, entry, viz_state, info),
   });
 };
 
-/** Each dataset's name, at its top left; the focused one's darker. */
+/**
+ * A label cut to `width` pixels, ending in an ellipsis: a long name must not
+ * run over the next dataset's label. Whole when `width` is unknown.
+ */
+export const fitted_label = (label, width) => {
+  const text = String(label ?? '');
+  if (!Number.isFinite(width)) return text;
+  const chars = Math.floor((width - 2 * LABEL_PADDING[0]) / LABEL_CHAR_PX);
+  if (text.length <= chars) return text;
+  return chars < 2 ? '' : `${text.slice(0, chars - 1)}\u2026`;
+};
+
+// The label drawn for a dataset at the labels' zoom (label_zoom_changed): it
+// has from its image's left edge to its slot's right edge.
+const label_text = (state, entry) => {
+  if (!Number.isFinite(state.label_zoom)) return entry.label;
+  const room = (state.cell[0] + entry.footprint[0]) / 2;
+  return fitted_label(entry.label, room * 2 ** state.label_zoom);
+};
+
+const label_texts = (state) =>
+  state.entries.map((entry) => label_text(state, entry)).join('\u0000');
+
+/**
+ * Note the camera's zoom, which decides how much of a long label fits. True
+ * when a label's text changed, and the labels need drawing again.
+ */
+export const label_zoom_changed = (state, zoom) => {
+  if (!state || state.stacked || !Number.isFinite(zoom)) return false;
+  const before = label_texts(state);
+  state.label_zoom = zoom;
+  return label_texts(state) !== before;
+};
+
+/**
+ * Each dataset's name, just above its image's top left (in the row's label
+ * strip, see layout_datasets), so it never covers the tissue; the focused
+ * one's darker. Its size is in pixels: readable at any zoom.
+ */
 const dataset_labels = (state, viz_state) => {
   const active = active_index(viz_state);
   return new TextLayer({
@@ -1010,21 +1133,25 @@ const dataset_labels = (state, viz_state) => {
       const [x, y] = dataset_center(state, entry);
       return [x - entry.footprint[0] / 2, y - entry.footprint[1] / 2];
     },
-    getText: (entry) => entry.label,
+    getText: (entry) => label_text(state, entry),
     getColor: (entry) =>
       entry.index === active ? [20, 20, 20, 255] : [110, 110, 110, 255],
-    getSize: 13,
+    getSize: LABEL_SIZE,
     sizeUnits: 'pixels',
     getTextAnchor: 'start',
-    getAlignmentBaseline: 'top',
-    getPixelOffset: [6, 6],
+    getAlignmentBaseline: 'bottom',
+    // The label's box starts at the image's left edge, a little above it.
+    getPixelOffset: [LABEL_PADDING[0], -(LABEL_PADDING[1] + 4)],
     fontFamily: 'Helvetica, Arial, sans-serif',
+    // Names are not all ASCII, and a cut one ends in an ellipsis.
+    characterSet: 'auto',
     background: true,
     getBackgroundColor: [255, 255, 255, 220],
-    backgroundPadding: [5, 2],
+    backgroundPadding: LABEL_PADDING,
     pickable: false,
     updateTriggers: {
       getPosition: [state.origin.join(',')],
+      getText: [state.label_zoom],
       getColor: [active],
     },
   });
@@ -1087,14 +1214,95 @@ export const dataset_grid_layers = (viz_state, layers_obj) => {
   return out;
 };
 
-/** The dataset whose slot holds `point` (drawn coordinates), or -1. */
+/**
+ * The genes' mean expression over the cells of every dataset, most expressed
+ * first: what the gene bars of datasets side by side show, whichever is in
+ * focus (each dataset's `meta_gene.parquet` holds its own means). A dataset
+ * weighs as many cells as `weights` gives it (one when unknown); a gene a
+ * dataset lacks counts as not expressed there. Null when no dataset's file
+ * could be read.
+ */
+export const group_gene_counts = (tables, weights) => {
+  const sums = new Map();
+  let total = 0;
+  tables.forEach((table, i) => {
+    // A file that could not be read is an empty table (get_arrow_table).
+    const names =
+      getRowKeyArray(table, ['__index_level_0__'], {
+        fallbackToRangeIndex: false,
+      }) || [];
+    const means = getTableColumnArray(table, 'mean') || [];
+    if (!names.length || names.length !== means.length) return;
+    const weight = weights[i] > 0 ? weights[i] : 1;
+    total += weight;
+    names.forEach((name, row) => {
+      sums.set(name, (sums.get(name) || 0) + weight * Number(means[row]));
+    });
+  });
+  if (!total) return null;
+  return [...sums]
+    .map(([name, sum]) => ({ name, value: sum / total }))
+    .sort((a, b) => b.value - a.value);
+};
+
+/**
+ * Load every dataset's gene means and show them combined in the gene bars
+ * ({@link group_gene_counts}); the bars show the focused dataset's until
+ * then. A dataset weighs as many cells as the AnnData describes in it, else
+ * its loaded cells. The files are kept (dataset_files), so a dataset taking
+ * focus later does not download its own again. Nothing to do stacked.
+ */
+export const load_group_gene_counts = async (viz_state) => {
+  const state = viz_state.dataset_grid;
+  if (!state || state.stacked) return;
+  const version = viz_state.seg?.version;
+  const file =
+    !version || version === 'default'
+      ? 'meta_gene.parquet'
+      : `meta_gene_${version}.parquet`;
+  const entries = state.entries.filter((entry) => entry.dimensions);
+  const tables = await Promise.all(
+    entries.map((entry) =>
+      get_arrow_table(
+        `${entry.url}/${file}`,
+        options.fetch,
+        viz_state.aws,
+        viz_state.dataset_files
+      )
+    )
+  );
+  if (viz_state.disposed) return;
+  const rows = viz_state.cells_by_dataset?.meta_cell;
+  const weights = entries.map((entry) =>
+    rows?.[entry.index]
+      ? Object.keys(rows[entry.index]).length
+      : (entry.cells?.count ?? 0)
+  );
+  const counts = group_gene_counts(tables, weights);
+  if (!counts) return;
+  const { genes } = viz_state;
+  const shown = viz_state.obs_store?.new_gene_bar_data?.get?.();
+  const showing_dataset = !shown?.length || shown === genes.top_gene_counts;
+  viz_state.group_gene_counts = counts.slice(0, 100);
+  genes.top_gene_counts = viz_state.group_gene_counts;
+  // Bars of the cells in view (zoomed in, UMAP) are left as they are.
+  if (showing_dataset)
+    viz_state.obs_store?.new_gene_bar_data?.set?.(genes.top_gene_counts);
+};
+
+/**
+ * The dataset whose slot holds `point` (drawn coordinates), or -1. A slot
+ * takes in the label strip above it.
+ */
 export const dataset_at = (state, [x, y]) =>
   state.entries.findIndex((entry) => {
     if (!entry.dimensions) return false;
     const [cx, cy] = dataset_center(state, entry);
+    const half_y = (state.cell[1] + state.gap) / 2;
     return (
       Math.abs(x - cx) <= (state.cell[0] + state.gap) / 2 &&
-      Math.abs(y - cy) <= (state.cell[1] + state.gap) / 2
+      y - cy <= half_y &&
+      cy - y <= half_y + (state.label_strip || 0)
     );
   });
 

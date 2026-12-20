@@ -18,6 +18,7 @@ import * as d3 from 'd3';
 
 import { hexToRgb } from '../utils/hexToRgb';
 
+import { shows_every_dataset } from './dataset_cells';
 import { attribute_of_source, split_set_name } from './set_names';
 
 const meta_cell_attrs = (name, meta_cell, cell_name_prefix) => {
@@ -256,7 +257,8 @@ const all_dataset_categories = (viz_state, value, index) => {
  * dataset's categories and are ranked by their counts over all of them, so a
  * category keeps its color whichever dataset is in focus, and one the focused
  * dataset lacks is still drawn in the others (viz/landscape_datasets.js).
- * `counts` (the cells shown) stay the focused dataset's own.
+ * `counts` (the cells shown) are the focused dataset's own; datasets side by
+ * side take their bars' counts over all of them too (per_cell_attribute).
  */
 const attribute_colors = (viz_state, value, index, counts) => {
   const given = viz_state.model?.get?.('cell_attr_colors')?.[value] || {};
@@ -280,8 +282,13 @@ const per_cell_attribute = (viz_state, value) => {
     const attrs = meta_cell_attrs(cell, cats.meta_cell || {}, prefix);
     return category_name(index < 0 ? undefined : attrs?.[index]);
   });
-  const counts = count_categories(cell_cats);
-  const colors = attribute_colors(viz_state, value, index, counts);
+  const shown = count_categories(cell_cats);
+  const colors = attribute_colors(viz_state, value, index, shown);
+  // Datasets side by side: the bars count the cells of every dataset.
+  const counts =
+    (shows_every_dataset(viz_state) &&
+      all_dataset_categories(viz_state, value, index)) ||
+    shown;
   return { cell_cats, counts, colors };
 };
 

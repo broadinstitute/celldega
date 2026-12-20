@@ -171,6 +171,7 @@ def main(
     max_workers=1,
     use_row_groups=False,
     max_row_groups_per_file=400,
+    copy_cell_feature_matrix=True,
 ):
     """
     Main function to preprocess Xenium or MERSCOPE data and generate landscape files.
@@ -191,6 +192,13 @@ def main(
         max_row_groups_per_file (int): Maximum row groups per parquet file when using
             row groups mode. Lower values create more files but avoid parquet-wasm memory
             issues with dense datasets. Defaults to 400.
+        copy_cell_feature_matrix (bool): Copy a Xenium bundle's ``cell_feature_matrix.h5``
+            into the DegaFiles, so a notebook can build its AnnData from the DegaFiles
+            alone. Defaults to True.
+
+    The input folder is only read (see ``celldega.pre.xenium_bundle``). What the run
+    needs is checked before anything is written: pyvips, the input files, and the
+    image channels ``image_tile_layer`` asks for.
 
     Example:
         change directory to celldega, and run:
@@ -207,12 +215,20 @@ def main(
 
     # Construct data directory
     data_dir = Path(data_root_dir) / sample
-
-    # Create necessary directories if they don't exist
-    _create_directories([data_dir, path_dega_files])
+    if not data_dir.is_dir():
+        raise FileNotFoundError(f"The sample directory '{data_dir}' does not exist.")
 
     # Determine technology
     technology = _determine_technology(data_dir)
+
+    # Before anything is written: image tiling needs pyvips, the input must be
+    # complete, and the image must have the channels asked for.
+    dega.pre.require_pyvips()
+    dega.pre._check_required_files(technology, str(data_dir))
+    if technology == "Xenium" and not is_atera_bundle(data_dir):
+        dega.pre.check_xenium_image_layers(data_dir, image_tile_layer)
+
+    _create_directories([path_dega_files])
 
     # Setup file paths
     paths = _setup_preprocessing_paths(technology, path_dega_files, data_dir, sample=sample)
@@ -222,17 +238,12 @@ def main(
 
     if not transform_out.exists():
         if technology == "Xenium":
-            if not is_atera_bundle(data_dir):
-                dega.pre._xenium_unzipper(str(data_dir))
             dega.pre.write_xenium_transform(str(data_dir), path_dega_files)
         elif technology == "MERSCOPE":
             source_path = Path(paths["transformation_matrix"])
             shutil.copy(source_path, transform_out)
     else:
         print(f"Skipping transform step, using existing {transform_out}")
-
-    # Check required files for preprocessing
-    dega.pre._check_required_files(technology, str(data_dir))
 
     # Make meta_cell with image coordinates
     if not Path(paths["meta_cell_image"]).exists():
@@ -251,7 +262,9 @@ def main(
     if technology == "Xenium" and is_atera_bundle(data_dir):
         cbg = read_atera_cbg(paths["cbg_matrix"])
     elif technology == "Xenium":
-        cbg = dega.pre.read_cbg_mtx(str(paths["cbg_matrix"]), technology=technology)
+        # The folder, or cell_feature_matrix.tar.gz unpacked outside the bundle.
+        with dega.pre.xenium_folder(data_dir, "cell_feature_matrix") as cbg_folder:
+            cbg = dega.pre.read_cbg_mtx(str(cbg_folder), technology=technology)
     elif technology == "MERSCOPE":
         cbg = pd.read_csv(str(paths["cbg_csv"]), index_col=0)
 
@@ -472,6 +485,18 @@ def main(
         cell_meta.to_parquet(str(paths["meta_cell_image"]))
 
     check_img_directory = "dapi_files" if image_tile_layer == "all" else f"{image_tile_layer}_files"
+
+    # The counts as the instrument wrote them, for building an AnnData.
+    cbg_h5 = data_dir / "cell_feature_matrix.h5"
+    cbg_h5_out = Path(path_dega_files) / cbg_h5.name
+    if (
+        copy_cell_feature_matrix
+        and technology == "Xenium"
+        and cbg_h5.is_file()
+        and not cbg_h5_out.exists()
+    ):
+        shutil.copyfile(cbg_h5, cbg_h5_out)
+        print(f"Copied {cbg_h5.name} to {cbg_h5_out}")
 
     # Save landscape parameters
     dega.pre.save_landscape_parameters(

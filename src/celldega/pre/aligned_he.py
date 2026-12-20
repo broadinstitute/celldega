@@ -60,10 +60,9 @@ def add_aligned_he(path_dega_files, image_path, *, alignment=None):
     use row groups. Requires the optional ``celldega[pre]`` dependency and libvips.
     An existing H&E pyramid is never overwritten. Returns the H&E manifest entry.
     """
-    from . import pack_image_tiles_to_parquet, pyvips
+    from . import pack_image_tiles_to_parquet, pyvips, require_pyvips
 
-    if pyvips is None:
-        raise ImportError("Install celldega[pre] and libvips to add an H&E image.")
+    require_pyvips()
     path = Path(path_dega_files)
     image_path = Path(image_path)
     manifest = path / "landscape_parameters.json"

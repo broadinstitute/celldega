@@ -27,6 +27,9 @@ and ``Stack`` puts several of one kind in one place, one shown at a time (e.g. a
 Landscape and a Yearbook). Celldega draws them itself; the linking helpers return
 them and take a Stack in place of a spatial widget.
 
+Private data: ``aws_creds`` returns the kernel's temporary AWS credentials for a
+widget's ``creds``, to draw DegaFiles kept in a private S3 bucket.
+
 Saving views: ``snapshot`` saves a PNG with a memo and the state to recreate it;
 ``from_png`` rebuilds the view from that PNG; ``load_snapshots`` reads a folder of
 them. Widgets report their current view as ``latest_state``; ``Landscape``,
@@ -41,6 +44,7 @@ import weakref
 
 from ipywidgets import Layout, jsdlink, jslink
 
+from ._transforms import aws_creds
 from .caption import caption
 from .cloud import CellCloud, NeighborhoodCloud
 from .compose import Column, Row, Stack, fills_row, stack
@@ -962,6 +966,7 @@ __all__ = [
     "Snapshots",
     "Stack",
     "Yearbook",
+    "aws_creds",
     "caption",
     "clustergram_enrich",
     "from_png",

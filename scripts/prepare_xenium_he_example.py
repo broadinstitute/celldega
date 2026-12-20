@@ -79,8 +79,7 @@ def download(destination):
             with archive.open(name) as source, partial.open("wb") as handle:
                 shutil.copyfileobj(source, handle)
             partial.replace(target)
-    # Extract cells.csv, cells.zarr, analysis and cell_feature_matrix, then verify.
-    pre._xenium_unzipper(str(destination))
+    # The bundle is read as downloaded (its archives stay packed): verify it.
     pre._check_required_files("Xenium", str(destination))
 
 

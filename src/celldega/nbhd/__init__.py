@@ -13,8 +13,9 @@ the B and T cells of an aggregate, or the endothelial cells of a vessel) and
 returns those regions as neighborhoods. ``NeighborhoodCollection`` stores a set
 of neighborhoods with their geometry and these summaries.
 
-``tissue_context`` (and ``tissue_border``) make the outlines a ``Landscape``
-draws as context in a filtered view: the tissue's border and each cluster's.
+``tissue_context`` (and ``tissue_border``) make, from an AnnData or DegaFiles,
+the alpha shapes a ``Landscape`` draws as context in a filtered view: the
+tissue border and the cell cluster neighborhoods.
 """
 
 from .alpha_shapes import (

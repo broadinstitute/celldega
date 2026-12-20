@@ -16,19 +16,22 @@ All notable changes to Celldega are documented here. This project follows
   embedding's. `mini_map="on"` keeps it from the start and `mini_map="off"`
   turns it off.
 - **Tissue border and cell cluster neighborhoods.** Context for a filtered
-  view: when clusters are selected or cells are colored by a gene's
-  expression, a Landscape draws a thin outline of the tissue (white over the
-  image background, dark otherwise), and outlines the selected clusters'
-  neighborhoods in their colors. A gene's expression within a cluster is then
-  seen against where the cluster and the tissue are. `dega.nbhd.tissue_context`
-  makes both from DegaFiles as alpha shapes (the tissue's holes included), for
-  one dataset or the datasets of a group landscape; pass them as
-  `tissue_border=` and `cluster_nbhd=`. Without them the tissue border is a
-  coarse outline computed in the browser from the cell centroids;
-  `tissue_border=False` draws none. The mini map shows the same tissue border.
-  Outlines of several datasets must say which dataset each is in (a `dataset`
-  column, or a list with one entry per dataset), so that one dataset's are
-  never drawn over another's.
+  view. When clusters are selected or cells are colored by a gene's
+  expression, a Landscape draws a thin, half-transparent outline of the tissue
+  (white over the image background, dark otherwise). When a gene's expression
+  is shown within one cluster (a click on a Clustergram tile), that cluster's
+  neighborhood is outlined in its color too (never for several clusters at
+  once), so that the expression is seen
+  against where the cluster and the tissue are. `dega.nbhd.tissue_context`
+  makes both as alpha shapes (the tissue's holes included) from an AnnData, a
+  list of them, or DegaFiles (`base_url`), for one dataset or the datasets of a
+  group landscape; pass them as `tissue_border=` and `cluster_nbhd=`. A
+  neighborhood is never coarser than the tissue border. Without them the
+  tissue border is a coarse outline computed in the browser from the cell
+  centroids; `tissue_border=False` draws none. The mini map shows the same
+  tissue border. Outlines of several datasets must say which dataset each is
+  in (a `dataset` column, or a list with one entry per dataset), so that one
+  dataset's are never drawn over another's.
 
 ### Documentation
 

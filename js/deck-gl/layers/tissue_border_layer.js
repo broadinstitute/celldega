@@ -1,18 +1,27 @@
 /**
- * Context for a filtered view: the tissue border, a thin outline of the
- * tissue (of each tissue of a group landscape), and the cluster border, the
- * outline of each selected cluster in its color. Drawn over the cells when
- * clusters are selected or cells are colored by a gene's expression, so that
- * what is shown is seen against where the tissue ends and where the cluster
- * is. The outlines are kept in `viz_state.tissue_border`
- * (viz/landscape_outlines.js).
+ * Context for a filtered view.
+ *
+ * The tissue border: a thin outline of the tissue (of each tissue of a group
+ * landscape), drawn over the cells when clusters are selected or cells are
+ * colored by a gene's expression, so that what is shown is seen against where
+ * the tissue ends.
+ *
+ * The cluster neighborhood: the outline of a cluster in its color, drawn only
+ * while a gene's expression is shown within that one cluster (never for
+ * several clusters at once). The cells no longer
+ * carry the cluster's color then, and the neighborhood says where the cluster
+ * is. With clusters alone selected, their cells already show it.
+ *
+ * The outlines are kept in `viz_state.tissue_border` (viz/landscape_outlines.js).
  */
 import { PathLayer } from 'deck.gl';
 
 import { getVizCellColorContext, is_cluster_color_mode } from './cell_color';
 
-const ON_DARK = [255, 255, 255, 220];
-const ON_LIGHT = [40, 40, 40, 200];
+// Half transparent: context, behind what the cells show.
+const BORDER_ALPHA = 128;
+const ON_DARK = [255, 255, 255, BORDER_ALPHA];
+const ON_LIGHT = [40, 40, 40, BORDER_ALPHA];
 const BORDER_WIDTH_PX = 1.25;
 const CLUSTER_WIDTH_PX = 1.75;
 
@@ -65,14 +74,20 @@ export const make_tissue_border_layer = (viz_state) => {
 };
 
 /**
- * The outlines of the selected clusters, each in its cluster's color, or null
- * when no outlines were given (`cluster_nbhd`).
+ * The neighborhood of the one cluster a gene's expression is shown within, in
+ * the cluster's color, or null when none were given (`cluster_nbhd`). Nothing
+ * is drawn for clusters selected without a gene (a click on a cluster, a
+ * branch of the dendrogram), nor for a gene shown within several clusters.
  */
 export const make_cluster_nbhd_layer = (viz_state) => {
   const border = viz_state?.tissue_border;
   if (!border?.cluster_paths?.size) return null;
-  const { clusters, colors } = view_filter(viz_state);
-  const shown = clusters.filter((cat) => border.cluster_paths.has(cat));
+  const { gene, clusters, colors } = view_filter(viz_state);
+  // One cluster only: several neighborhoods at once are disorienting.
+  const shown =
+    gene && clusters.length === 1
+      ? clusters.filter((cat) => border.cluster_paths.has(cat))
+      : [];
   const key = [
     border.token,
     ...shown.map((cat) => `${cat}:${colors[cat] || ''}`),
@@ -84,7 +99,7 @@ export const make_cluster_nbhd_layer = (viz_state) => {
       const [r = 0, g = 0, b = 0] = colors[cat] || [];
       return border.cluster_paths
         .get(cat)
-        .map((path) => ({ path, color: [r, g, b, 255] }));
+        .map((path) => ({ path, color: [r, g, b, BORDER_ALPHA] }));
     });
   }
   return new PathLayer({

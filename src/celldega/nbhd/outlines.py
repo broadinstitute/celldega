@@ -1,9 +1,11 @@
-"""Outlines that give a view its context: the tissue's and each cluster's.
+"""Context for a filtered view: the tissue border and cell cluster neighborhoods.
 
-``tissue_context`` makes both from a dataset's DegaFiles, as alpha shapes in
-microns. A ``Landscape`` draws them when its view is filtered (one cluster's
-cells, or a gene's expression): pass them as ``tissue_border`` and
-``cluster_nbhd``. The mini map shows the tissue's outline, holes included.
+``tissue_context`` makes both as alpha shapes in microns, from an AnnData (or
+one per dataset), or from DegaFiles. A ``Landscape`` draws the tissue border
+when its view is filtered (clusters selected, or a gene's expression), and a
+cluster's neighborhood while a gene's expression is shown within that cluster:
+pass them as ``tissue_border`` and ``cluster_nbhd``. The mini map shows the
+tissue border, holes included.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import pandas as pd
 from shapely.geometry import MultiPolygon
 
 from .alpha_shapes import alpha_shape
+from .utils import _cell_coords, _cell_obs_column
 
 
 def _thin(points: np.ndarray, spacing: float) -> np.ndarray:
@@ -83,73 +86,193 @@ def _read_clusters(source: str) -> pd.Series | None:
     return labels
 
 
+def _labels(adata: Any, cat: str | None) -> pd.Series | None:
+    """``obs[cat]`` by cell name, or None when ``adata`` has no such column."""
+    if adata is None or cat is None:
+        return None
+    try:
+        labels = _cell_obs_column(adata, cat)
+    except Exception:  # no such column
+        return None
+    return pd.Series(labels.to_numpy(), index=labels.index.astype(str), dtype="object")
+
+
+def _has_coords(adata: Any, spatial_key: str) -> bool:
+    try:
+        _cell_coords(adata, spatial_key=spatial_key)
+    except Exception:
+        return False
+    return True
+
+
+def _from_degafiles(
+    base_url: str | Sequence[str], adata: Any, cat: str | None, datasets: Sequence[str] | None
+) -> list[tuple[np.ndarray, np.ndarray | None]]:
+    """Each dataset's cells from DegaFiles: coordinates, and clusters from
+    ``adata.obs[cat]`` (else the DegaFiles' own)."""
+    urls = [base_url] if isinstance(base_url, str) else [str(url) for url in base_url]
+    labels = _labels(adata, cat)
+    tables = []
+    for index, url in enumerate(urls):
+        cells = _read_cells(url)
+        own = labels if labels is not None else _read_clusters(url)
+        cats = None
+        if own is not None:
+            cats = own.reindex(cells.index)
+            if datasets is not None and cats.isna().all():
+                # Cells named "<dataset>_<cell>" (a Landscape's cell_name_prefix).
+                cats = own.reindex(pd.Index([f"{datasets[index]}_{name}" for name in cells.index]))
+            cats = cats.to_numpy(dtype="object")
+        tables.append((cells[["x", "y"]].to_numpy(), cats))
+    return tables
+
+
+def _from_adata(
+    adata: Any,
+    cat: str | None,
+    dataset_key: str | None,
+    datasets: Sequence[str] | None,
+    spatial_key: str,
+) -> list[tuple[np.ndarray, np.ndarray | None]]:
+    """Each dataset's cells from an AnnData: all of it, or its rows by ``dataset_key``."""
+    coords = _cell_coords(adata, spatial_key=spatial_key)
+    xy = coords.to_numpy()
+    labels = _labels(adata, cat)
+    cats = None if labels is None else labels.reindex(coords.index).to_numpy(dtype="object")
+    if dataset_key is None:
+        return [(xy, cats)]
+    of = _cell_obs_column(adata, dataset_key)
+    of = pd.Series(of.to_numpy(), index=of.index.astype(str)).reindex(coords.index)
+    if datasets is None:
+        datasets = (
+            list(of.cat.categories)
+            if isinstance(of.dtype, pd.CategoricalDtype)
+            else list(of.unique())
+        )
+    tables = []
+    for name in datasets:
+        rows = (of.astype(str) == str(name)).to_numpy()
+        tables.append((xy[rows], None if cats is None else cats[rows]))
+    return tables
+
+
 def tissue_context(
-    source: str | Sequence[str],
+    adata: Any = None,
     *,
-    clusters: pd.Series | None = None,
-    names: Sequence[str] | None = None,
+    cat: str | None = "leiden",
+    base_url: str | Sequence[str] | None = None,
+    dataset_key: str | None = None,
+    datasets: Sequence[str] | None = None,
+    spatial_key: str = "spatial",
     inv_alpha: float = 75,
-    cluster_inv_alpha: float = 100,
+    cluster_inv_alpha: float | None = None,
     min_cells: int = 25,
 ) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
-    """The tissue's outline and each cluster's, from DegaFiles.
+    """The tissue border and the cell cluster neighborhoods of one or more datasets.
 
-    Alpha shapes in microns, computed from the cell centroids in
-    ``cell_metadata.parquet``. A Landscape draws them as context when its view
-    is filtered: the tissue border, and the outline of the selected cluster in
-    its color, so that a gene's expression within a cluster is seen against
-    where the cluster and the tissue are.
+    Both are alpha shapes in microns: the tissue border of all of a dataset's
+    cells (holes included), and a neighborhood for each cluster's cells. A
+    Landscape draws them as context for a filtered view: the tissue border when
+    clusters are selected or cells are colored by a gene, and a cluster's
+    neighborhood while a gene's expression is shown within that cluster, so the
+    expression is seen against where the cluster and the tissue are.
+
+    Cells come from the AnnData when it has coordinates
+    (``obsm[spatial_key]``, in microns), else from DegaFiles (``base_url``).
 
     Args:
-        source: A dataset's DegaFiles (a folder or URL), or a list of them: the
-            datasets of a group landscape, in the order of its ``base_url``.
-        clusters: Each cell's cluster, indexed by cell name, such as
-            ``adata.obs["leiden"]``. Default: the DegaFiles' own clusters
-            (``cell_clusters/cluster.parquet``).
-        names: With several datasets whose cells are named ``<dataset>_<cell>``
-            in ``clusters`` (a Landscape's ``cell_name_prefix=True``): the
-            datasets' names, in order.
-        inv_alpha: The tissue outline's coarseness, in microns
-            (see ``tissue_border``). Default: 75.
-        cluster_inv_alpha: The cluster outlines' coarseness, in microns.
-            Default: 100.
-        min_cells: Clusters with fewer cells in a dataset get no outline.
+        adata: An AnnData (or MuData) with clusters in ``obs[cat]``, or a list
+            of them, one per dataset in the order of the Landscape's
+            ``base_url``. Optional when ``base_url`` is given.
+        cat: The ``obs`` column of clusters (cell types, niches) to make
+            neighborhoods of. Default: ``"leiden"``. Without the column (or
+            ``None``), DegaFiles' own clusters are used when ``base_url`` is
+            given; otherwise no neighborhoods are made.
+        base_url: A dataset's DegaFiles (a folder or URL), or a list of them:
+            where cell coordinates are read when ``adata`` has none, or there
+            is no ``adata``. Cells are matched to ``adata`` by name.
+        dataset_key: For one AnnData holding several datasets with coordinates:
+            the ``obs`` column naming each cell's dataset.
+        datasets: The datasets' names, in the order of the Landscape's
+            ``base_url``: the values of ``dataset_key`` (default: in their
+            categorical order), or, with ``base_url``, the prefixes of cells
+            named ``<dataset>_<cell>`` in ``adata`` (a Landscape's
+            ``cell_name_prefix=True``).
+        spatial_key: Key of the cell coordinates in ``obsm``. Default: ``"spatial"``.
+        inv_alpha: The tissue border's coarseness, in microns: gaps and holes
+            narrower than about this are closed. Default: 75.
+        cluster_inv_alpha: The neighborhoods' coarseness, in microns: at most
+            ``inv_alpha``, so that a neighborhood is never coarser than the
+            tissue border. Default: ``inv_alpha``.
+        min_cells: Clusters with fewer cells in a dataset get no neighborhood.
             Default: 25.
 
     Returns:
-        tuple of GeoDataFrame: ``(tissue, cluster)``. ``tissue`` has one row per
-        dataset (``dataset``, ``geometry``); ``cluster`` one row per cluster of
-        each dataset (``dataset``, ``cat``, ``inv_alpha``, ``geometry``), empty
-        without clusters. ``dataset`` is the dataset's position in ``source``.
-        Pass them to ``Landscape(tissue_border=tissue, cluster_nbhd=cluster)``.
+        tuple of GeoDataFrame: ``(tissue_border, cluster_nbhd)``.
+        ``tissue_border`` has one row per dataset (``dataset``, ``geometry``);
+        ``cluster_nbhd`` one row per cluster of each dataset (``dataset``,
+        ``cat``, ``inv_alpha``, ``geometry``), empty without clusters.
+        ``dataset`` is the dataset's position, so that each shape stays in its
+        own dataset's physical space. Pass them to
+        ``Landscape(tissue_border=..., cluster_nbhd=...)``.
+
+    Raises:
+        ValueError: ``cluster_inv_alpha`` is coarser than ``inv_alpha``, or
+            there are no cell coordinates (no ``obsm[spatial_key]`` and no
+            ``base_url``).
 
     Example::
 
-        tissue, cluster = dega.nbhd.tissue_context(base_url)
-        dega.viz.Landscape(base_url=base_url, tissue_border=tissue, cluster_nbhd=cluster)
+        tissue_border, cluster_nbhd = dega.nbhd.tissue_context(adata, cat="leiden")
+        dega.viz.Landscape(
+            base_url=url, adata=adata, tissue_border=tissue_border, cluster_nbhd=cluster_nbhd
+        )
+
+        # A cohort: coordinates from each dataset's DegaFiles, shared clusters
+        # from one AnnData whose cells are named "<dataset>_<cell>".
+        tissue_border, cluster_nbhd = dega.nbhd.tissue_context(
+            adata, cat="leiden", base_url=urls, datasets=["P1", "P2", "P5"]
+        )
     """
-    sources = [source] if isinstance(source, str) else [str(item) for item in source]
+    if cluster_inv_alpha is None:
+        cluster_inv_alpha = inv_alpha
+    if cluster_inv_alpha > inv_alpha:
+        raise ValueError(
+            f"cluster_inv_alpha ({cluster_inv_alpha}) is coarser than inv_alpha ({inv_alpha}): "
+            "a cluster's neighborhood is at least as fine as the tissue border."
+        )
+
+    # DegaFiles given in the AnnData's place.
+    if isinstance(adata, str) or (
+        isinstance(adata, list | tuple) and adata and all(isinstance(item, str) for item in adata)
+    ):
+        adata, base_url = None, adata
+
+    if isinstance(adata, list | tuple):
+        tables = [
+            table for item in adata for table in _from_adata(item, cat, None, None, spatial_key)
+        ]
+    elif adata is not None and base_url is None:
+        if not _has_coords(adata, spatial_key):
+            raise ValueError(
+                f"adata has no cell coordinates in obsm[{spatial_key!r}]: pass base_url "
+                "(the datasets' DegaFiles) to read them there."
+            )
+        tables = _from_adata(adata, cat, dataset_key, datasets, spatial_key)
+    elif base_url is not None:
+        tables = _from_degafiles(base_url, adata, cat, datasets)
+    else:
+        raise ValueError("tissue_context needs an AnnData with coordinates, or base_url.")
+
     tissue_rows: list[dict] = []
     cluster_rows: list[dict] = []
-    for index, base in enumerate(sources):
-        cells = _read_cells(base)
-        xy = cells[["x", "y"]].to_numpy()
+    for index, (xy, cats) in enumerate(tables):
         tissue_rows.append({"dataset": index, "geometry": tissue_border(xy, inv_alpha)})
-
-        labels = clusters if clusters is not None else _read_clusters(base)
-        if labels is None:
+        if cats is None:
             continue
-        labels = pd.Series(labels)
-        labels.index = labels.index.astype(str)
-        if names is not None:
-            # The cluster of "<dataset>_<cell>" for each of this dataset's cells.
-            prefixed = pd.Index([f"{names[index]}_{name}" for name in cells.index])
-            cats = labels.reindex(prefixed).to_numpy()
-        else:
-            cats = labels.reindex(cells.index).to_numpy()
         cats = pd.Series(cats, dtype="object")
-        for cat in cats.dropna().unique():
-            mask = (cats == cat).to_numpy()
+        for name in cats.dropna().unique():
+            mask = (cats == name).to_numpy()
             if mask.sum() < min_cells:
                 continue
             shape = tissue_border(xy[mask], cluster_inv_alpha)
@@ -158,7 +281,7 @@ def tissue_context(
             cluster_rows.append(
                 {
                     "dataset": index,
-                    "cat": str(cat),
+                    "cat": str(name),
                     "inv_alpha": cluster_inv_alpha,
                     "geometry": shape,
                 }

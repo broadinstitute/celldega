@@ -67,9 +67,11 @@ filtered view (one cluster, one gene) can be reasoned about spatially.
   coarse outline computed in the browser from the cell centroids
   (`js/utils/tissue_outline.js`).
 - [x] **Cell cluster neighborhoods** (`cluster_nbhd`): an alpha shape of each
-  cluster's cells. A selected cluster's neighborhood is outlined in its color,
-  also while cells are colored by a gene. Never computed in the browser.
-  `dega.nbhd.tissue_context` makes both from DegaFiles. The terms are generic
+  cluster's cells, never coarser than the tissue border. A cluster's
+  neighborhood is outlined in its color only while a gene's expression is shown
+  within that cluster; clusters selected on their own already show where they
+  are. Never computed in the browser. `dega.nbhd.tissue_context` makes both
+  from an AnnData (or one per dataset), or from DegaFiles. The terms are generic
   on purpose: the algorithm behind either can change (3D, say).
 - [ ] **Borders and neighborhoods in the DegaFiles.** Written at
   pre-processing for the default clustering, with a one-call backfill for

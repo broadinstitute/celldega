@@ -1681,14 +1681,15 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             ``dega.nbhd.tissue_context``): holes are kept, and the mini map
             shows the same outline. With several datasets, a ``dataset`` column
             gives each row's position in ``base_url``. Default: True.
-        cluster_nbhd (GeoDataFrame, optional): Each cluster's outline, in
-            microns, with the cluster's name in a ``cat`` column (and a
-            ``dataset`` column with several datasets): the second result of
-            ``dega.nbhd.tissue_context``, or ``alpha_shape_cell_clusters``
-            filtered to one ``inv_alpha``. The outlines of the selected clusters
-            are drawn in their colors, also while cells are colored by a gene,
-            so that expression within a cluster is seen against the cluster's
-            domain. Names are matched to the categories of the attribute shown.
+        cluster_nbhd (GeoDataFrame, optional): Each cluster's neighborhood (an
+            alpha shape of its cells), in microns, with the cluster's name in a
+            ``cat`` column (and a ``dataset`` column with several datasets): the
+            second result of ``dega.nbhd.tissue_context``. A cluster's
+            neighborhood is outlined in the cluster's color only while a gene's
+            expression is shown within that cluster (a click on a Clustergram
+            tile of a gene and a cluster), so that the expression is seen
+            against the cluster's domain. Clusters selected on their own get
+            none, and neither does a gene shown within several clusters. Names are matched to the categories of the attribute shown.
         dataset_name (str, optional): The name of the dataset to visualize. This
             will show up in the user interface bar.
         cell_name_prefix (bool, optional): If True, ``adata.obs_names`` are

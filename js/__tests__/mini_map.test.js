@@ -448,7 +448,7 @@ describe('tissue and cluster border layers', () => {
     expect(layer(one_gene).props.updateTriggers.getPath).toBe(3);
   });
 
-  test('the selected clusters are outlined in their colors', () => {
+  test('a cluster is outlined only while a gene is shown within it', () => {
     const tissue_border = {
       enabled: true,
       paths,
@@ -467,20 +467,32 @@ describe('tissue and cluster border layers', () => {
     expect(make_cluster_nbhd_layer({ tissue_border: { paths } })).toBeNull();
     expect(layer(all_cells).props.visible).toBe(false);
 
-    const one = layer(one_cluster);
-    expect(one.props.visible).toBe(true);
-    expect(one.props.data).toEqual([
-      { path: paths[0], color: [10, 20, 30, 255] },
-    ]);
-    // The same data until the selection changes.
-    expect(layer(one_cluster).props.data).toBe(one.props.data);
-
-    // A gene's expression within a cluster: that cluster's outline.
-    const within = layer(gene_in_cluster);
-    expect(within.props.data).toHaveLength(2);
-    expect(within.props.data[0].color).toEqual([200, 100, 0, 255]);
-    expect(within.props.data).not.toBe(one.props.data);
-    // A gene alone: no cluster outline.
+    // Clusters alone (a click on a cluster, a branch of the dendrogram): their
+    // cells already show where they are.
+    expect(layer(one_cluster).props.visible).toBe(false);
+    expect(
+      layer({ ...all_cells, selected_cats: ['3', '7'] }).props.visible
+    ).toBe(false);
+    // A gene alone: no cluster to outline.
     expect(layer(one_gene).props.visible).toBe(false);
+    // A gene within several clusters: none, several at once are disorienting.
+    const several = layer({ ...one_gene, selected_cats: ['CD24', '3', '7'] });
+    expect(several.props.visible).toBe(false);
+    expect(several.props.data).toEqual([]);
+
+    // A gene's expression within a cluster: that cluster's neighborhood, in
+    // its color, half transparent.
+    const within = layer(gene_in_cluster);
+    expect(within.props.visible).toBe(true);
+    expect(within.props.data).toHaveLength(2);
+    expect(within.props.data[0]).toEqual({
+      path: paths[0],
+      color: [200, 100, 0, 128],
+    });
+    // The same data until the selection changes.
+    expect(layer(gene_in_cluster).props.data).toBe(within.props.data);
+    expect(
+      layer({ ...one_gene, selected_cats: ['CD24', '3'] }).props.data
+    ).not.toBe(within.props.data);
   });
 });

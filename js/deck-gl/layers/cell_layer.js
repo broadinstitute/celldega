@@ -742,6 +742,31 @@ export const refresh_point_cloud_cell_layer_data = (
   return refresh_cell_layer_data(layers_obj, viz_state, layerProps);
 };
 
+/**
+ * Select a clicked cell's category (its cluster, or its value of the attribute
+ * shown): the cells of that category are highlighted, in every dataset drawn.
+ * A click on a cell of the selected category clears the selection.
+ */
+export const select_cell_category = (viz_state, inst_cat) => {
+  // A click replaces any highlighted cells (e.g. a Clustergram dendrogram
+  // selection) with the clicked cell's cluster, or clears both when that
+  // cluster was already selected (update_selected_cats toggles).
+  if (viz_state.obs_store.selected_cells.get()?.length) {
+    viz_state.obs_store.selected_cells.set([]);
+  }
+
+  update_cat(viz_state.cats, 'cluster');
+
+  viz_state.obs_store.deck_check.set({
+    ...viz_state.obs_store.deck_check.get(),
+    cell_layer: false,
+    path_layer: false,
+    trx_layer: false,
+  });
+  update_selected_cats(viz_state.cats, [inst_cat], viz_state.obs_store);
+  update_selected_genes(viz_state.genes, [], viz_state.obs_store);
+};
+
 const cell_layer_onclick = async (
   info,
   _d,
@@ -765,25 +790,7 @@ const cell_layer_onclick = async (
   // In a panel (array), the cell's category in that panel's attribute.
   show_panel_attribute(viz_state, panel_index(info.viewport?.id));
 
-  const inst_cat = viz_state.cats.cell_cats[sourceIndex];
-
-  // A click replaces any highlighted cells (e.g. a Clustergram dendrogram
-  // selection) with the clicked cell's cluster, or clears both when that
-  // cluster was already selected (update_selected_cats toggles).
-  if (viz_state.obs_store.selected_cells.get()?.length) {
-    viz_state.obs_store.selected_cells.set([]);
-  }
-
-  update_cat(viz_state.cats, 'cluster');
-
-  viz_state.obs_store.deck_check.set({
-    ...viz_state.obs_store.deck_check.get(),
-    cell_layer: false,
-    path_layer: false,
-    trx_layer: false,
-  });
-  update_selected_cats(viz_state.cats, [inst_cat], viz_state.obs_store);
-  update_selected_genes(viz_state.genes, [], viz_state.obs_store);
+  select_cell_category(viz_state, viz_state.cats.cell_cats[sourceIndex]);
 };
 
 // `neighborhood-cloud` has no whole-dataset `cell_metadata.parquet` /

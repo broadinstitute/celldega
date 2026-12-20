@@ -78,6 +78,7 @@ const api = new Function(
     },
     interpolateRainbow: (t) => 'rgb(' + Math.round(t * 200) + ', 10, 20)',
   };
+  ${read('global_variables/dataset_cells.js')}
   ${read('global_variables/cell_attributes.js')}
   ${read('deck-gl/layers/cell_color.js')}
   ${read('deck-gl/core/views.js')}
@@ -120,6 +121,9 @@ const api = new Function(
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
     dataset_center, dataset_matrix, ini_dataset_grid, dataset_grid_view,
     grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
+    fit_label_strip, fitted_label, label_zoom_changed,
+    on_dataset_cell_click, group_gene_counts, load_group_gene_counts,
+    dataset_cluster_counts,
     dataset_cell_colors, dataset_grid_layers, dataset_at, zoomed_in_dataset,
     on_dataset_grid_view, dataset_tooltip_html, dataset_loading,
     dataset_screen_rect, make_dataset_loading_marks, shared_expression_max,
@@ -143,6 +147,13 @@ const {
   dataset_grid_view,
   grid_frame_size,
   dataset_grid_extent,
+  fit_label_strip,
+  fitted_label,
+  label_zoom_changed,
+  on_dataset_cell_click,
+  group_gene_counts,
+  load_group_gene_counts,
+  dataset_cluster_counts,
   refocus_dataset_grid,
   dataset_categories,
   dataset_cell_colors,
@@ -389,7 +400,7 @@ describe('layout', () => {
     expect(h).toBeCloseTo(100);
   });
 
-  test('datasets fill equal cells, as large as the largest, a gap apart', () => {
+  test('datasets fill equal cells under a label strip, a gap apart', () => {
     const entries = Object.values(SIZES).map((dimensions, index) => ({
       index,
       dimensions,
@@ -398,12 +409,26 @@ describe('layout', () => {
 
     expect(layout.cell).toEqual([1000, 800]);
     expect(layout.gap).toBeCloseTo(40);
-    expect(layout.size).toEqual([3080, 800]);
+    // Above the row, a strip for the labels (6% of the largest dataset).
+    expect(layout.label_strip).toBeCloseTo(60);
+    expect(layout.size).toEqual([3080, 860]);
     expect(entries.map((entry) => entry.slot)).toEqual([
-      [500, 400],
-      [1540, 400],
-      [2580, 400],
+      [500, 460],
+      [1540, 460],
+      [2580, 460],
     ]);
+  });
+
+  test('the label strip can be given, or left out', () => {
+    const entries = Object.values(SIZES).map((dimensions, index) => ({
+      index,
+      dimensions,
+    }));
+    const layout = layout_datasets(entries, { rows: 1, cols: 3 }, 0, {
+      label_strip: 0,
+    });
+    expect(layout.size).toEqual([3080, 800]);
+    expect(entries[0].slot).toEqual([500, 400]);
   });
 
   test('a grid with fewer columns wraps to the next row', () => {
@@ -412,7 +437,8 @@ describe('layout', () => {
       dimensions,
     }));
     layout_datasets(entries, { rows: 2, cols: 2 });
-    expect(entries[2].slot).toEqual([500, 1240]);
+    // Each row has its own label strip above it.
+    expect(entries[2].slot).toEqual([500, 1360]);
   });
 });
 
@@ -497,6 +523,202 @@ describe('rotation', () => {
   });
 });
 
+describe('labels', () => {
+  const label_layer = (viz_state) =>
+    dataset_grid_layers(viz_state, { image_layers: [] }).labels;
+
+  test('a label sits above its image, never on it', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    const { props } = label_layer(viz_state);
+
+    expect(props.getAlignmentBaseline).toBe('bottom');
+    expect(props.getPixelOffset[1]).toBeLessThan(0);
+    state.entries.forEach((entry) => {
+      const [cx, cy] = dataset_center(state, entry);
+      // Anchored at the image's top-left corner, its text going up from there.
+      expect(props.getPosition(entry)).toEqual([
+        cx - entry.footprint[0] / 2,
+        cy - entry.footprint[1] / 2,
+      ]);
+      // The strip above keeps it off the layout's top edge.
+      expect(
+        cy - entry.footprint[1] / 2 - state.origin[1]
+      ).toBeGreaterThanOrEqual(state.label_strip - 1e-6);
+    });
+  });
+
+  test.each([
+    [1100, 800],
+    [3000, 300],
+    [400, 900],
+  ])(
+    'the strip is 28 pixels high in a %i x %i view framing the datasets',
+    async (width, height) => {
+      const viz_state = await ini();
+      const state = viz_state.dataset_grid;
+      const focused = dataset_center(state, state.entries[0]);
+      fit_label_strip(viz_state, width, height);
+      // -0.05 zoom of margin (dataset_grid_view).
+      const scale = 2 ** (dataset_grid_view(state, width, height).zoom + 0.05);
+
+      expect(state.label_strip * scale).toBeCloseTo(28);
+      expect(state.size[0] * scale).toBeLessThanOrEqual(width + 1e-6);
+      expect(state.size[1] * scale).toBeLessThanOrEqual(height + 1e-6);
+      // The focused dataset stays at its own coordinates.
+      const [x, y] = dataset_center(state, state.entries[0]);
+      expect(x).toBeCloseTo(focused[0]);
+      expect(y).toBeCloseTo(focused[1]);
+    }
+  );
+
+  test('two rows of datasets each keep a strip, between the rows too', async () => {
+    const viz_state = await ini({}, [2, 2]);
+    const state = viz_state.dataset_grid;
+    fit_label_strip(viz_state, 800, 800);
+    const [first, , third] = state.entries;
+    const bottom_of_first = dataset_center(state, first)[1] + state.cell[1] / 2;
+    const top_of_third = dataset_center(state, third)[1] - state.cell[1] / 2;
+    expect(top_of_third - bottom_of_first).toBeCloseTo(
+      state.gap + state.label_strip
+    );
+  });
+
+  test('a slot takes in its label strip', async () => {
+    const { dataset_grid: state } = await ini();
+    const entry = state.entries[1];
+    const [cx, cy] = dataset_center(state, entry);
+    const top = cy - state.cell[1] / 2;
+    expect(dataset_at(state, [cx, top - state.label_strip / 2])).toBe(1);
+    expect(dataset_at(state, [cx, top - state.label_strip - state.gap])).toBe(
+      -1
+    );
+  });
+
+  test('a long label is cut to the room it has', () => {
+    expect(fitted_label('Section 1', 200)).toBe('Section 1');
+    expect(fitted_label('A very long section name', 100)).toBe(
+      'A very long\u2026'
+    );
+    expect(fitted_label('Section 1', 20)).toBe('');
+    // Whole until the view's zoom is known.
+    expect(fitted_label('A very long section name', undefined)).toBe(
+      'A very long section name'
+    );
+  });
+
+  test('zooming out cuts long labels, and zooming in brings them back', async () => {
+    const viz_state = await ini({
+      base_urls: ['u0', 'u1', 'u2'].map((url, i) => ({
+        url,
+        label: `A long name for section ${i + 1}`,
+      })),
+    });
+    const state = viz_state.dataset_grid;
+    const texts = () => {
+      const { props } = label_layer(viz_state);
+      return props.data.map(props.getText);
+    };
+    expect(texts()[0]).toBe('A long name for section 1');
+
+    // 1000 units across at 1/16 scale: 62 pixels a dataset, 7 characters.
+    expect(label_zoom_changed(state, -4)).toBe(true);
+    expect(texts()[0]).toBe('A long\u2026');
+    // A small move that changes no label needs no redraw.
+    expect(label_zoom_changed(state, -3.99)).toBe(false);
+    expect(label_zoom_changed(state, 0)).toBe(true);
+    expect(texts()[0]).toBe('A long name for section 1');
+  });
+});
+
+describe('bars of every dataset', () => {
+  const rows = [
+    { a: ['1'], b: ['1'], c: ['2'] },
+    { a: ['2'], b: ['3'] },
+    { a: ['1'] },
+  ];
+
+  test('datasets side by side count the cells of all of them', async () => {
+    const viz_state = await ini();
+    viz_state.cells_by_dataset = { meta_cell: rows };
+    viz_state.cats.meta_cell_attr = ['leiden'];
+    viz_state.cats.meta_cell = rows[0];
+
+    const counts = dataset_cluster_counts(viz_state);
+    expect(Object.fromEntries(counts)).toEqual({ 1: 3, 2: 2, 3: 1 });
+    // Whichever dataset is in focus.
+    viz_state.cats.meta_cell = rows[1];
+    expect(dataset_cluster_counts(viz_state)).toBe(counts);
+  });
+
+  test("a Yearbook's portraits of datasets count the dataset shown", async () => {
+    const viz_state = await ini_stacked();
+    viz_state.cells_by_dataset = { meta_cell: rows };
+    viz_state.cats.meta_cell_attr = ['leiden'];
+    viz_state.cats.meta_cell = rows[1];
+    expect(Object.fromEntries(dataset_cluster_counts(viz_state))).toEqual({
+      2: 1,
+      3: 1,
+    });
+  });
+
+  test("gene means are weighted by each dataset's cells", () => {
+    const tables = [
+      { names: ['G1', 'G2'], means: [1, 4] },
+      { names: ['G1', 'G3'], means: [5, 8] },
+      // A file that could not be read is left out.
+      [],
+    ];
+    expect(group_gene_counts(tables, [300, 100, 50])).toEqual([
+      { name: 'G2', value: 3 },
+      { name: 'G1', value: 2 },
+      // A gene a dataset lacks counts as not expressed there.
+      { name: 'G3', value: 2 },
+    ]);
+    // Unknown sizes: the datasets weigh the same.
+    expect(group_gene_counts(tables, [0, 0, 0])[0]).toEqual({
+      name: 'G3',
+      value: 4,
+    });
+    expect(group_gene_counts([[], []], [1, 1])).toBeNull();
+  });
+
+  test('the gene bars show every dataset once their means have loaded', async () => {
+    const viz_state = await ini();
+    const own = [{ name: 'G1', value: 1 }];
+    const shown = { value: own };
+    viz_state.genes = { top_gene_counts: own };
+    viz_state.obs_store.new_gene_bar_data = {
+      get: () => shown.value,
+      set: (value) => {
+        shown.value = value;
+      },
+    };
+    viz_state.cells_by_dataset = { meta_cell: rows };
+    const fetch = shims.get_arrow_table.getMockImplementation();
+    shims.get_arrow_table.mockImplementation(async (url) => {
+      const means = { u0: [1, 4], u1: [5, 0], u2: [3, 0] };
+      const [dataset, file] = url.split('/');
+      return file === 'meta_gene.parquet'
+        ? { names: ['G1', 'G2'], means: means[dataset] }
+        : fetch(url);
+    });
+
+    await load_group_gene_counts(viz_state);
+
+    // 3, 2 and 1 cells: G1 = (3*1 + 2*5 + 1*3) / 6, G2 = 3*4 / 6.
+    const expected = [
+      { name: 'G1', value: 16 / 6 },
+      { name: 'G2', value: 2 },
+    ];
+    expect(viz_state.genes.top_gene_counts).toEqual(expected);
+    expect(shown.value).toBe(viz_state.genes.top_gene_counts);
+    // Kept for when a dataset takes focus (switch_dataset).
+    expect(viz_state.group_gene_counts).toBe(viz_state.genes.top_gene_counts);
+    shims.get_arrow_table.mockImplementation(fetch);
+  });
+});
+
 describe('camera', () => {
   test('the first view frames every dataset', async () => {
     const { dataset_grid: state } = await ini();
@@ -552,7 +774,7 @@ describe('camera', () => {
     const viz_state = await ini();
     expect(dataset_grid_extent(viz_state)).toEqual({
       data_width: 3080,
-      data_height: 800,
+      data_height: 860,
     });
     viz_state.view.umap = true;
     expect(dataset_grid_extent(viz_state)).toBeNull();
@@ -1381,6 +1603,7 @@ describe('layers', () => {
     };
     viz_state.dataset_grid.redraw = jest.fn();
     viz_state.dataset_grid.focus = jest.fn();
+    viz_state.dataset_grid.select_category = jest.fn();
     return viz_state;
   };
 
@@ -1422,7 +1645,7 @@ describe('layers', () => {
     });
   });
 
-  test('cells load, then draw in place and focus their dataset on click', async () => {
+  test("cells load, then draw in place, and a click selects the cell's cluster", async () => {
     const viz_state = await joint_viz_state();
     const state = viz_state.dataset_grid;
     const layers_obj = focused_layers();
@@ -1444,8 +1667,14 @@ describe('layers', () => {
     const fill = cells[0].props.data.attributes.getFillColor.value;
     expect(color_at(fill, 0)).toEqual([...RED, 255]);
     expect(color_at(fill, 1)).toEqual([0, 0, 0, 0]);
-    cells[1].props.onClick();
-    expect(state.focus).toHaveBeenCalledWith(2);
+    // One AnnData names every dataset's clusters: the first click on another
+    // dataset's cell selects its cluster, and nothing has to take focus first.
+    cells[1].props.onClick({ index: 0 });
+    expect(state.select_category).toHaveBeenCalledWith('2');
+    expect(state.focus).not.toHaveBeenCalled();
+    // A click that hit no cell selects nothing.
+    cells[1].props.onClick({ index: -1 });
+    expect(state.select_category).toHaveBeenCalledTimes(1);
 
     // Kept until something changes.
     const again = dataset_grid_layers(viz_state, layers_obj).cells;
@@ -1498,6 +1727,34 @@ describe('layers', () => {
       cell_exp_raw: new Float64Array([1000]),
     });
     expect(opacities().map(([first]) => first)).toEqual([89, 89]);
+  });
+
+  test('with clusters of its own, a clicked dataset takes focus, then its cluster is selected', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    const entry = state.entries[1];
+    entry.cells = { cats: { cell_names_array: ['a', 'b'] }, count: 2 };
+    entry.own = { cell_cats: ['3', '4'], colors: {} };
+    const order = [];
+    state.focus = jest.fn(async (index) => {
+      order.push('focus');
+      viz_state.show_dataset(index);
+    });
+    state.select_category = jest.fn(() => order.push('select'));
+
+    await on_dataset_cell_click(state, entry, viz_state, { index: 1 });
+
+    expect(state.focus).toHaveBeenCalledWith(1);
+    expect(state.select_category).toHaveBeenCalledWith('4');
+    expect(order).toEqual(['focus', 'select']);
+
+    // A focus that did not happen (another one was under way) selects nothing.
+    state.select_category.mockClear();
+    state.focus = jest.fn(async () => {});
+    await on_dataset_cell_click(state, state.entries[2], viz_state, {
+      index: 0,
+    });
+    expect(state.select_category).not.toHaveBeenCalled();
   });
 
   test('without a joint AnnData, each dataset shows its own clusters', async () => {

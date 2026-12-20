@@ -28,7 +28,8 @@ export const set_color_dict_gene = async (
   genes,
   base_url,
   seg_version,
-  aws
+  aws,
+  cache = null
 ) => {
   let meta_gene_url;
 
@@ -41,7 +42,8 @@ export const set_color_dict_gene = async (
   const tmp_meta_gene = await get_arrow_table(
     meta_gene_url,
     options.fetch,
-    aws
+    aws,
+    cache
   );
 
   // tmp_meta_gene is [] (not a real Arrow table) when the dataset has no

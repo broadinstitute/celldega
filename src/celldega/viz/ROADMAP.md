@@ -46,7 +46,9 @@ sections in a CellCloud or NeighborhoodCloud), and most cohorts are 2D.
 - [x] `set.match_colors`, and `set.calc_dispute` per cell.
 - [x] Loading marks: each dataset of a group landscape shows the Celldega mark
   while its cells or genes' expression load, or while it takes focus. A group
-  landscape has no dataset menu: zooming in on a dataset, or clicking it, focuses it.
+  landscape has no dataset menu: zooming in on a dataset focuses it. A click on a
+  cell selects its category (0.30.1); with clusters of its own, the dataset takes
+  focus first.
 
 ## Planned
 

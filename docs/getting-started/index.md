@@ -194,9 +194,8 @@ with a public Xenium dataset.
 pip install "celldega[pre]"
 ```
 
-Image preprocessing also requires a native
-[libvips installation](https://www.libvips.org/install.html).
-See [Installation](installation.md) for the available extras.
+The extra includes pyvips with a libvips binary, so nothing else needs
+installing. See [Installation](installation.md) for the available extras.
 
 #### Convert a sample into DegaFiles
 
@@ -322,7 +321,7 @@ served as directories containing their metadata and chunks.
 | GitHub | Use a raw-content directory URL, as in the [Xenium example](../examples/brief_notebooks/Landscape_View_Xenium.ipynb). Suitable for smaller prepared examples; consider [GitHub's file and repository limits](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github) when choosing a host. |
 | Hugging Face dataset repository | Upload the prepared files and use a `https://huggingface.co/datasets/ORG/REPO/resolve/REVISION/FOLDER` URL. See [uploading datasets](https://huggingface.co/docs/hub/datasets-adding), our [supporting data](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/tree/main), and the [PBMC notebook](../examples/tutorial_notebooks/Scanpy_Chromium.ipynb) for hosted AnnData and Matrix Zarr examples. |
 | Cloud object-storage bucket | Upload under one prefix and use its HTTPS endpoint, such as an S3, Google Cloud Storage, or Azure Blob endpoint. Configure browser access and, for packed row-group files, byte-range reads. [S3's CORS guide](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enabling-cors-examples.html) explains one provider's configuration. |
-| Manifold-managed storage or bucket | Use a browser-readable data endpoint supported by your Manifold workbench, with the workbench's access permissions. See [Celldega on Manifold](cloud-usage/manifold.md#view-other-data-stored-on-manifold). |
+| Manifold-managed storage or bucket | Give the widget temporary AWS credentials (`creds=dega.viz.aws_creds()`) and the bucket's URL. See [Celldega on Manifold](cloud-usage/manifold.md#visualize-degafiles-stored-on-your-manifold-bucket). |
 
 The browser fetches the data directly. A path such as `s3://bucket/prefix` or a
 local filesystem path is not a `base_url`; use the corresponding HTTP(S)

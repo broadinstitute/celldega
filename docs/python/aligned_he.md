@@ -12,8 +12,8 @@ pre.add_aligned_he("path/to/DegaFiles", "aligned_he.tif")
 Without an alignment matrix, the image must already share the fluorescence
 image's **pixel dimensions, pixel size, origin and orientation**. Matching image
 sizes alone does not establish alignment. Inputs are 8-bit RGB/RGBA images,
-including RGB OME-TIFF; RGBA is flattened onto white. Requires `celldega[pre]`
-and a working libvips installation.
+including RGB OME-TIFF; RGBA is flattened onto white. Requires `celldega[pre]`,
+which includes a libvips binary.
 
 For an image with an existing affine alignment, pass the matrix or a headerless
 CSV containing it:

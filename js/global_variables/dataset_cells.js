@@ -36,8 +36,27 @@ export const set_dataset_cells = (viz_state, index) => {
 };
 
 /**
- * Cells per cluster in the dataset on screen, counted from its AnnData rows,
- * when the rows come grouped by dataset. Otherwise null: the counts Python sent
+ * Whether the view shows every dataset at once, described by one AnnData: a
+ * Landscape's datasets side by side (a group landscape, `viz_state.dataset_grid`
+ * not stacked). Its bars then count the cells of every dataset, whichever is in
+ * focus, since all of them are on screen. A Yearbook's portraits of datasets
+ * (stacked) and a Landscape showing one dataset at a time count the dataset
+ * shown.
+ */
+export const shows_every_dataset = (viz_state) =>
+  Boolean(
+    viz_state.dataset_grid &&
+      !viz_state.dataset_grid.stacked &&
+      Array.isArray(viz_state.cells_by_dataset?.meta_cell)
+  );
+
+// Counts over every dataset's rows, by attribute (the rows don't change).
+const group_counts = new WeakMap();
+
+/**
+ * Cells per cluster, counted from the AnnData rows when they come grouped by
+ * dataset: in the dataset on screen, or in every dataset when all of them are
+ * shown ({@link shows_every_dataset}). Otherwise null: the counts Python sent
  * (`meta_cluster`) describe the cells shown.
  *
  * @param {Object} viz_state - The visualization state object.
@@ -45,15 +64,31 @@ export const set_dataset_cells = (viz_state, index) => {
  */
 export const dataset_cluster_counts = (viz_state) => {
   const { cats } = viz_state;
-  if (!viz_state.cells_by_dataset?.meta_cell) return null;
+  const groups = viz_state.cells_by_dataset?.meta_cell;
+  if (!groups) return null;
   const index = cats.meta_cell_attr?.indexOf(cats.inst_cell_attr) ?? -1;
   if (index < 0) return null;
-  const counts = new Map();
-  Object.values(cats.meta_cell || {}).forEach((attrs) => {
-    const cluster = String(attrs?.[index]);
-    counts.set(cluster, (counts.get(cluster) || 0) + 1);
-  });
-  return counts;
+  const count = (counts, rows) =>
+    Object.values(rows || {}).forEach((attrs) => {
+      const cluster = String(attrs?.[index]);
+      counts.set(cluster, (counts.get(cluster) || 0) + 1);
+    });
+  if (!shows_every_dataset(viz_state)) {
+    const counts = new Map();
+    count(counts, cats.meta_cell);
+    return counts;
+  }
+  let kept = group_counts.get(groups);
+  if (!kept) {
+    kept = new Map();
+    group_counts.set(groups, kept);
+  }
+  if (!kept.has(cats.inst_cell_attr)) {
+    const counts = new Map();
+    groups.forEach((rows) => count(counts, rows));
+    kept.set(cats.inst_cell_attr, counts);
+  }
+  return kept.get(cats.inst_cell_attr);
 };
 
 /**

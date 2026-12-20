@@ -15,15 +15,29 @@ For Scanpy-backed marker dot plots and marker ranking:
 pip install "celldega[scanpy]"
 ```
 
-For image preprocessing, including adding an aligned H&E background:
+For preprocessing instrument output into DegaFiles (`dega.pre.main`), including
+adding an aligned H&E background:
 
 ```bash
 pip install "celldega[pre]"
 ```
 
-Image operations also require a working native libvips installation. See
-[preprocessing](../python/pre/api.md) and
+The extra installs pyvips with a libvips binary, so no system libvips is
+needed. See [preprocessing](../python/pre/api.md) and
 [aligned H&E](../python/aligned_he.md) for the relevant workflows.
+
+For DegaFiles kept in a private S3 bucket (`dega.viz.aws_creds`):
+
+```bash
+pip install "celldega[aws]"
+```
+
+Extras can be combined, for example `pip install "celldega[scanpy,pre]"`.
+
+!!! note "Upgrading from a version before 0.30"
+
+    Install into a fresh environment. Upgrading in place, over packages built
+    for an older NumPy, can fail on import with `numpy.dtype size changed`.
 
 See [Where to use Celldega](index.md#where-to-use-celldega) for notebook, web,
 and desktop options, then follow the [Quick Start](index.md#quick-start) or open

@@ -29,6 +29,7 @@ const api = new Function(`
   ${read('deck-gl/core/views.js')}
   ${read('deck-gl/layers/cell_color.js')}
   ${read('global_variables/set_names.js')}
+  ${read('global_variables/dataset_cells.js')}
   ${read('global_variables/cell_attributes.js')}
   ${read('viz/yearbook_panels.js')}
   ${read('widget_interactions/update_ist_landscape_from_cgm.js')}

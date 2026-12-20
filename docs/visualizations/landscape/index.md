@@ -328,9 +328,9 @@ landscape = dega.viz.Landscape(
 ### Several datasets in one view
 
 To see the datasets together, lay them out side by side with `grid`: a group
-landscape, under one camera. Zoom in on a dataset, or click one of its cells, to
-bring it into focus. Only the dataset in focus loads transcripts and cell
-boundaries, and a group landscape has no dataset menu. `grid=True` makes the
+landscape, under one camera. Each dataset's name sits above its image, clear of
+the data. Zoom in on a dataset to bring it into focus. Only the dataset in focus
+loads transcripts and cell boundaries, and a group landscape has no dataset menu. `grid=True` makes the
 grid as square as fits; `grid=(rows, cols)` sets it, with `None` for as many as
 needed, such as `(None, 3)`. Here one AnnData covering every dataset colors them
 all by one result; its obs names start with each dataset's name:
@@ -360,7 +360,12 @@ expression loads. The datasets take the genes together once the last one has
 loaded, and keep the colors they had until then, so the scale is the same from
 the first frame. With one AnnData covering the datasets, another cell
 attribute's categories keep one color across the datasets, including
-categories the dataset in focus lacks; the bars count the dataset in focus.
+categories the dataset in focus lacks. A click on a cell of any dataset then
+selects its category in every dataset at once, without changing the focus, and
+the cell bars count the cells of all the datasets. Datasets that each bring
+their own clusters come into focus on a click instead, and the bars count the
+dataset in focus. The gene bars show each gene's mean expression across the
+datasets, weighted by their numbers of cells.
 
 A [Snapshot](../snapshots.md) of a group landscape records its grid and
 the dataset in focus, and `dega.viz.from_png` reopens the datasets side by side

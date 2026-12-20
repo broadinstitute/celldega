@@ -195,6 +195,18 @@ const edit_layer_on_edit = async (
       feature.properties.cat = feature.properties.name;
       feature.properties.color = feature.properties.color || randomHexColor();
     }
+    // Several datasets: the shape is drawn in the pixels of the dataset in
+    // focus, which Python needs to return it in that dataset's microns.
+    if (
+      feature &&
+      (viz_state.base_urls?.length ?? 0) > 1 &&
+      feature.properties.dataset === undefined &&
+      !viz_state.obs_store?.umap_state?.get?.() &&
+      (viz_state.obs_store?.landscape_view?.get?.() ?? 'spatial') === 'spatial'
+    ) {
+      feature.properties.dataset =
+        viz_state.obs_store?.current_dataset_index?.get?.() ?? 0;
+    }
 
     // Show the neighborhood editor dialog if available
     if (viz_state.nbhd?.edit && viz_state.nbhd_editor) {

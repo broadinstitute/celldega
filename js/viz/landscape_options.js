@@ -26,6 +26,7 @@ export const LANDSCAPE_DEFAULTS = {
   max_zoom: null,
   meta_cluster: {},
   min_zoom: null,
+  mini_map: 'auto',
   nbhd_edit: false,
   nbhd_geojson: {},
   region: {},

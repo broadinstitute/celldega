@@ -147,6 +147,7 @@ def widget_source(widget) -> dict:
         "rotation_x",
         "rotate",
         "scale_bar_microns_per_pixel",
+        "mini_map",
         "num_rows",
         "num_cols",
         "portrait_size_um",

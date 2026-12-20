@@ -39,6 +39,7 @@ export const SOURCE_OPTIONS = {
     'rotate',
     'cell_size',
     'scale_bar_microns_per_pixel',
+    'mini_map',
     'max_tiles_to_view',
     'min_zoom',
     'max_zoom',

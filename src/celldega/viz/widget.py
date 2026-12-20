@@ -1552,6 +1552,11 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             exposing to_geodataframe(). Polygons retain their spatial/UMAP/XY
             coordinate-space metadata.
         nbhd_edit (bool, optional): Enable neighborhood editing. Default: False.
+        mini_map (str, optional): The mini map above the scale bar: the tissue's
+            outline (each dataset's, with ``grid``) and the field of view.
+            ``"auto"`` shows it while the view is panned or zoomed, and a click
+            on the scale bar keeps it; ``"on"`` keeps it from the start;
+            ``"off"`` never shows it. Default: ``"auto"``.
         dataset_name (str, optional): The name of the dataset to visualize. This
             will show up in the user interface bar.
         cell_name_prefix (bool, optional): If True, ``adata.obs_names`` are
@@ -1624,6 +1629,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     scale_bar_microns_per_pixel = traitlets.Float(default_value=None, allow_none=True).tag(
         sync=True
     )
+    mini_map = traitlets.CaselessStrEnum(["auto", "on", "off"], default_value="auto").tag(sync=True)
 
     # All neighborhoods, with a `space` column and full coordinate_space metadata.
     nbhd = traitlets.Instance(gpd.GeoDataFrame, allow_none=True)

@@ -47,6 +47,7 @@ _SOURCE_OPTIONS = frozenset(
         "rotation_x",
         "rotate",
         "scale_bar_microns_per_pixel",
+        "mini_map",
         "cell_size",
         "max_tiles_to_view",
         "intermediate_zoom_limit",

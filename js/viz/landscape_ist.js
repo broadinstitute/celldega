@@ -160,6 +160,7 @@ import {
   refocus_dataset_grid,
   shared_expression_max,
 } from './landscape_datasets';
+import { ini_landscape_mini_map } from './landscape_mini_map';
 import {
   apply_landscape_state,
   dataset_index_of,
@@ -687,6 +688,9 @@ export const landscape_ist = async (
   const defaultMicronsPerPixel = PIXEL_SIZE_MICRONS[tech];
   const micronsPerPixel = defaultMicronsPerPixel ?? userMicronsPerPixel;
 
+  // Also the tissue outline's coarseness, in microns (landscape_mini_map.js).
+  viz_state.microns_per_pixel = micronsPerPixel || null;
+
   if (micronsPerPixel) {
     viz_state.scale_bar = create_scale_bar(micronsPerPixel, tech);
     root.appendChild(viz_state.scale_bar.container);
@@ -1146,6 +1150,7 @@ export const landscape_ist = async (
     datasets.redraw = () => {
       redraw_datasets();
       marks.update();
+      viz_state.mini_map?.refresh();
     };
     cleanup_callbacks.push(() => {
       // A gene load that ends later has no marks to place.
@@ -1230,6 +1235,7 @@ export const landscape_ist = async (
       );
       viz_state.current_view_state = view;
       deck_ist.setProps({ initialViewState: view });
+      viz_state.mini_map?.refresh();
     };
   }
 
@@ -1382,6 +1388,7 @@ export const landscape_ist = async (
       if (viz_state.scale_bar) {
         viz_state.obs_store.scale_bar_view_state.set(view);
       }
+      viz_state.mini_map?.view_changed(view);
     };
     const size = grid_frame_size({
       map_width: deck_ist.width || root.clientWidth,
@@ -1466,6 +1473,16 @@ export const landscape_ist = async (
     map_resize_observer.observe(root);
     cleanup_callbacks.push(() => map_resize_observer.disconnect());
   }
+
+  // The mini map, above the scale bar: shown while the view moves, and kept
+  // by a click on the scale bar.
+  const mini_map = ini_landscape_mini_map(
+    viz_state,
+    root,
+    () => deck_ist,
+    model_option('mini_map')
+  );
+  if (mini_map) cleanup_callbacks.push(() => mini_map.destroy());
 
   set_deck_on_view_state_change(deck_ist, layers_obj, viz_state);
 
@@ -1642,6 +1659,7 @@ export const landscape_ist = async (
       if (viz_state.scale_bar) {
         viz_state.scale_bar.setVisible(!isUmap);
       }
+      viz_state.mini_map?.set_available(!isUmap);
 
       // XY owns its position animation. Starting a GPU transition here as
       // well would race the expression buffers and can blank the scatter.
@@ -1930,6 +1948,7 @@ export const landscape_ist = async (
       if (viz_state.scale_bar) {
         viz_state.obs_store.scale_bar_view_state.set(new_view_state);
       }
+      viz_state.mini_map?.view_changed(new_view_state);
 
       viz_state.layers_obj = layers_obj;
     },
@@ -1954,6 +1973,7 @@ export const landscape_ist = async (
       if (viz_state.scale_bar) {
         viz_state.obs_store.scale_bar_view_state.set(next);
       }
+      viz_state.mini_map?.view_changed(next);
     },
     /**
      * What the Landscape draws at a place in its view, as a pointer there

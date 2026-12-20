@@ -10,7 +10,9 @@ export const PIXEL_SIZE_MICRONS = {
  * Create a dynamic scale bar for spatial visualizations
  * @param {number} micronsPerPixel - The base resolution of the image in microns per pixel
  * @param {string} tech - The technology name (e.g., 'Xenium', 'MERSCOPE', 'Visium-HD')
- * @returns {Object} Object with container element, update function, and setVisible function
+ * @returns {Object} Object with container element, update function, setVisible
+ *   function, and set_on_click (makes the scale bar a button, for example to
+ *   pin the mini map above it)
  */
 export const create_scale_bar = (micronsPerPixel, tech) => {
   const techKey = tech || '';
@@ -26,6 +28,7 @@ export const create_scale_bar = (micronsPerPixel, tech) => {
   const rev_labelColor = labelColor === 'white' ? 'black' : 'white';
 
   const container = document.createElement('div');
+  container.className = 'celldega-scale-bar';
   container.style.position = 'absolute';
   container.style.bottom = '10px';
   container.style.left = '10px';
@@ -108,5 +111,20 @@ export const create_scale_bar = (micronsPerPixel, tech) => {
     bar.style.width = `${barPixelWidth}px`;
   };
 
-  return { container, update, setVisible };
+  /**
+   * Make the scale bar a button (it otherwise lets the pointer through to the
+   * view under it). `title` is its tooltip.
+   */
+  const set_on_click = (on_click, title = '') => {
+    container.style.pointerEvents = 'auto';
+    container.style.cursor = 'pointer';
+    container.style.userSelect = 'none';
+    if (title) container.title = title;
+    container.addEventListener('click', (event) => {
+      event.stopPropagation();
+      on_click(event);
+    });
+  };
+
+  return { container, update, setVisible, set_on_click };
 };

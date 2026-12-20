@@ -270,6 +270,61 @@ describe('create_mini_map', () => {
     expect(mini_map.is_shown()).toBe(true);
   });
 
+  test('told again that it applies, a mini map that lingers stays', () => {
+    const mini_map = create_mini_map({ linger_ms: 500 });
+    mini_map.set_regions([{ rings: square, focused: true }]);
+    mini_map.touch();
+    mini_map.set_available(true);
+    expect(mini_map.is_shown()).toBe(true);
+  });
+
+  test('pinned, the field of view is dragged; unpinned, the pointer goes through', () => {
+    const moves = [];
+    const mini_map = create_mini_map({
+      on_move: (target, done) => moves.push([target.map(Math.round), done]),
+    });
+    mini_map.set_regions([{ rings: square, focused: true }]);
+    mini_map.set_view([400, 400, 600, 600]);
+    mini_map.touch();
+    expect(mini_map.element.style.pointerEvents).toBe('none');
+
+    mini_map.toggle_pinned();
+    expect(mini_map.element.style.pointerEvents).toBe('auto');
+    // jsdom lays nothing out: the SVG's box is at the origin. The tissue is
+    // 1000 wide in 100px (5px margins): 0.1 px a unit, offset 5.
+    const fire = (type, x, y) => {
+      const event = new MouseEvent(type, {
+        clientX: x,
+        clientY: y,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+      });
+      event.pointerId = 1;
+      mini_map.element.dispatchEvent(event);
+    };
+    // Grabbed 20 units right of its center, it keeps that offset.
+    fire('pointerdown', 5 + 52, 5 + 50);
+    fire('pointermove', 5 + 72, 5 + 60);
+    fire('pointerup', 5 + 82, 5 + 60);
+    expect(moves).toEqual([
+      [[500, 500], false],
+      [[700, 600], false],
+      [[800, 600], true],
+    ]);
+    // A press outside the field of view centers it there.
+    mini_map.set_view([700, 500, 900, 700]);
+    fire('pointerdown', 5 + 10, 5 + 10);
+    fire('pointerup', 5 + 10, 5 + 10);
+    expect(moves.slice(3)).toEqual([
+      [[100, 100], false],
+      [[100, 100], true],
+    ]);
+
+    mini_map.toggle_pinned();
+    expect(mini_map.element.style.pointerEvents).toBe('none');
+  });
+
   test('draws an outline per region and the field of view', () => {
     const mini_map = create_mini_map();
     const shifted = square.map((ring) => ring.map(([x, y]) => [x + 1500, y]));
@@ -285,5 +340,69 @@ describe('create_mini_map', () => {
     expect(rect.style.display).toBe('');
     expect(Number(rect.getAttribute('width'))).toBeCloseTo(50, 0);
     expect(mini_map.size()).toEqual({ width: 110, height: 50 });
+  });
+});
+
+describe('tissue border layer', () => {
+  class PathLayer {
+    constructor(props) {
+      this.props = props;
+      this.id = props.id;
+    }
+  }
+  const source = fs
+    .readFileSync(
+      path.join(__dirname, '../deck-gl/layers/tissue_border_layer.js'),
+      'utf8'
+    )
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
+    .replace(/^export const /gm, 'const ');
+  const { make_tissue_border_layer } = new Function(
+    'PathLayer',
+    `${source}\nreturn { make_tissue_border_layer };`
+  )(PathLayer);
+  const obs = (background, umap) => ({
+    viz_background_layer: { get: () => background },
+    umap_state: { get: () => umap },
+  });
+  const paths = [
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ],
+  ];
+
+  test('no border without an outline, or when turned off', () => {
+    expect(make_tissue_border_layer({})).toBeNull();
+    expect(
+      make_tissue_border_layer({
+        tissue_border: { enabled: true, paths: [], token: 0 },
+      })
+    ).toBeNull();
+    expect(
+      make_tissue_border_layer({
+        tissue_border: { enabled: false, paths, token: 1 },
+      })
+    ).toBeNull();
+  });
+
+  test('white over the image background, dark otherwise; hidden in a UMAP', () => {
+    const tissue_border = { enabled: true, paths, token: 3 };
+    const dark = make_tissue_border_layer({
+      tissue_border,
+      obs_store: obs(true, false),
+    });
+    expect(dark.props.getColor.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(dark.props.visible).toBe(true);
+    expect(dark.props.data).toBe(paths);
+    expect(dark.props.updateTriggers.getPath).toBe(3);
+
+    const light = make_tissue_border_layer({
+      tissue_border,
+      obs_store: obs(false, true),
+    });
+    expect(light.props.getColor[0]).toBeLessThan(100);
+    expect(light.props.visible).toBe(false);
   });
 });

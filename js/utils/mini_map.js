@@ -5,7 +5,7 @@
  *
  * It shows while the view is moving and fades once the view rests, so that it
  * takes no room when it is not needed. Pinned (a click on the scale bar), it
- * stays.
+ * stays, and the field of view can be dragged, or put somewhere with a click.
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -24,7 +24,7 @@ const OUTLINE_FOCUS_FILL = 'rgba(0, 0, 0, 0.10)';
 const OUTLINE_FILL = 'rgba(0, 0, 0, 0.04)';
 const VIEW_STROKE = '#1f77ff';
 const VIEW_FILL = 'rgba(31, 119, 255, 0.18)';
-const PANEL_FILL = 'rgba(255, 255, 255, 0.8)';
+const PANEL_FILL = 'rgba(255, 255, 255, 0.6)';
 const PANEL_BORDER = 'rgba(0, 0, 0, 0.3)';
 
 /** `'auto'` (shown while the view moves), `'on'` (pinned) or `'off'`. */
@@ -161,6 +161,9 @@ const union_bounds = (regions) => {
  * @param {number} [options.bottom=10] - Pixels above the widget's bottom edge
  *   (above the scale bar, when there is one).
  * @param {number} [options.left=18]
+ * @param {(target: number[], done: boolean) => void} [options.on_move] -
+ *   Pinned, the field of view was dragged (or the mini map clicked): move the
+ *   view's center to `target`, in data coordinates. `done` on release.
  * @returns {object} `element` and the functions below.
  */
 export const create_mini_map = ({
@@ -170,6 +173,7 @@ export const create_mini_map = ({
   width = MINI_MAP_WIDTH,
   max_height = MINI_MAP_MAX_HEIGHT,
   linger_ms = MINI_MAP_LINGER_MS,
+  on_move = null,
 } = {}) => {
   const state = {
     mode: mini_map_mode(mode),
@@ -181,6 +185,8 @@ export const create_mini_map = ({
     bounds: null,
     shown: false,
     timer: null,
+    // The field of view being dragged: `{offset}` from its center.
+    drag: null,
   };
 
   const element = document.createElement('div');
@@ -242,11 +248,85 @@ export const create_mini_map = ({
     view.setAttribute('height', rect.height.toFixed(1));
   };
 
+  // Pinned, the mini map takes the pointer (to move the field of view);
+  // while it only lingers, the pointer goes through to the view under it.
+  const sync_pointer = () => {
+    const active =
+      Boolean(on_move) && state.pinned && state.shown && can_show();
+    element.style.pointerEvents = active ? 'auto' : 'none';
+    element.style.cursor = active ? (state.drag ? 'grabbing' : 'grab') : '';
+  };
+
   const sync = () => {
     clearTimeout(state.timer);
     state.timer = null;
     apply_shown(can_show() && state.pinned);
+    sync_pointer();
   };
+
+  // The data coordinates under a pointer event.
+  const pointer_point = (event) => {
+    const box = svg.getBoundingClientRect();
+    return [
+      (event.clientX - box.left - state.fit.dx) / state.fit.scale,
+      (event.clientY - box.top - state.fit.dy) / state.fit.scale,
+    ];
+  };
+  const move_to = (event, done) => {
+    const [x, y] = pointer_point(event);
+    const target = [x - state.drag.offset[0], y - state.drag.offset[1]];
+    // The rectangle follows at once; the view reports back as it moves.
+    if (state.bounds) {
+      const half_x = (state.bounds[2] - state.bounds[0]) / 2;
+      const half_y = (state.bounds[3] - state.bounds[1]) / 2;
+      state.bounds = [
+        target[0] - half_x,
+        target[1] - half_y,
+        target[0] + half_x,
+        target[1] + half_y,
+      ];
+      draw_view();
+    }
+    on_move(target, done);
+  };
+  if (on_move) {
+    element.addEventListener('pointerdown', (event) => {
+      if (!state.fit || !state.pinned || event.button > 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const [x, y] = pointer_point(event);
+      const b = state.bounds;
+      const inside = b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+      // Grabbed, the field of view keeps its place under the pointer;
+      // a press elsewhere centers it there.
+      state.drag = {
+        offset: inside
+          ? [x - (b[0] + b[2]) / 2, y - (b[1] + b[3]) / 2]
+          : [0, 0],
+      };
+      element.setPointerCapture?.(event.pointerId);
+      sync_pointer();
+      move_to(event, false);
+    });
+    element.addEventListener('pointermove', (event) => {
+      if (!state.drag) return;
+      event.preventDefault();
+      move_to(event, false);
+    });
+    const end_drag = (event) => {
+      if (!state.drag) return;
+      move_to(event, true);
+      state.drag = null;
+      element.releasePointerCapture?.(event.pointerId);
+      sync_pointer();
+    };
+    element.addEventListener('pointerup', end_drag);
+    element.addEventListener('pointercancel', end_drag);
+    // The view under the mini map does not zoom or select through it.
+    ['click', 'dblclick', 'wheel'].forEach((type) =>
+      element.addEventListener(type, (event) => event.stopPropagation())
+    );
+  }
 
   return {
     element,
@@ -263,6 +343,7 @@ export const create_mini_map = ({
       while (outlines.firstChild) outlines.removeChild(outlines.firstChild);
       if (!state.fit) {
         apply_shown(false);
+        sync_pointer();
         return;
       }
       svg.setAttribute('height', String(state.fit.height));
@@ -284,9 +365,12 @@ export const create_mini_map = ({
       draw_view();
       // Pinned before there was anything to outline (mode 'on').
       if (state.pinned && can_show()) apply_shown(true);
+      sync_pointer();
     },
     /** The field of view, in data coordinates (`view_bounds`). */
     set_view: (bounds) => {
+      // While the field of view is dragged it is where the pointer has it.
+      if (state.drag) return;
       state.bounds = bounds;
       draw_view();
     },
@@ -317,11 +401,14 @@ export const create_mini_map = ({
     is_shown: () => state.shown,
     has_regions: () => Boolean(state.fit),
     set_available: (available) => {
+      // Told again what it already knows, a mini map that lingers stays.
+      if (state.available === Boolean(available)) return;
       state.available = Boolean(available);
       if (!state.available) {
         clearTimeout(state.timer);
         state.timer = null;
         apply_shown(false);
+        sync_pointer();
       } else {
         sync();
       }

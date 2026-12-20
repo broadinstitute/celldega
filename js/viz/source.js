@@ -40,6 +40,8 @@ export const SOURCE_OPTIONS = {
     'cell_size',
     'scale_bar_microns_per_pixel',
     'mini_map',
+    'tissue_border',
+    'tissue_border_rings',
     'max_tiles_to_view',
     'min_zoom',
     'max_zoom',

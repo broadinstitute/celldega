@@ -160,7 +160,7 @@ import {
   refocus_dataset_grid,
   shared_expression_max,
 } from './landscape_datasets';
-import { ini_landscape_mini_map } from './landscape_mini_map';
+import { ini_landscape_outlines } from './landscape_outlines';
 import {
   apply_landscape_state,
   dataset_index_of,
@@ -1148,9 +1148,10 @@ export const landscape_ist = async (
     // as it was.
     const redraw_datasets = datasets.redraw;
     datasets.redraw = () => {
+      // Its outline, before the layers are drawn again.
+      viz_state.outlines?.refresh();
       redraw_datasets();
       marks.update();
-      viz_state.mini_map?.refresh();
     };
     cleanup_callbacks.push(() => {
       // A gene load that ends later has no marks to place.
@@ -1235,7 +1236,7 @@ export const landscape_ist = async (
       );
       viz_state.current_view_state = view;
       deck_ist.setProps({ initialViewState: view });
-      viz_state.mini_map?.refresh();
+      viz_state.outlines?.refresh();
     };
   }
 
@@ -1474,15 +1475,33 @@ export const landscape_ist = async (
     cleanup_callbacks.push(() => map_resize_observer.disconnect());
   }
 
-  // The mini map, above the scale bar: shown while the view moves, and kept
-  // by a click on the scale bar.
-  const mini_map = ini_landscape_mini_map(
-    viz_state,
-    root,
-    () => deck_ist,
-    model_option('mini_map')
-  );
-  if (mini_map) cleanup_callbacks.push(() => mini_map.destroy());
+  // The tissue outlines: the mini map above the scale bar (shown while the
+  // view moves, and kept by a click on the scale bar) and the tissue border.
+  const outlines = ini_landscape_outlines(viz_state, root, {
+    get_deck: () => deck_ist,
+    mini_map: model_option('mini_map'),
+    tissue_border: model_option('tissue_border'),
+    tissue_border_rings: model_option('tissue_border_rings'),
+    // The mini map's field of view was dragged.
+    move_view: (target, done) => {
+      if (done) landscape.apply_state({ view: { target } });
+      else landscape.set_view({ target });
+    },
+    redraw: () => {
+      // Before the deck is ready its first layer list has the border already.
+      if (
+        viz_state.disposed ||
+        viz_state.obs_store.dataset_switching.get() ||
+        !viz_state.obs_store.deck_ready.get()
+      )
+        return;
+      const layers = viz_state.layers_obj || layers_obj;
+      deck_ist.setProps({
+        layers: get_layers_list(layers, viz_state.close_up, viz_state),
+      });
+    },
+  });
+  if (outlines) cleanup_callbacks.push(() => outlines.destroy());
 
   set_deck_on_view_state_change(deck_ist, layers_obj, viz_state);
 
@@ -1659,7 +1678,7 @@ export const landscape_ist = async (
       if (viz_state.scale_bar) {
         viz_state.scale_bar.setVisible(!isUmap);
       }
-      viz_state.mini_map?.set_available(!isUmap);
+      viz_state.outlines?.view_kind_changed();
 
       // XY owns its position animation. Starting a GPU transition here as
       // well would race the expression buffers and can blank the scatter.

@@ -214,6 +214,71 @@ def _grid_shape(shape, count: int, what: str, name: str = "grid") -> list[int]:
     return [rows, cols]
 
 
+def _tissue_border_rings(border, transforms, tolerance: float = 2.0) -> list[dict]:
+    """A Landscape's ``tissue_border`` geometry as rings in image coordinates.
+
+    Args:
+        border: A GeoDataFrame, a GeoSeries, a shapely geometry, or an object
+            exposing ``to_geodataframe()``: the tissue's outline in microns, as
+            ``nbhd`` is. With several datasets, a ``dataset`` column gives each
+            row's dataset as its position in ``base_url`` (the first by default).
+        transforms: The Landscape's micron-to-image transforms.
+        tolerance: How far, in image pixels, an outline is simplified.
+
+    Returns:
+        list of dict: ``[{"dataset": position, "rings": [[[x, y], ...], ...]}]``,
+        a polygon's holes as rings of their own.
+    """
+    if isinstance(border, gpd.GeoDataFrame):
+        gdf = border
+    elif isinstance(border, gpd.GeoSeries):
+        gdf = gpd.GeoDataFrame(geometry=border)
+    elif hasattr(border, "geom_type"):
+        gdf = gpd.GeoDataFrame(geometry=[border])
+    else:
+        gdf = _nbhd_geometry(border)
+    if gdf is None:
+        raise TypeError(
+            "tissue_border must be True, False, or the tissue's outline as a GeoDataFrame, "
+            "a GeoSeries or a shapely geometry"
+        )
+
+    def rings_of(geom) -> list:
+        if geom is None or geom.is_empty:
+            return []
+        if hasattr(geom, "geoms"):
+            return [ring for part in geom.geoms for ring in rings_of(part)]
+        if geom.geom_type == "Polygon":
+            lines = [geom.exterior, *geom.interiors]
+        elif geom.geom_type in ("LinearRing", "LineString"):
+            lines = [geom]
+        else:
+            return []
+        rings = []
+        for line in lines:
+            coords = np.round(np.asarray(line.coords)[:, :2], 1)
+            if len(coords) > 1 and (coords[0] == coords[-1]).all():
+                coords = coords[:-1]
+            if len(coords) >= 3:
+                rings.append(coords.tolist())
+        return rings
+
+    datasets = (
+        pd.to_numeric(gdf["dataset"], errors="coerce").fillna(0).astype(int).to_numpy()
+        if "dataset" in gdf and len(transforms) > 1
+        else np.zeros(len(gdf), dtype=int)
+    )
+    by_dataset: dict[int, list] = {}
+    for geom, index in zip(gdf.geometry, datasets, strict=True):
+        if geom is None:
+            continue
+        a, b, tx = transforms.matrix(int(index))[0]
+        c, d, ty = transforms.matrix(int(index))[1]
+        placed = affine_transform(geom, [a, b, c, d, tx, ty]).simplify(tolerance)
+        by_dataset.setdefault(int(index), []).extend(rings_of(placed))
+    return [{"dataset": index, "rings": rings} for index, rings in by_dataset.items() if rings]
+
+
 def _landscape_grid(grid, technology, n_datasets: int) -> list[int]:
     """A Landscape's ``grid`` of datasets as ``[rows, cols]``; ``[]`` when off.
 
@@ -1556,7 +1621,19 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             outline (each dataset's, with ``grid``) and the field of view.
             ``"auto"`` shows it while the view is panned or zoomed, and a click
             on the scale bar keeps it; ``"on"`` keeps it from the start;
-            ``"off"`` never shows it. Default: ``"auto"``.
+            ``"off"`` never shows it. Pinned, its field of view can be dragged.
+            Default: ``"auto"``.
+        tissue_border (bool or GeoDataFrame, optional): Draw a thin outline of
+            the tissue (of each dataset's, with ``grid``) over the cells: white
+            over the image background, dark otherwise. It gives context to a
+            filtered view (one cluster's cells, one gene's expression). ``True``
+            computes a coarse outline from the cell centroids in the browser;
+            ``False`` draws none. Or pass the outline itself, in microns as
+            ``nbhd`` is (a GeoDataFrame, GeoSeries or shapely geometry, such as
+            ``dega.nbhd.alpha_shape(adata.obsm["spatial"], 100)``): holes are
+            kept, and the mini map shows the same outline. With several
+            datasets, a ``dataset`` column gives each row's position in
+            ``base_url``. Default: True.
         dataset_name (str, optional): The name of the dataset to visualize. This
             will show up in the user interface bar.
         cell_name_prefix (bool, optional): If True, ``adata.obs_names`` are
@@ -1630,6 +1707,9 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         sync=True
     )
     mini_map = traitlets.CaselessStrEnum(["auto", "on", "off"], default_value="auto").tag(sync=True)
+    tissue_border = traitlets.Bool(True).tag(sync=True)
+    # Outlines given as tissue_border: [{"dataset", "rings"}], in image coordinates.
+    tissue_border_rings = traitlets.List([]).tag(sync=True)
 
     # All neighborhoods, with a `space` column and full coordinate_space metadata.
     nbhd = traitlets.Instance(gpd.GeoDataFrame, allow_none=True)
@@ -1975,6 +2055,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         transform = kwargs.pop("transform", None)
         image_scale = kwargs.pop("image_scale", None)
         nbhd_edit = kwargs.pop("nbhd_edit", False)
+        tissue_border = kwargs.pop("tissue_border", True)
         use_adata_3d_centroids = kwargs.get("use_adata_3d_centroids", True)
         z_key = kwargs.pop("z_key", "Z")
         meta_cluster_df = None
@@ -2211,6 +2292,14 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         # A frame returned by another Landscape can contain multiple spaces.
         # Convert only native tissue geometry to image pixels; embedding
         # polygons already carry their displayed coordinates and axis metadata.
+        # The tissue border: on or off, or the outline itself (in microns, as
+        # nbhd), which is then drawn in place of the one computed in the browser.
+        if tissue_border is None or isinstance(tissue_border, bool | np.bool_):
+            kwargs["tissue_border"] = tissue_border is None or bool(tissue_border)
+        else:
+            kwargs["tissue_border_rings"] = _tissue_border_rings(tissue_border, self._transforms)
+            kwargs["tissue_border"] = True
+
         nbhd_geojson = None
         gates = kwargs.get("gates") or {}
         if nbhd_gdf is not None:

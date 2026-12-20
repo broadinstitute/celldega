@@ -6,6 +6,23 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+
+- **Mini map.** A Landscape shows a small map above its scale bar while the view
+  is panned or zoomed: the tissue's outline and the field of view, in blue. It
+  fades when the view rests. A click on the scale bar keeps it, and then the
+  field of view can be dragged (or put somewhere with a click) to move the
+  view. A group landscape shows every dataset's outline, and a UMAP the
+  embedding's. `mini_map="on"` keeps it from the start and `mini_map="off"`
+  turns it off.
+- **Tissue border.** A thin outline of the tissue over the cells (white over
+  the image background, dark otherwise), so that one cluster's cells or one
+  gene's expression are seen against where the tissue ends. By default the
+  outline is computed in the browser from the cell centroids; pass
+  `tissue_border=` an outline of your own (a GeoDataFrame or shapely geometry
+  in microns, such as an alpha shape) to keep the tissue's holes, or `False`
+  to draw none. The mini map shows the same outline.
+
 ### Documentation
 
 - The two colorectal cancer cohort notebooks are re-executed on 0.30.1, and the

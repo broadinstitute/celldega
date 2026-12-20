@@ -36,6 +36,8 @@ export const LANDSCAPE_DEFAULTS = {
   scale_bar_microns_per_pixel: null,
   segmentation: 'default',
   selected_cells: [],
+  tissue_border: true,
+  tissue_border_rings: [],
   token: '',
   update_trigger: {},
   use_adata_3d_centroids: true,

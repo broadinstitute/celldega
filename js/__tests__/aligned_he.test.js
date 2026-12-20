@@ -24,6 +24,7 @@ const makeAPI = () => {
     strip('../deck-gl/layers/image_layers.js'),
     strip('../ui/control_style.js'),
     strip('../ui/image_source.js'),
+    strip('../deck-gl/layers/tissue_border_layer.js'),
     strip('../deck-gl/utils/layers_ist.js'),
     `return { make_image_layers, make_yearbook_image_layers,
       toggle_visibility_image_layers, toggle_visibility_single_image_layer,

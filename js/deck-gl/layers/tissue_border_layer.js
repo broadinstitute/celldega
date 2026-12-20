@@ -20,6 +20,8 @@ import { getVizCellColorContext, is_cluster_color_mode } from './cell_color';
 
 // Half transparent: context, behind what the cells show.
 const BORDER_ALPHA = 128;
+// A cluster's neighborhood is fainter still: half the tissue border's.
+const CLUSTER_ALPHA = 64;
 const ON_DARK = [255, 255, 255, BORDER_ALPHA];
 const ON_LIGHT = [40, 40, 40, BORDER_ALPHA];
 const BORDER_WIDTH_PX = 1.25;
@@ -99,7 +101,7 @@ export const make_cluster_nbhd_layer = (viz_state) => {
       const [r = 0, g = 0, b = 0] = colors[cat] || [];
       return border.cluster_paths
         .get(cat)
-        .map((path) => ({ path, color: [r, g, b, BORDER_ALPHA] }));
+        .map((path) => ({ path, color: [r, g, b, CLUSTER_ALPHA] }));
     });
   }
   return new PathLayer({

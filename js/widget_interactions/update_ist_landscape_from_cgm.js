@@ -25,6 +25,16 @@ import {
   select_nbhd_cloud_gene_from_link,
 } from './nbhd_cloud_link';
 
+/**
+ * Whether `gene` is already shown within `cluster` alone: the tile of a
+ * Clustergram of genes by clusters that was clicked last.
+ */
+export const is_same_gene_cluster = (cats, gene, cluster) =>
+  cats.cat === gene &&
+  Array.isArray(cats.selected_cats) &&
+  cats.selected_cats.length === 1 &&
+  String(cats.selected_cats[0]) === String(cluster);
+
 const clear_selected_cells_if_needed = (viz_state) => {
   if ((viz_state.obs_store.selected_cells.get()?.length ?? 0) > 0) {
     viz_state.obs_store.selected_cells.set([]);
@@ -693,6 +703,14 @@ export const update_ist_landscape_from_cgm = async (
         viz_state.highlighted_cells = new Set();
         viz_state.obs_store.selected_cells.set([]);
 
+        // The same tile clicked again goes back to the default view: no gene
+        // and no cluster filter.
+        if (is_same_gene_cluster(viz_state.cats, gene_name, cluster_name)) {
+          reset_to_cluster_mode(viz_state, layers_obj);
+          refresh_layer(viz_state, layers_obj, 'trx_layer');
+          return;
+        }
+
         // Set the gene as the category for coloring
         update_cat(viz_state.cats, gene_name);
         update_selected_genes(
@@ -715,9 +733,11 @@ export const update_ist_landscape_from_cgm = async (
         // A newer selection replaced this one while its expression loaded.
         if (!is_current_gene_load(viz_state.cats, applied, gene_name)) return;
 
-        // Update selected_cats to filter to only cells in this cluster
-        // The cell layer will use this to filter which cells to show
-        update_selected_cats(
+        // Filter to the cells of this cluster (the cell layer reads
+        // selected_cats). update_selected_cats alone would let the cluster
+        // go whenever it is selected twice running: on every other tile
+        // clicked down one cluster's column.
+        force_set_selected_cats(
           viz_state.cats,
           [cluster_name],
           viz_state.obs_store
@@ -737,6 +757,14 @@ export const update_ist_landscape_from_cgm = async (
         viz_state.highlighted_cells = new Set();
         viz_state.obs_store.selected_cells.set([]);
 
+        // The same tile clicked again goes back to the default view: no gene
+        // and no cluster filter.
+        if (is_same_gene_cluster(viz_state.cats, gene_name, cluster_name)) {
+          reset_to_cluster_mode(viz_state, layers_obj);
+          refresh_layer(viz_state, layers_obj, 'trx_layer');
+          return;
+        }
+
         // Set the gene as the category for coloring
         update_cat(viz_state.cats, gene_name);
         update_selected_genes(
@@ -759,8 +787,11 @@ export const update_ist_landscape_from_cgm = async (
         // A newer selection replaced this one while its expression loaded.
         if (!is_current_gene_load(viz_state.cats, applied, gene_name)) return;
 
-        // Update selected_cats to filter to only cells in this cluster
-        update_selected_cats(
+        // Filter to the cells of this cluster (the cell layer reads
+        // selected_cats). update_selected_cats alone would let the cluster
+        // go whenever it is selected twice running: on every other tile
+        // clicked down one cluster's column.
+        force_set_selected_cats(
           viz_state.cats,
           [cluster_name],
           viz_state.obs_store

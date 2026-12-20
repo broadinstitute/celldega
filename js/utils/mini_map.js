@@ -14,6 +14,8 @@ export const MINI_MAP_WIDTH = 110;
 export const MINI_MAP_MAX_HEIGHT = 110;
 /** How long the mini map stays after the view last moved. */
 export const MINI_MAP_LINGER_MS = 1200;
+/** How long the mini map takes to go from a group to one dataset, or back. */
+export const MINI_MAP_SCOPE_MS = 250;
 const MINI_MAP_FADE_MS = 250;
 const MARGIN = 5;
 /** The field of view is drawn at least this large, so it is never lost. */
@@ -173,6 +175,7 @@ export const create_mini_map = ({
   width = MINI_MAP_WIDTH,
   max_height = MINI_MAP_MAX_HEIGHT,
   linger_ms = MINI_MAP_LINGER_MS,
+  scope_ms = MINI_MAP_SCOPE_MS,
   on_move = null,
 } = {}) => {
   const state = {
@@ -181,6 +184,10 @@ export const create_mini_map = ({
     // Not in a view the mini map describes (a UMAP).
     available: true,
     regions: [],
+    // The one region the mini map is of (its index), or -1: all of them.
+    scope: -1,
+    // The move from one scope to another: `{frame}`, while it lasts.
+    glide: null,
     fit: null,
     bounds: null,
     shown: false,
@@ -234,6 +241,31 @@ export const create_mini_map = ({
   element.addEventListener('transitionend', () => {
     if (!state.shown) element.style.visibility = 'hidden';
   });
+
+  const in_scope = (scope, index) => scope < 0 || index === scope;
+  const scope_fit = (scope) => {
+    const bounds = union_bounds(
+      state.regions.filter((_, index) => in_scope(scope, index))
+    );
+    return bounds ? fit_mini_map(bounds, width, max_height) : null;
+  };
+  // The outlines as `state.fit` has them; `opacity(index)` of each.
+  const draw_outlines = (opacity) => {
+    const { fit } = state;
+    svg.setAttribute('height', fit.height.toFixed(1));
+    svg.setAttribute('viewBox', `0 0 ${width} ${fit.height.toFixed(1)}`);
+    Array.from(outlines.childNodes).forEach((path, index) => {
+      const alpha = opacity(index);
+      path.style.display = alpha > 0 ? '' : 'none';
+      if (alpha <= 0) return;
+      path.setAttribute('opacity', alpha.toFixed(2));
+      path.setAttribute('d', rings_path(state.regions[index].rings, fit));
+    });
+  };
+  const stop_glide = () => {
+    if (state.glide) globalThis.cancelAnimationFrame?.(state.glide.frame);
+    state.glide = null;
+  };
 
   const draw_view = () => {
     const rect = view_rect(state.bounds, state.fit);
@@ -346,23 +378,21 @@ export const create_mini_map = ({
      * view is in. `focused` marks the dataset in focus of a group landscape.
      */
     set_regions: (regions) => {
+      stop_glide();
       state.regions = (regions || []).filter(
         (region) => region?.rings?.length > 0
       );
-      const bounds = union_bounds(state.regions);
-      state.fit = bounds ? fit_mini_map(bounds, width, max_height) : null;
+      state.scope = -1;
+      state.fit = scope_fit(-1);
       while (outlines.firstChild) outlines.removeChild(outlines.firstChild);
       if (!state.fit) {
         apply_shown(false);
         sync_pointer();
         return;
       }
-      svg.setAttribute('height', String(state.fit.height));
-      svg.setAttribute('viewBox', `0 0 ${width} ${state.fit.height}`);
       const several = state.regions.length > 1;
       state.regions.forEach((region) => {
         const path = document.createElementNS(SVG_NS, 'path');
-        path.setAttribute('d', rings_path(region.rings, state.fit));
         path.setAttribute('fill-rule', 'evenodd');
         path.setAttribute(
           'fill',
@@ -373,10 +403,58 @@ export const create_mini_map = ({
         path.setAttribute('stroke-linejoin', 'round');
         outlines.appendChild(path);
       });
+      draw_outlines(() => 1);
       draw_view();
       // Pinned before there was anything to outline (mode 'on').
       if (state.pinned && can_show()) apply_shown(true);
       sync_pointer();
+    },
+    /**
+     * Show one region alone (`index` among those of `set_regions`), or all of
+     * them (-1). The mini map glides from one to the other unless `animate`
+     * is false.
+     */
+    set_scope: (index, { animate = true } = {}) => {
+      const scope = state.regions[index] ? index : -1;
+      if (scope === state.scope) return;
+      const from_scope = state.scope;
+      const from = state.fit;
+      const to = scope_fit(scope);
+      stop_glide();
+      state.scope = scope;
+      if (!to) return;
+      const raf = globalThis.requestAnimationFrame;
+      if (!animate || !from || !(scope_ms > 0) || typeof raf !== 'function') {
+        state.fit = to;
+        draw_outlines((i) => (in_scope(scope, i) ? 1 : 0));
+        draw_view();
+        return;
+      }
+      let start = null;
+      const mix = (a, b, t) => a + (b - a) * t;
+      const step = (now) => {
+        if (start === null) start = now;
+        const raw = Math.min(1, (now - start) / scope_ms);
+        // Ease in and out.
+        const t = raw < 0.5 ? 2 * raw * raw : 1 - 2 * (1 - raw) * (1 - raw);
+        state.fit =
+          raw >= 1
+            ? to
+            : {
+                width,
+                height: mix(from.height, to.height, t),
+                scale: mix(from.scale, to.scale, t),
+                dx: mix(from.dx, to.dx, t),
+                dy: mix(from.dy, to.dy, t),
+              };
+        // Regions that leave fade out; those that come back fade in.
+        draw_outlines((i) =>
+          mix(in_scope(from_scope, i) ? 1 : 0, in_scope(scope, i) ? 1 : 0, t)
+        );
+        draw_view();
+        state.glide = raw >= 1 ? null : { frame: raf(step) };
+      };
+      state.glide = { frame: raf(step) };
     },
     /** The field of view, in data coordinates (`view_bounds`). */
     set_view: (bounds) => {
@@ -409,6 +487,8 @@ export const create_mini_map = ({
       return state.pinned;
     },
     is_pinned: () => state.pinned,
+    /** Whether its field of view is being dragged. */
+    is_dragging: () => Boolean(state.drag),
     is_shown: () => state.shown,
     has_regions: () => Boolean(state.fit),
     set_available: (available) => {
@@ -440,7 +520,8 @@ export const create_mini_map = ({
       ctx.lineWidth = 1;
       ctx.strokeRect(0, 0, fit.width, fit.height);
       const several = state.regions.length > 1;
-      state.regions.forEach((region) => {
+      state.regions.forEach((region, region_index) => {
+        if (!in_scope(state.scope, region_index)) return;
         ctx.beginPath();
         region.rings.forEach((ring) => {
           ring.forEach(([px, py], index) => {
@@ -473,6 +554,7 @@ export const create_mini_map = ({
     size: () =>
       state.fit ? { width: state.fit.width, height: state.fit.height } : null,
     destroy: () => {
+      stop_glide();
       clearTimeout(state.timer);
       state.timer = null;
       element.remove();

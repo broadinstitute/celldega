@@ -5,7 +5,8 @@
  *
  * One dataset: its tissue outline. A group landscape (several datasets in a
  * grid, viz/landscape_datasets.js): every dataset's outline where the grid
- * puts it, the one in focus marked. In a UMAP the mini map outlines the
+ * puts it, the one in focus marked; zoomed in on one dataset, the mini map
+ * shows that dataset alone (mini_map_scope). In a UMAP the mini map outlines the
  * embedding instead, and there is no border.
  *
  * An outline is the one given for the dataset (the Landscape's
@@ -18,7 +19,7 @@ import { view_size } from '../deck-gl/core/views';
 import { is_orbit_technology } from '../global_variables/image_info';
 import { create_mini_map, mini_map_mode, view_bounds } from '../utils/mini_map';
 import { rotate_point } from '../utils/rotation';
-import { outline_from_positions } from '../utils/tissue_outline';
+import { outline_from_positions, rings_bounds } from '../utils/tissue_outline';
 
 import { dataset_matrix } from './landscape_datasets';
 
@@ -216,6 +217,32 @@ export const umap_regions = (viz_state) => {
   ];
 };
 
+/**
+ * Which tissue the mini map shows alone: the position in `regions` of the one
+ * tissue the field of view (`bounds`) is on, or -1 for all of them (the view
+ * is on several, or on none). Zoomed in on one dataset of a group landscape,
+ * the mini map is that dataset's; zoomed out, the group's.
+ */
+export const mini_map_scope = (regions, bounds) => {
+  if (!bounds || !regions || regions.length < 2) return -1;
+  let found = -1;
+  for (let index = 0; index < regions.length; index++) {
+    const box = regions[index].bounds ?? rings_bounds(regions[index].rings);
+    if (
+      !box ||
+      box[0] > bounds[2] ||
+      box[2] < bounds[0] ||
+      box[1] > bounds[3] ||
+      box[3] < bounds[1]
+    ) {
+      continue;
+    }
+    if (found >= 0) return -1;
+    found = index;
+  }
+  return found;
+};
+
 // What the outlines were computed from: computed again when any of it changes.
 const regions_key = (viz_state) => {
   const grid = viz_state.dataset_grid;
@@ -295,6 +322,45 @@ export const ini_landscape_outlines = (
         });
   if (mini_map) root.appendChild(mini_map.element);
 
+  // The tissues outlined, and which of them the mini map shows alone
+  // (mini_map_scope; -1: all of them, null: not shown yet).
+  let all_regions = [];
+  let scope = null;
+  const show_scope = (bounds) => {
+    // Not while its field of view is dragged: the map would jump under the
+    // pointer.
+    if (!mini_map || mini_map.is_dragging()) return;
+    const next = mini_map_scope(all_regions, bounds);
+    if (next === scope) return;
+    // The first scope of these regions is set at once; later ones glide.
+    mini_map.set_scope(next, { animate: scope !== null });
+    scope = next;
+  };
+
+  // A view that moves before the scientist has touched the Landscape is its
+  // own doing (laid out, framed, resized): the mini map stays hidden.
+  let touched = false;
+  const mark_touched = () => {
+    touched = true;
+  };
+  const touch_events = ['pointerdown', 'wheel', 'keydown'];
+  touch_events.forEach((type) =>
+    root.addEventListener(type, mark_touched, { capture: true, passive: true })
+  );
+
+  // A view's field of view, in the camera's coordinates.
+  const bounds_of = (view) => {
+    if (!view) return null;
+    const deck = get_deck?.();
+    const size = view_size(
+      viz_state,
+      view.width || deck?.width || root.clientWidth,
+      view.height || deck?.height || root.clientHeight
+    );
+    return view_bounds(view, size.width, size.height);
+  };
+  const current_bounds = () => bounds_of(viz_state.current_view_state);
+
   let key = null;
   /** Compute the outlines again if what they come from changed. */
   const refresh = () => {
@@ -305,7 +371,15 @@ export const ini_landscape_outlines = (
     let regions = [];
     if (kind === 'spatial') regions = tissue_regions(viz_state);
     else if (kind === 'umap') regions = umap_regions(viz_state);
-    mini_map?.set_regions(regions);
+    all_regions = regions
+      .filter((region) => region?.rings?.length > 0)
+      .map((region) => ({
+        ...region,
+        bounds: rings_bounds(region.rings),
+      }));
+    mini_map?.set_regions(all_regions);
+    scope = null;
+    show_scope(current_bounds());
     if (kind === 'spatial') {
       // Closed: each ends where it starts (see tissue_border_layer.js).
       border.paths = border.enabled
@@ -327,13 +401,10 @@ export const ini_landscape_outlines = (
 
   const place_view = (view) => {
     if (!mini_map || !view) return;
-    const deck = get_deck?.();
-    const size = view_size(
-      viz_state,
-      view.width || deck?.width || root.clientWidth,
-      view.height || deck?.height || root.clientHeight
-    );
-    mini_map.set_view(view_bounds(view, size.width, size.height));
+    const bounds = bounds_of(view);
+    // Zoomed in on one dataset of a group, the mini map is that dataset's.
+    show_scope(bounds);
+    mini_map.set_view(bounds);
   };
 
   if (mini_map) {
@@ -345,7 +416,7 @@ export const ini_landscape_outlines = (
        */
       view_changed: (view, { user = false } = {}) => {
         if (!view || viz_state.disposed) return;
-        if (user) {
+        if (user && touched) {
           refresh();
           mini_map.touch();
         }
@@ -385,6 +456,9 @@ export const ini_landscape_outlines = (
       place_view(viz_state.current_view_state);
     },
     destroy: () => {
+      touch_events.forEach((type) =>
+        root.removeEventListener(type, mark_touched, { capture: true })
+      );
       mini_map?.destroy();
     },
   };

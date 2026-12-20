@@ -233,6 +233,46 @@ describe('create_mini_map', () => {
     expect(mini_map.is_shown()).toBe(false);
   });
 
+  test('set_scope shows one region alone, then all of them again', () => {
+    const far = [square[0].map(([x, y]) => [x + 3000, y])];
+    const paths = (mini_map) =>
+      Array.from(mini_map.element.querySelectorAll('path'));
+
+    const mini_map = create_mini_map({ scope_ms: 0 });
+    mini_map.set_regions([{ rings: square }, { rings: far }]);
+    const wide = mini_map.size();
+    expect(paths(mini_map).map((node) => node.style.display)).toEqual(['', '']);
+
+    mini_map.set_scope(1);
+    expect(paths(mini_map).map((node) => node.style.display)).toEqual([
+      'none',
+      '',
+    ]);
+    // One square fills the mini map; two side by side were a strip.
+    expect(mini_map.size().height).toBeGreaterThan(wide.height);
+    expect(paths(mini_map)[1].getAttribute('d')).toMatch(/^M5\.0,5\.0/);
+
+    mini_map.set_scope(-1);
+    expect(paths(mini_map).map((node) => node.style.display)).toEqual(['', '']);
+    expect(mini_map.size()).toEqual(wide);
+  });
+
+  test('set_scope glides when it can', () => {
+    const far = [square[0].map(([x, y]) => [x + 3000, y])];
+    const mini_map = create_mini_map({ scope_ms: 200 });
+    mini_map.set_regions([{ rings: square }, { rings: far }]);
+    const wide = mini_map.size();
+    mini_map.set_scope(0);
+    if (typeof globalThis.requestAnimationFrame !== 'function') return;
+    jest.advanceTimersByTime(100);
+    const [, leaving] = Array.from(mini_map.element.querySelectorAll('path'));
+    expect(Number(leaving.getAttribute('opacity'))).toBeLessThan(1);
+    expect(mini_map.size().height).toBeGreaterThan(wide.height);
+    jest.advanceTimersByTime(400);
+    expect(leaving.style.display).toBe('none');
+    expect(mini_map.size().height).toBe(110);
+  });
+
   test('pinned, it stays; unpinned, it goes', () => {
     const mini_map = create_mini_map({ linger_ms: 500 });
     mini_map.set_regions([{ rings: square, focused: true }]);
@@ -351,6 +391,50 @@ describe('create_mini_map', () => {
     expect(rect.style.display).toBe('');
     expect(Number(rect.getAttribute('width'))).toBeCloseTo(50, 0);
     expect(mini_map.size()).toEqual({ width: 110, height: 50 });
+  });
+});
+
+describe('mini_map_scope', () => {
+  const source = fs
+    .readFileSync(path.join(__dirname, '../viz/landscape_outlines.js'), 'utf8')
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
+    .replace(/^export const /gm, 'const ');
+  const { mini_map_scope } = new Function(
+    'rings_bounds',
+    `${source}\nreturn { mini_map_scope };`
+  )(rings_bounds);
+  const box = (x0, y0, x1, y1) => ({
+    rings: [
+      [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ],
+    ],
+  });
+  // Three datasets side by side, a gap apart.
+  const regions = [
+    box(0, 0, 1000, 1000),
+    box(1200, 0, 2200, 1000),
+    box(2400, 0, 3400, 1000),
+  ];
+
+  test('zoomed out on the group: every dataset', () => {
+    expect(mini_map_scope(regions, [-100, -100, 3500, 1100])).toBe(-1);
+    expect(mini_map_scope(regions, [800, 400, 1400, 600])).toBe(-1);
+  });
+
+  test('zoomed in on one dataset: that dataset alone', () => {
+    expect(mini_map_scope(regions, [1300, 100, 1900, 500])).toBe(1);
+    // With the gap beside it in view too.
+    expect(mini_map_scope(regions, [2300, 0, 3600, 1000])).toBe(2);
+  });
+
+  test('on no dataset (the gap), or one dataset only: no scope', () => {
+    expect(mini_map_scope(regions, [1050, 100, 1150, 200])).toBe(-1);
+    expect(mini_map_scope([regions[0]], [100, 100, 200, 200])).toBe(-1);
+    expect(mini_map_scope(regions, null)).toBe(-1);
   });
 });
 
@@ -481,13 +565,13 @@ describe('tissue and cluster border layers', () => {
     expect(several.props.data).toEqual([]);
 
     // A gene's expression within a cluster: that cluster's neighborhood, in
-    // its color, half transparent.
+    // its color, half as opaque as the tissue border.
     const within = layer(gene_in_cluster);
     expect(within.props.visible).toBe(true);
     expect(within.props.data).toHaveLength(2);
     expect(within.props.data[0]).toEqual({
       path: paths[0],
-      color: [200, 100, 0, 128],
+      color: [200, 100, 0, 64],
     });
     // The same data until the selection changes.
     expect(layer(gene_in_cluster).props.data).toBe(within.props.data);

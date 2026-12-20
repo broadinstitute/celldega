@@ -248,6 +248,34 @@ describe('linked Clustergram gene selection for Landscape', () => {
     }
   );
 
+  test('tiles of one cluster keep the cluster; the same tile again resets the view', async () => {
+    const tile = (gene) => ({
+      type: 'mat_value',
+      value: {
+        row: { entity: 'gene', attr: 'name', name: gene },
+        col: { entity: 'cell', attr: 'leiden', name: '5' },
+      },
+    });
+    const vizState = makeVizState([], tile('Matn1'));
+    const click = (gene) => {
+      vizState.model.get = (key) =>
+        key === 'update_trigger' ? tile(gene) : undefined;
+      return update_ist_landscape_from_cgm(null, {}, vizState);
+    };
+
+    await click('Matn1');
+    await click('Acan');
+    await click('Sox9');
+    expect(calls.selectedCats).toEqual([['5'], ['5'], ['5']]);
+    expect(vizState.cats.cat).toBe('Sox9');
+
+    // The same tile again: the default view, no gene and no cluster filter.
+    await click('Sox9');
+    expect(vizState.cats.selected_cats).toEqual([]);
+    expect(vizState.cats.cat).toBe('cluster');
+    expect(vizState.genes.selected_genes).toEqual([]);
+  });
+
   test('a gene x cluster matrix click yields to a cluster clicked meanwhile', async () => {
     const vizState = makeVizState([], {
       type: 'mat_value',
@@ -262,6 +290,9 @@ describe('linked Clustergram gene selection for Landscape', () => {
     await update_ist_landscape_from_cgm(null, {}, vizState);
     expect(calls.selectedCats).toEqual([['5']]);
 
+    // Back to the default view, so the tile is not a repeated click.
+    vizState.cats.cat = 'cluster';
+    vizState.cats.selected_cats = [];
     calls.selectedCats.length = 0;
     const release = hold_expression();
     const update = update_ist_landscape_from_cgm(null, {}, vizState);

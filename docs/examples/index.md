@@ -125,7 +125,7 @@ themselves.
 
 -   **[Xenium Colorectal Cancer Cohort Landscape-Clustergram-Enrich](tutorial_notebooks/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.ipynb)**
 
-    Three patients' sections side by side, colored by shared clusters and linked to their marker genes and Enrich.
+    Three patients' sections side by side, colored by shared clusters and linked to their marker genes and Enrich, with tissue borders and a mini map for context.
 
     [![Three colorectal cancer sections in a group landscape, linked to a Clustergram and Enrich](../assets/img/examples/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.webp)](tutorial_notebooks/Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich.ipynb)
 

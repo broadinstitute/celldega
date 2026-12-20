@@ -109,6 +109,31 @@ Celldega):
 - [ ] A Clerk demo on the Visualizations and Clerk pages: a saved conversation
   replayed by the demo player (see `src/celldega/viz/ROADMAP.md`).
 
+## Update, 2026-12-20: cohort tutorial rerun on 0.31.0
+
+The cohort tutorial (`Xenium_HCRC_Cohort_Landscape-Clustergram-Enrich`) was
+re-executed in a clean environment (`celldega[scanpy]==0.31.0` from PyPI;
+`CELLDEGA_ESM_VERSION=0.31.0`), with a new section: `dega.nbhd.tissue_context`
+makes each section's tissue border and each cluster's neighborhood (cells from
+the sections' DegaFiles, clusters from the cohort AnnData), and the group
+landscape takes them as `tissue_border=` and `cluster_nbhd=`. The mini map is
+left at its default (`"auto"`); the text says how to bring it up and keep it.
+Its version check now asks for 0.31.0.
+
+Checked in a browser on the built page, which has no kernel: the mini map while
+zooming (three outlines, then one section's) and kept with a click on the scale
+bar; the tissue borders after a click on a cluster; a cluster's neighborhood
+after a click on a tile, and the default view after a second click. The view at
+rest is as before, so the card image was not captured again.
+
+The outlines add 1.3 MB of widget state (the notebook file grows from 21 to
+26 MB, most of it the indentation of their coordinates). The hexagonal niches
+notebook still loads 0.30.1, and the other listed notebooks 0.30.0. A copy from
+before is in `notebooks/backup_docs_examples_2026-12-20/` (not tracked).
+
+When checking a page, make sure the port is free first: a server left from an
+earlier build on 8791 answers with the old site.
+
 ## Update, 2026-12-19: cohort notebooks rerun on 0.30.1
 
 The two cohort notebooks (the tutorial and the hexagonal niches) were
@@ -175,7 +200,7 @@ To rerun one notebook:
 
 ```bash
 cd docs/examples
-CELLDEGA_ESM_VERSION=0.30.1 jupyter nbconvert --to notebook --execute --inplace \
+CELLDEGA_ESM_VERSION=0.31.0 jupyter nbconvert --to notebook --execute --inplace \
   --ExecutePreprocessor.timeout=3600 --ExecutePreprocessor.iopub_timeout=240 \
   --ExecutePreprocessor.kernel_name=python3 tutorial_notebooks/<notebook>.ipynb
 ```

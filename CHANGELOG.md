@@ -6,6 +6,15 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The colorectal cancer cohort tutorial is re-executed on 0.31.0 and shows the
+  release's context for a filtered view on a group landscape:
+  `dega.nbhd.tissue_context` makes each section's tissue border and each
+  cluster's neighborhood from the sections' DegaFiles and the cohort's shared
+  clusters, the Landscape takes them as `tissue_border=` and `cluster_nbhd=`,
+  and the text says how to bring up the mini map.
+
 ## [0.31.0] - 2026-12-20
 
 ### Added

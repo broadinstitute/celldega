@@ -6,6 +6,14 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The two colorectal cancer cohort notebooks are re-executed on 0.30.1, and the
+  Landscape guide describes the group landscape as it is now: dataset names
+  above the images, a click that selects a category in every dataset, and bars
+  that cover all the datasets. Their card images and the guide's group
+  landscape screenshot are captured again.
+
 ## [0.30.1] - 2026-12-19
 
 Fixes found while building two public Xenium cohorts with 0.30.0: group

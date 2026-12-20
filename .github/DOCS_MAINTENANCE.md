@@ -109,6 +109,17 @@ Celldega):
 - [ ] A Clerk demo on the Visualizations and Clerk pages: a saved conversation
   replayed by the demo player (see `src/celldega/viz/ROADMAP.md`).
 
+## Update, 2026-12-19: cohort notebooks rerun on 0.30.1
+
+The two cohort notebooks (the tutorial and the hexagonal niches) were
+re-executed in a clean environment (`celldega[scanpy]==0.30.1` from PyPI;
+`CELLDEGA_ESM_VERSION=0.30.1`), so their group landscapes load the 0.30.1 front
+end: dataset names above the images, a category selected on the first click,
+and bars that cover every dataset. Their card images and the Landscape guide's
+`group_landscape` screenshot were captured again. The other listed notebooks
+still load 0.30.0. Copies from before are in
+`notebooks/backup_docs_examples_2026-12-19/` (not tracked).
+
 ## Update, 2026-12-16: listed notebooks rerun on 0.30.0
 
 The listed example notebooks were re-executed in a clean environment
@@ -164,7 +175,7 @@ To rerun one notebook:
 
 ```bash
 cd docs/examples
-CELLDEGA_ESM_VERSION=0.30.0 jupyter nbconvert --to notebook --execute --inplace \
+CELLDEGA_ESM_VERSION=0.30.1 jupyter nbconvert --to notebook --execute --inplace \
   --ExecutePreprocessor.timeout=3600 --ExecutePreprocessor.iopub_timeout=240 \
   --ExecutePreprocessor.kernel_name=python3 tutorial_notebooks/<notebook>.ipynb
 ```

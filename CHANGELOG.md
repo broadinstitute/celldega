@@ -6,6 +6,8 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-20
+
 ### Added
 
 - **Mini map.** A Landscape shows a small map above its scale bar while the view
@@ -46,6 +48,11 @@ All notable changes to Celldega are documented here. This project follows
 
 ### Fixed
 
+- Double-clicking the label of a Clustergram column that was already selected
+  reordered the rows but let the column go in a linked Landscape. A
+  double-click now keeps (or makes) the column selected. A label click also
+  waits 350 ms for a second click, up from 250 ms, so that a slower
+  double-click is not taken for two single clicks.
 - Clicking tiles one after another in the same cluster of a linked Clustergram
   let the cluster filter go on every other click, which showed the gene's
   expression in all cells. The cluster now stays while the gene changes.

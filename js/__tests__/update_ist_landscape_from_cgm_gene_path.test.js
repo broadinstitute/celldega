@@ -313,6 +313,25 @@ describe('linked Clustergram gene selection for Landscape', () => {
     expect(vizState.cats.selected_cats).toEqual([]);
   });
 
+  test('a double-clicked column keeps its cluster selected', async () => {
+    const cluster = { entity: 'cell', attr: 'leiden', name: '5' };
+    const vizState = makeVizState([], { type: 'col_label', value: cluster });
+    const click = (trigger) => {
+      vizState.model.get = (key) =>
+        key === 'update_trigger' ? trigger : undefined;
+      return update_ist_landscape_from_cgm(null, {}, vizState);
+    };
+
+    await click({ type: 'col_label', value: cluster });
+    expect(vizState.cats.selected_cats).toEqual(['5']);
+    // The double-click (a reorder) focuses: the cluster stays.
+    await click({ type: 'col_label', value: cluster, focus: true });
+    expect(vizState.cats.selected_cats).toEqual(['5']);
+    // A single click still lets it go.
+    await click({ type: 'col_label', value: cluster });
+    expect(vizState.cats.selected_cats).toEqual([]);
+  });
+
   test('a gene x cluster matrix click yields to a cluster clicked meanwhile', async () => {
     const vizState = makeVizState([], {
       type: 'mat_value',

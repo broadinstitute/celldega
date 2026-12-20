@@ -375,7 +375,8 @@ export const ini_col_label_layer = (viz_state) => {
   return col_label_layer;
 };
 
-const DOUBLE_CLICK_DELAY = 250;
+// How long a label click waits for a second one before it counts as single.
+const DOUBLE_CLICK_DELAY = 350;
 
 const ensure_label_click_tracking = (viz_state) => {
   viz_state.labels.click_timeouts ||= { row: null, col: null };
@@ -612,7 +613,15 @@ const apply_row_label_single_click = (label, viz_state) => {
   }
 };
 
-const apply_col_label_single_click = (label, viz_state) => {
+/**
+ * `focus`: select the column exactly (a double-click), where a single click
+ * on a column that is already selected lets it go in linked widgets.
+ */
+const apply_col_label_single_click = (
+  label,
+  viz_state,
+  { focus = false } = {}
+) => {
   clear_selected_tile(viz_state);
   viz_state.click.type = 'col_label';
   const { name, index: colMatrixIndex } = label;
@@ -628,7 +637,11 @@ const apply_col_label_single_click = (label, viz_state) => {
 
   if (viz_state.model?.set) {
     viz_state.model.set('click_info', null);
-    viz_state.model.set('click_info', viz_state.click);
+    // A copy when focused, so that later clicks do not inherit the focus.
+    viz_state.model.set(
+      'click_info',
+      focus ? { ...viz_state.click, focus: true } : viz_state.click
+    );
     viz_state.model.save_changes();
     emitMatrixSliceRequest(viz_state.model, 'col', {
       index: colMatrixIndex,
@@ -784,8 +797,10 @@ const handle_label_click = (
     // reach a linked Enrich widget (with the column named as the source).
     // Row double-clicks skip this — the row_label click would recenter
     // linked spatial views, which is unwanted for a pure reorder.
+    // Focused: a column that was already selected stays selected, where a
+    // second single click would let it go.
     if (axis === 'col') {
-      single_click_callback(label);
+      single_click_callback(label, { focus: true });
     }
     custom_label_reorder(
       deck_mat,
@@ -840,7 +855,7 @@ const col_label_layer_onclick = (
     layers_mat,
     viz_state,
     'col',
-    (label) => apply_col_label_single_click(label, viz_state),
+    (label, options) => apply_col_label_single_click(label, viz_state, options),
     src_event
   );
 };

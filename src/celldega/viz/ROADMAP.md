@@ -106,6 +106,47 @@ filtered view (one cluster, one gene) can be reasoned about spatially.
   count cells. Not built in 0.31.0 unless there is time.
 - [ ] **Docs**: the new level of semantic zoom, once the above has been tested.
 
+### How far the group landscape scales (notes, 2026-12-20)
+
+An opinion formed while building the mini map and the borders, not a full audit
+of the group landscape. It holds up for small cohorts (about 3 to 10 datasets)
+and will not reach cohorts of 30 to 43 datasets as it is.
+
+What limits scale:
+
+- Every dataset's cells are loaded and drawn. The three colorectal cancer
+  sections are about 890,000 cells; a cohort of 43 slices would be several
+  million points before the view has moved.
+- Each dataset brings its own requests, layers and placement, so loading time
+  and memory grow with the number of datasets.
+- Tissue borders and cluster neighborhoods travel in the widget's state as
+  JSON (about 644 KB for one breast cancer dataset). Storing them in the
+  DegaFiles and reading them when needed (above) removes this.
+
+What makes it fragile:
+
+- The dataset in focus is a special case: it sits at its own coordinates, with
+  a rotation, and the others are placed around it. Anything spatial (borders,
+  mini map, fitting the view) has to know the grid's placement and the shift
+  made when the focus changes.
+- State is refreshed from several places. The outlines hook into the datasets'
+  redraw, the change of focus, the change of view kind, and a guard while
+  datasets switch. A new layer of per-dataset geometry needs the same hooks,
+  and a missed one shows a stale or misplaced overlay, not an error.
+- Selection is a few shared fields that many interactions toggle, so what a
+  click does depends on the click before it (the Clustergram tile and label
+  fixes of 0.31.0 were all of this kind).
+
+What to do:
+
+- [ ] **One function for where a dataset is placed**, called by everything
+  spatial, so that a new layer needs no refresh hooks of its own. Before the
+  cohort zoom level.
+- [ ] The cohort zoom level (above) is the fix for scale, not a patch: at low
+  zoom draw borders and neighborhoods only, and load cells only for the
+  datasets in the field of view. A cohort then costs its shapes, not its
+  cells.
+
 ## Planned
 
 - [ ] **Reorder a group landscape on the fly.** Order the datasets of a group

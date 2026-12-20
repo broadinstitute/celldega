@@ -58,10 +58,11 @@ const reset_to_cluster_mode = (viz_state, layers_obj) => {
 /**
  * Show `clusters` in cluster coloring. Selecting the same clusters again lets
  * them go only if clusters were already what was shown: coming from a gene
- * (shown within one of them, say) it selects them.
+ * (shown within one of them, say) it selects them, and so does `exact` (a
+ * double-click, which focuses).
  */
-const select_clusters = (viz_state, clusters) => {
-  const toggles = viz_state.cats.cat === 'cluster';
+const select_clusters = (viz_state, clusters, exact = false) => {
+  const toggles = !exact && viz_state.cats.cat === 'cluster';
   update_cat(viz_state.cats, 'cluster');
   (toggles ? update_selected_cats : force_set_selected_cats)(
     viz_state.cats,
@@ -294,7 +295,7 @@ export const update_ist_landscape_from_cgm = async (
           // Clear selected cells when switching to cluster mode
           viz_state.obs_store.selected_cells.set([]);
 
-          select_clusters(viz_state, [new_cat]);
+          select_clusters(viz_state, [new_cat], click_info.focus);
           update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
           viz_state.obs_store.viz_nbhd_layer.set(false);
@@ -450,7 +451,7 @@ export const update_ist_landscape_from_cgm = async (
           // Clear selected cells when switching to cluster mode
           viz_state.obs_store.selected_cells.set([]);
 
-          select_clusters(viz_state, [new_cat]);
+          select_clusters(viz_state, [new_cat], click_info.focus);
           update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
           viz_state.obs_store.viz_nbhd_layer.set(false);

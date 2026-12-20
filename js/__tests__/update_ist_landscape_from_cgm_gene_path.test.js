@@ -276,6 +276,43 @@ describe('linked Clustergram gene selection for Landscape', () => {
     expect(vizState.genes.selected_genes).toEqual([]);
   });
 
+  test('after a tile, its gene or its cluster is selected, not toggled off', async () => {
+    const gene = { entity: 'gene', attr: 'name', name: 'Matn1' };
+    const cluster = { entity: 'cell', attr: 'leiden', name: '5' };
+    const vizState = makeVizState([], {
+      type: 'mat_value',
+      value: { row: gene, col: cluster },
+    });
+    const click = (trigger) => {
+      vizState.model.get = (key) =>
+        key === 'update_trigger' ? trigger : undefined;
+      return update_ist_landscape_from_cgm(null, {}, vizState);
+    };
+    const tile = { type: 'mat_value', value: { row: gene, col: cluster } };
+
+    // Tile, then the gene's row label: the gene in all cells.
+    await click(tile);
+    await click({ type: 'row_label', value: gene });
+    expect(vizState.cats.cat).toBe('Matn1');
+    expect(vizState.cats.selected_cats).toEqual(['Matn1']);
+    expect(vizState.genes.selected_genes).toEqual(['Matn1']);
+
+    // The row label again: the default view.
+    await click({ type: 'row_label', value: gene });
+    expect(vizState.cats.cat).toBe('cluster');
+    expect(vizState.cats.selected_cats).toEqual([]);
+
+    // Tile, then the cluster's column label: the cluster's cells.
+    await click(tile);
+    await click({ type: 'col_label', value: cluster });
+    expect(vizState.cats.cat).toBe('cluster');
+    expect(vizState.cats.selected_cats).toEqual(['5']);
+
+    // The column label again: the default view.
+    await click({ type: 'col_label', value: cluster });
+    expect(vizState.cats.selected_cats).toEqual([]);
+  });
+
   test('a gene x cluster matrix click yields to a cluster clicked meanwhile', async () => {
     const vizState = makeVizState([], {
       type: 'mat_value',

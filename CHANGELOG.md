@@ -39,7 +39,10 @@ All notable changes to Celldega are documented here. This project follows
 
 - **Clustergram tiles linked to a Landscape.** A click on a tile shows the
   gene's expression in that cluster's cells. A click on the same tile again now
-  goes back to the default view (no gene, no cluster filter).
+  goes back to the default view (no gene, no cluster filter). After a tile, a
+  click on its gene's label shows the gene in all cells, and a click on its
+  cluster's label shows the cluster; before, either went back to the default
+  view.
 
 ### Fixed
 

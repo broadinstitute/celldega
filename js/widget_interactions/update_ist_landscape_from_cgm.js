@@ -56,6 +56,21 @@ const reset_to_cluster_mode = (viz_state, layers_obj) => {
 };
 
 /**
+ * Show `clusters` in cluster coloring. Selecting the same clusters again lets
+ * them go only if clusters were already what was shown: coming from a gene
+ * (shown within one of them, say) it selects them.
+ */
+const select_clusters = (viz_state, clusters) => {
+  const toggles = viz_state.cats.cat === 'cluster';
+  update_cat(viz_state.cats, 'cluster');
+  (toggles ? update_selected_cats : force_set_selected_cats)(
+    viz_state.cats,
+    clusters,
+    viz_state.obs_store
+  );
+};
+
+/**
  * Check if a click value represents a cell cluster selection.
  * Supports both legacy format (row_entity === 'cell_cluster') and
  * new format (entity === 'cell' && attr === 'leiden').
@@ -279,8 +294,7 @@ export const update_ist_landscape_from_cgm = async (
           // Clear selected cells when switching to cluster mode
           viz_state.obs_store.selected_cells.set([]);
 
-          update_cat(viz_state.cats, 'cluster');
-          update_selected_cats(viz_state.cats, [new_cat], viz_state.obs_store);
+          select_clusters(viz_state, [new_cat]);
           update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
           viz_state.obs_store.viz_nbhd_layer.set(false);
@@ -307,9 +321,19 @@ export const update_ist_landscape_from_cgm = async (
           if (click_info.unfocus && viz_state.cats.cat !== inst_gene) return;
 
           // A row click toggles its gene; an Enrich focus always shows it.
+          // A gene shown within one cluster (a tile click) is not this
+          // selection yet: the row click then shows it in all cells.
+          const { selected_cats } = viz_state.cats;
+          const within_cluster =
+            inst_gene === viz_state.cats.cat &&
+            Array.isArray(selected_cats) &&
+            selected_cats.length > 0 &&
+            !(selected_cats.length === 1 && selected_cats[0] === inst_gene);
+          const sets_exactly =
+            click_info.focus || click_info.unfocus || within_cluster;
           new_cat =
             click_info.unfocus ||
-            (!click_info.focus && inst_gene === viz_state.cats.cat)
+            (!sets_exactly && inst_gene === viz_state.cats.cat)
               ? 'cluster'
               : inst_gene;
 
@@ -321,9 +345,7 @@ export const update_ist_landscape_from_cgm = async (
           // A row click toggles; a focus (Enrich, Clerk) sets the gene exactly.
           // Toggling here would clear a gene that's already shown -- the gene
           // search box and gene bars would empty while its colors stayed.
-          (click_info.focus || click_info.unfocus
-            ? force_set_selected_genes
-            : update_selected_genes)(
+          (sets_exactly ? force_set_selected_genes : update_selected_genes)(
             viz_state.genes,
             click_info.unfocus || new_cat === 'cluster' ? [] : [inst_gene],
             viz_state.obs_store
@@ -355,9 +377,7 @@ export const update_ist_landscape_from_cgm = async (
           // Update selected_cats after cell_exp_array has been populated
           // update_selected_cats toggles a repeated selection off; a focus
           // sets it exactly, so handling it again changes nothing.
-          (click_info.focus || click_info.unfocus
-            ? force_set_selected_cats
-            : update_selected_cats)(
+          (sets_exactly ? force_set_selected_cats : update_selected_cats)(
             viz_state.cats,
             new_cat === 'cluster' ? [] : [inst_gene],
             viz_state.obs_store
@@ -430,8 +450,7 @@ export const update_ist_landscape_from_cgm = async (
           // Clear selected cells when switching to cluster mode
           viz_state.obs_store.selected_cells.set([]);
 
-          update_cat(viz_state.cats, 'cluster');
-          update_selected_cats(viz_state.cats, [new_cat], viz_state.obs_store);
+          select_clusters(viz_state, [new_cat]);
           update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
           viz_state.obs_store.viz_nbhd_layer.set(false);
@@ -508,8 +527,7 @@ export const update_ist_landscape_from_cgm = async (
         // Clear selected cells when switching to cluster mode
         viz_state.obs_store.selected_cells.set([]);
 
-        update_cat(viz_state.cats, 'cluster');
-        update_selected_cats(viz_state.cats, new_cats, viz_state.obs_store);
+        select_clusters(viz_state, new_cats);
         update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
         viz_state.obs_store.viz_nbhd_layer.set(false);
@@ -564,8 +582,7 @@ export const update_ist_landscape_from_cgm = async (
         }
         viz_state.highlighted_cells = new Set();
         viz_state.obs_store.selected_cells.set([]);
-        update_cat(viz_state.cats, 'cluster');
-        update_selected_cats(viz_state.cats, new_cats, viz_state.obs_store);
+        select_clusters(viz_state, new_cats);
         update_selected_genes(viz_state.genes, [], viz_state.obs_store);
         viz_state.obs_store.viz_nbhd_layer.set(false);
         set_nbhd_button_color(viz_state, 'gray');
@@ -632,8 +649,7 @@ export const update_ist_landscape_from_cgm = async (
         // Clear selected cells when switching to cluster mode
         viz_state.obs_store.selected_cells.set([]);
 
-        update_cat(viz_state.cats, 'cluster');
-        update_selected_cats(viz_state.cats, [value], viz_state.obs_store);
+        select_clusters(viz_state, [value]);
         update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
         viz_state.obs_store.viz_nbhd_layer.set(false);
@@ -661,8 +677,7 @@ export const update_ist_landscape_from_cgm = async (
         refresh_layer(viz_state, layers_obj, 'nbhd_layer');
 
         // Also highlight the selected cluster
-        update_cat(viz_state.cats, 'cluster');
-        update_selected_cats(viz_state.cats, [row.name], viz_state.obs_store);
+        select_clusters(viz_state, [row.name]);
         refresh_layer(viz_state, layers_obj, 'cell_layer');
 
         if (viz_state.obs_store.selected_nbhds.get().length > 0) {
@@ -683,14 +698,9 @@ export const update_ist_landscape_from_cgm = async (
         viz_state.obs_store.viz_nbhd_layer.set(false);
         set_nbhd_button_color(viz_state, 'gray');
 
-        update_cat(viz_state.cats, 'cluster');
         // Select both the row and column clusters
         const selected_clusters = [row.name, col.name];
-        update_selected_cats(
-          viz_state.cats,
-          selected_clusters,
-          viz_state.obs_store
-        );
+        select_clusters(viz_state, selected_clusters);
         update_selected_genes(viz_state.genes, [], viz_state.obs_store);
 
         refresh_layer(viz_state, layers_obj, 'cell_layer');
@@ -811,8 +821,7 @@ export const update_ist_landscape_from_cgm = async (
         refresh_layer(viz_state, layers_obj, 'nbhd_layer');
 
         // Also highlight the selected cluster
-        update_cat(viz_state.cats, 'cluster');
-        update_selected_cats(viz_state.cats, [col.name], viz_state.obs_store);
+        select_clusters(viz_state, [col.name]);
         refresh_layer(viz_state, layers_obj, 'cell_layer');
 
         if (viz_state.obs_store.selected_nbhds.get().length > 0) {

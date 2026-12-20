@@ -34,7 +34,8 @@ Link widgets with ``viz.spatial_clustergram``, ``viz.landscape_yearbook``,
 ``viz.link_clerk``. Lay widgets out with ``viz.Row`` and ``viz.Column``, and put
 several of one kind in one place, one shown at a time, with ``viz.Stack``. Save a
 view as a reproducible PNG with ``viz.snapshot`` and rebuild it with
-``viz.from_png``.
+``viz.from_png``. Draw DegaFiles kept in a private S3 bucket by giving a widget
+``creds=viz.aws_creds()``.
 
 Analysis modules:
 

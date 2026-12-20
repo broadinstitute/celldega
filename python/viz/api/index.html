@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../../assets/img/celldega_logo_32x32_transparent.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -27,7 +27,7 @@
       
     
     
-      <link rel="stylesheet" href="../../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.ec1eaa64.min.css">
       
       
 
@@ -2766,6 +2766,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.viz.aws_creds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        aws_creds
+      
+    </span>
+  </a>
   
 </li>
       
@@ -6904,6 +6915,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#celldega.viz.aws_creds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        aws_creds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#celldega.viz.clustergram_enrich" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7400,6 +7422,8 @@ to Python.</p>
 and <code>Stack</code> puts several of one kind in one place, one shown at a time (e.g. a
 Landscape and a Yearbook). Celldega draws them itself; the linking helpers return
 them and take a Stack in place of a spatial widget.</p>
+<p>Private data: <code>aws_creds</code> returns the kernel's temporary AWS credentials for a
+widget's <code>creds</code>, to draw DegaFiles kept in a private S3 bucket.</p>
 <p>Saving views: <code>snapshot</code> saves a PNG with a memo and the state to recreate it;
 <code>from_png</code> rebuilds the view from that PNG; <code>load_snapshots</code> reads a folder of
 them. Widgets report their current view as <code>latest_state</code>; <code>Landscape</code>,
@@ -10947,6 +10971,48 @@ the folder that holds the datasets.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>transform</code>
+            </td>
+            <td>
+                  <code>(<span title="array">array</span> - <span title="like">like</span>, <span title="str">str</span> or <span title="list">list</span>)</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The micron-to-image
+transform, which puts neighborhoods given in microns on the image
+and returns drawn gates and neighborhoods (<code>nbhd</code>,
+<code>nbhd_polygons</code>) in microns. By default each dataset's
+<code>micron_to_image_transform.csv</code> is read from its DegaFiles (with
+<code>creds</code> when they are in a private S3 bucket). Give it when Python
+cannot read <code>base_url</code> (e.g. a path only the browser resolves): a
+3x3 (or 2x3 affine) matrix or the path of the file, for every
+dataset, or a list with one per dataset. A transform that cannot
+be read is the identity, with a warning: shapes are then in pixels.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>creds</code>
+            </td>
+            <td>
+                  <code><span title="dict">dict</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Temporary AWS credentials to read DegaFiles in
+a private S3 bucket (see <code>dega.viz.aws_creds</code>).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>datasets</code>
             </td>
             <td>
@@ -13437,6 +13503,138 @@ yb = Yearbook(
 <div class="doc doc-object doc-function">
 
 
+<h2 id="celldega.viz.aws_creds" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">aws_creds</span><span class="p">(</span><span class="n">profile</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Temporary AWS credentials for a widget's <code>creds</code>, to read a private S3 bucket.</p>
+<p>Takes the credentials of the kernel's own AWS session (its environment,
+shared config or instance role) and returns them in the form <code>Landscape</code>,
+<code>CellCloud</code> and <code>Yearbook</code> take. Uses <code>botocore</code>, which the <code>aws</code>
+extra installs (<code>pip install "celldega[aws]"</code>) at a version that agrees
+with the rest of the environment; <code>boto3</code> is not needed (installing it
+separately can break the environment's <code>botocore</code> pin).</p>
+<p>The credentials expire, usually after a few hours: when tiles stop loading,
+call this again and re-create the widget. They are kept in the widget's
+state, so do not save a notebook with its widget state.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>profile</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A named profile from the AWS config, instead of the default.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>{"accessKeyId", "secretAccessKey", "sessionToken"}</code>, without</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>sessionToken</code> for long-lived keys.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ImportError">ImportError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>botocore</code> is not installed.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RuntimeError">RuntimeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the session has no credentials.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>creds = dega.viz.aws_creds()
+landscape = dega.viz.Landscape(
+    technology="Xenium",
+    base_url="https://my-bucket.s3.us-east-1.amazonaws.com/DegaFiles/section_1",
+    creds=creds,
+)
+</code></pre>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h2 id="celldega.viz.clustergram_enrich" class="doc doc-heading">
             <code class="highlight language-python"><span class="n">clustergram_enrich</span><span class="p">(</span><span class="n">cgm</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">row_enrich</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">col_enrich</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
 
@@ -15120,7 +15318,7 @@ by their type (e.g. "Landscape").</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.indexes", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.d7400e89.min.js"></script>
       
         <script src="../../../assets/js/gallery_tabula_sapiens.js" type="module"></script>
       

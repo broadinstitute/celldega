@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/img/celldega_logo_32x32_transparent.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -27,7 +27,7 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
       
       
 
@@ -5071,9 +5071,8 @@ with a public Xenium dataset.</p>
 <h4 id="install-the-preprocessing-dependencies">Install the preprocessing dependencies</h4>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"celldega[pre]"</span>
 </code></pre></div>
-<p>Image preprocessing also requires a native
-<a href="https://www.libvips.org/install.html">libvips installation</a>.
-See <a href="installation/">Installation</a> for the available extras.</p>
+<p>The extra includes pyvips with a libvips binary, so nothing else needs
+installing. See <a href="installation/">Installation</a> for the available extras.</p>
 <h4 id="convert-a-sample-into-degafiles">Convert a sample into DegaFiles</h4>
 <p>Place your Xenium output folder at <code>data/instrument/Xenium_Sample</code>, then run:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">celldega</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dega</span>
@@ -5193,7 +5192,7 @@ served as directories containing their metadata and chunks.</p>
 </tr>
 <tr>
 <td>Manifold-managed storage or bucket</td>
-<td>Use a browser-readable data endpoint supported by your Manifold workbench, with the workbench's access permissions. See <a href="cloud-usage/manifold/#view-other-data-stored-on-manifold">Celldega on Manifold</a>.</td>
+<td>Give the widget temporary AWS credentials (<code>creds=dega.viz.aws_creds()</code>) and the bucket's URL. See <a href="cloud-usage/manifold/#visualize-degafiles-stored-on-your-manifold-bucket">Celldega on Manifold</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -5377,7 +5376,7 @@ or follow the <a href="desktop-app/">desktop guide with screenshots</a>.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.indexes", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
       
         <script src="../assets/js/gallery_tabula_sapiens.js" type="module"></script>
       

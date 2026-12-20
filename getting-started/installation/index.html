@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/img/celldega_logo_32x32_transparent.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -27,7 +27,7 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
       
       
 
@@ -4645,12 +4645,22 @@ used by your Jupyter notebook:</p>
 <p>For Scanpy-backed marker dot plots and marker ranking:</p>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"celldega[scanpy]"</span>
 </code></pre></div>
-<p>For image preprocessing, including adding an aligned H&amp;E background:</p>
+<p>For preprocessing instrument output into DegaFiles (<code>dega.pre.main</code>), including
+adding an aligned H&amp;E background:</p>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"celldega[pre]"</span>
 </code></pre></div>
-<p>Image operations also require a working native libvips installation. See
-<a href="../../python/pre/api/">preprocessing</a> and
+<p>The extra installs pyvips with a libvips binary, so no system libvips is
+needed. See <a href="../../python/pre/api/">preprocessing</a> and
 <a href="../../python/aligned_he/">aligned H&amp;E</a> for the relevant workflows.</p>
+<p>For DegaFiles kept in a private S3 bucket (<code>dega.viz.aws_creds</code>):</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"celldega[aws]"</span>
+</code></pre></div>
+<p>Extras can be combined, for example <code>pip install "celldega[scanpy,pre]"</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Upgrading from a version before 0.30</p>
+<p>Install into a fresh environment. Upgrading in place, over packages built
+for an older NumPy, can fail on import with <code>numpy.dtype size changed</code>.</p>
+</div>
 <p>See <a href="../#where-to-use-celldega">Where to use Celldega</a> for notebook, web,
 and desktop options, then follow the <a href="../#quick-start">Quick Start</a> or open
 an <a href="../../examples/">example notebook</a>.</p>
@@ -4742,7 +4752,7 @@ as esm.sh. See the <a href="../../javascript/">JavaScript quick start</a> for
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.indexes", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
       
         <script src="../../assets/js/gallery_tabula_sapiens.js" type="module"></script>
       

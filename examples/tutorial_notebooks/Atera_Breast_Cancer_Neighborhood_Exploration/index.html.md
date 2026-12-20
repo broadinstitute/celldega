@@ -3,8 +3,13 @@
 # Atera breast cancer neighborhood exploration
 
 Continue from the [Atera Landscape–Clustergram tutorial](https://broadinstitute.github.io/celldega/examples/tutorial_notebooks/Atera_Breast_Cancer_Landscape-Clustergram/).
-Run its data preprocessing first; this notebook reuses the saved cell list,
-10x cell types and tissue coordinates. Requires `celldega>=0.26.0`.
+This notebook uses the same cells, with the 10x cell types and the tissue
+coordinates, and runs on its own: the cells' names and UMAP coordinates are
+read from that tutorial's processed AnnData when it is on disk, and otherwise
+from a copy on
+[Hugging Face](https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data),
+of which only those two arrays are fetched (about 15 MB of a 5 GB file).
+Requires `celldega>=0.26.0`.
 
 Two views explore the same sample at **75 µm**: cell-type composition niches
 from hextiles, and overlap of cell-type alpha-shape footprints. Niche labels
@@ -15,7 +20,10 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 import json
 
+import anndata as ad
 import celldega as dega
+import fsspec
+import h5py
 import numpy as np
 import pandas as pd
 import scanpy as sc
@@ -30,6 +38,13 @@ root = next((p for p in [Path.cwd(), *Path.cwd().parents]
 data_dir = (root / "notebooks" if root else Path.cwd()) / "data/atera_preview_data_AnnDatas"
 base_url = "https://raw.githubusercontent.com/cornhundred/DegaFiles_WTA_Preview_FFPE_Breast_Cancer_outs/main"
 processed_path = data_dir / "WTA_Preview_FFPE_Breast_Cancer_outs_AnnData_processed.h5ad"
+# The main tutorial's processed AnnData with Leiden clusters added: the same
+# cells in the same order.
+hosted_adata_url = (
+    "https://huggingface.co/datasets/broadinstitute/Celldega_Supporting_Data/resolve/main/"
+    "WTA_Preview_FFPE_Breast_Cancer_outs_AnnData_clustered.h5ad"
+)
+data_dir.mkdir(parents=True, exist_ok=True)
 
 def cached_file(url, filename):
     destination = data_dir / filename
@@ -40,12 +55,20 @@ def cached_file(url, filename):
 ```
 
 ```python
-# Neighborhoods need cell metadata, not the full expression matrix.
-if not processed_path.is_file():
-    raise FileNotFoundError("Run the main Atera tutorial's preprocessing before this notebook.")
-processed = sc.read_h5ad(processed_path, backed="r")
-adata = processed[:, :0].to_memory()
-processed.file.close()
+# Neighborhoods need the cells' names, types and positions, not the expression
+# matrix. The names and the UMAP coordinates are read from the main tutorial's
+# processed AnnData when it is on disk, and otherwise from the hosted copy:
+# only those two arrays are fetched.
+def read_cells(file):
+    with h5py.File(file, "r") as h5:
+        return h5["obs"][h5["obs"].attrs["_index"]].asstr()[:], h5["obsm/X_umap"][:]
+
+if processed_path.is_file():
+    cell_names, umap = read_cells(processed_path)
+else:
+    with fsspec.open(hosted_adata_url, block_size=2**20, cache_type="blockcache") as remote:
+        cell_names, umap = read_cells(remote)
+adata = ad.AnnData(obs=pd.DataFrame(index=cell_names), obsm={"X_umap": umap})
 
 groups_url = ("https://cf.10xgenomics.com/samples/atera/dev/WTA_Preview_FFPE_Breast_Cancer/"
               "WTA_Preview_FFPE_Breast_Cancer_cell_groups.csv")
@@ -140,15 +163,11 @@ niche_summary.style.set_properties(**{"text-align": "left"})
 ```
 
 ```text
-Calculating NBP
-```
-
-```text
 9,640 retained hextiles; 8 composition niches
 ```
 
 ```text
-<pandas.io.formats.style.Styler at 0x168970ef0>
+<pandas.io.formats.style.Styler at 0x166b5bec0>
 ```
 
 ```python
@@ -205,10 +224,6 @@ overlap_clustergram = dega.viz.Clustergram(
 )
 print(f"{len(alpha_gdf)} cell-type footprints; column sums: "
       f"{overlap_matrix.data.sum().min():.3f}–{overlap_matrix.data.sum().max():.3f}")
-```
-
-```text
-Calculating NBN-O (intersection)
 ```
 
 ```text

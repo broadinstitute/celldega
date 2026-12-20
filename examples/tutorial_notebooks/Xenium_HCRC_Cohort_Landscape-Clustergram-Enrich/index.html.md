@@ -83,10 +83,12 @@ AnnData object with n_obs × n_vars = 891691 × 422
 
 ## Which clusters are shared
 
-The share of each cluster's cells that comes from each section. A cluster drawn almost entirely from one section is specific to that patient; the others are found in all three. Here a cluster is called by its section when 80% of its cells or more come from it, and `shared` otherwise.
+The share of each cluster's cells that comes from each section, with the sections weighted to the same size. Without the weighting, a section with more cells takes a larger share of every cluster, and in a cohort of unequal groups a cluster could be called by the largest group only because that group is large. A cluster drawn almost entirely from one section is specific to that patient; the others are found in all three. Here a cluster is called by its section when its weighted share is 80% or more, and `shared` otherwise.
 
 ```python
-share = pd.crosstab(adata.obs[CLUSTERS], adata.obs["dataset"], normalize="index")
+counts = pd.crosstab(adata.obs[CLUSTERS], adata.obs["dataset"])
+share = counts / counts.sum(axis=0)  # the fraction of each section's cells in each cluster
+share = share.div(share.sum(axis=1), axis=0)  # each cluster's shares then sum to 1
 found_in = share.idxmax(axis=1).astype(str).where(share.max(axis=1) >= 0.8, "shared").rename("found_in")
 
 summary = share.round(2).assign(
@@ -101,22 +103,22 @@ dataset    P1    P2    P5  n_cells found_in
 leiden                                     
 0        0.00  1.00  0.00   101212       P2
 1        0.00  0.00  0.99    80683       P5
-2        0.43  0.26  0.32    73759   shared
-3        0.38  0.30  0.32    72485   shared
+2        0.43  0.23  0.34    73759   shared
+3        0.39  0.26  0.35    72485   shared
 4        0.00  1.00  0.00    68299       P2
-5        0.30  0.27  0.44    66234   shared
-6        0.30  0.35  0.34    65632   shared
-7        0.26  0.48  0.26    59383   shared
+5        0.30  0.23  0.47    66234   shared
+6        0.31  0.32  0.37    65632   shared
+7        0.27  0.43  0.29    59383   shared
 8        0.99  0.00  0.00    55060       P1
 9        1.00  0.00  0.00    51534       P1
-10       0.12  0.43  0.45    39632   shared
-11       0.63  0.07  0.30    39022   shared
-12       0.25  0.28  0.46    31802   shared
-13       0.31  0.44  0.25    27912   shared
-14       0.25  0.26  0.49    24532   shared
-15       0.42  0.17  0.42    22199   shared
-16       0.66  0.06  0.28     9913   shared
-17       0.22  0.14  0.63     2398   shared
+10       0.12  0.38  0.49    39632   shared
+11       0.63  0.06  0.31    39022   shared
+12       0.25  0.25  0.50    31802   shared
+13       0.32  0.40  0.28    27912   shared
+14       0.25  0.23  0.52    24532   shared
+15       0.41  0.14  0.44    22199   shared
+16       0.65  0.05  0.29     9913   shared
+17       0.22  0.12  0.66     2398   shared
 ```
 
 ## The clusters' marker genes

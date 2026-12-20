@@ -50,6 +50,7 @@ _SOURCE_OPTIONS = frozenset(
         "mini_map",
         "tissue_border",
         "tissue_border_rings",
+        "cluster_nbhd_rings",
         "cell_size",
         "max_tiles_to_view",
         "intermediate_zoom_limit",

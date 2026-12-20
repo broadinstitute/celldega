@@ -42,6 +42,7 @@ export const SOURCE_OPTIONS = {
     'mini_map',
     'tissue_border',
     'tissue_border_rings',
+    'cluster_nbhd_rings',
     'max_tiles_to_view',
     'min_zoom',
     'max_zoom',

@@ -321,6 +321,17 @@ describe('create_mini_map', () => {
       [[100, 100], true],
     ]);
 
+    // Pinned, scrolling over it does nothing (no zoom under it, no page scroll).
+    const wheel = new Event('wheel', { bubbles: true, cancelable: true });
+    const outside = jest.fn();
+    document.body.appendChild(mini_map.element);
+    document.body.addEventListener('wheel', outside);
+    mini_map.element.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(outside).not.toHaveBeenCalled();
+    document.body.removeEventListener('wheel', outside);
+
+    // Let go, the pointer (and the wheel with it) goes through again.
     mini_map.toggle_pinned();
     expect(mini_map.element.style.pointerEvents).toBe('none');
   });
@@ -343,24 +354,28 @@ describe('create_mini_map', () => {
   });
 });
 
-describe('tissue border layer', () => {
+describe('tissue and cluster border layers', () => {
   class PathLayer {
     constructor(props) {
       this.props = props;
       this.id = props.id;
     }
   }
-  const source = fs
-    .readFileSync(
-      path.join(__dirname, '../deck-gl/layers/tissue_border_layer.js'),
-      'utf8'
-    )
-    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
-    .replace(/^export const /gm, 'const ');
-  const { make_tissue_border_layer } = new Function(
-    'PathLayer',
-    `${source}\nreturn { make_tissue_border_layer };`
-  )(PathLayer);
+  const strip = (file) =>
+    fs
+      .readFileSync(path.join(__dirname, file), 'utf8')
+      .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
+      .replace(/^export const /gm, 'const ');
+  const { make_cluster_nbhd_layer, make_tissue_border_layer, view_filter } =
+    new Function(
+      'PathLayer',
+      [
+        strip('../deck-gl/layers/cell_color.js'),
+        strip('../deck-gl/layers/tissue_border_layer.js'),
+        'return { make_cluster_nbhd_layer, make_tissue_border_layer, view_filter };',
+      ].join('\n')
+    )(PathLayer);
+
   const obs = (background, umap) => ({
     viz_background_layer: { get: () => background },
     umap_state: { get: () => umap },
@@ -370,10 +385,37 @@ describe('tissue border layer', () => {
       [0, 0],
       [1, 0],
       [1, 1],
+      [0, 0],
     ],
   ];
+  const color_dict_cluster = { 3: [10, 20, 30], 7: [200, 100, 0] };
+  // Cells shown by cluster, by cluster with clusters selected, by a gene, and
+  // by a gene within a cluster.
+  const all_cells = { cat: 'cluster', selected_cats: [], color_dict_cluster };
+  const one_cluster = { ...all_cells, selected_cats: ['3'] };
+  const one_gene = { ...all_cells, cat: 'CD24', selected_cats: ['CD24'] };
+  const gene_in_cluster = { ...one_gene, selected_cats: ['CD24', '7'] };
 
-  test('no border without an outline, or when turned off', () => {
+  test('view_filter: what of the view is filtered', () => {
+    expect(view_filter({ cats: all_cells }).filtered).toBe(false);
+    expect(view_filter({ cats: one_cluster })).toMatchObject({
+      filtered: true,
+      gene: false,
+      clusters: ['3'],
+    });
+    expect(view_filter({ cats: one_gene })).toMatchObject({
+      filtered: true,
+      gene: true,
+      clusters: [],
+    });
+    expect(view_filter({ cats: gene_in_cluster }).clusters).toEqual(['7']);
+    expect(
+      view_filter({ cats: all_cells, highlighted_cells: new Set(['a']) })
+        .filtered
+    ).toBe(true);
+  });
+
+  test('no tissue border without an outline, or when turned off', () => {
     expect(make_tissue_border_layer({})).toBeNull();
     expect(
       make_tissue_border_layer({
@@ -387,22 +429,58 @@ describe('tissue border layer', () => {
     ).toBeNull();
   });
 
-  test('white over the image background, dark otherwise; hidden in a UMAP', () => {
+  test('the tissue border shows in a filtered view only, not in a UMAP', () => {
     const tissue_border = { enabled: true, paths, token: 3 };
-    const dark = make_tissue_border_layer({
-      tissue_border,
-      obs_store: obs(true, false),
-    });
-    expect(dark.props.getColor.slice(0, 3)).toEqual([255, 255, 255]);
-    expect(dark.props.visible).toBe(true);
-    expect(dark.props.data).toBe(paths);
-    expect(dark.props.updateTriggers.getPath).toBe(3);
+    const layer = (cats, background = true, umap = false) =>
+      make_tissue_border_layer({
+        tissue_border,
+        cats,
+        obs_store: obs(background, umap),
+      });
+    expect(layer(all_cells).props.visible).toBe(false);
+    expect(layer(one_cluster).props.visible).toBe(true);
+    expect(layer(one_gene).props.visible).toBe(true);
+    expect(layer(one_gene, true, true).props.visible).toBe(false);
+    // White over the image background, dark otherwise.
+    expect(layer(one_gene).props.getColor.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(layer(one_gene, false).props.getColor[0]).toBeLessThan(100);
+    expect(layer(one_gene).props.data).toBe(paths);
+    expect(layer(one_gene).props.updateTriggers.getPath).toBe(3);
+  });
 
-    const light = make_tissue_border_layer({
-      tissue_border,
-      obs_store: obs(false, true),
-    });
-    expect(light.props.getColor[0]).toBeLessThan(100);
-    expect(light.props.visible).toBe(false);
+  test('the selected clusters are outlined in their colors', () => {
+    const tissue_border = {
+      enabled: true,
+      paths,
+      token: 1,
+      cluster_paths: new Map([
+        ['3', paths],
+        ['7', [...paths, ...paths]],
+      ]),
+    };
+    const layer = (cats) =>
+      make_cluster_nbhd_layer({
+        tissue_border,
+        cats,
+        obs_store: obs(true, false),
+      });
+    expect(make_cluster_nbhd_layer({ tissue_border: { paths } })).toBeNull();
+    expect(layer(all_cells).props.visible).toBe(false);
+
+    const one = layer(one_cluster);
+    expect(one.props.visible).toBe(true);
+    expect(one.props.data).toEqual([
+      { path: paths[0], color: [10, 20, 30, 255] },
+    ]);
+    // The same data until the selection changes.
+    expect(layer(one_cluster).props.data).toBe(one.props.data);
+
+    // A gene's expression within a cluster: that cluster's outline.
+    const within = layer(gene_in_cluster);
+    expect(within.props.data).toHaveLength(2);
+    expect(within.props.data[0].color).toEqual([200, 100, 0, 255]);
+    expect(within.props.data).not.toBe(one.props.data);
+    // A gene alone: no cluster outline.
+    expect(layer(one_gene).props.visible).toBe(false);
   });
 });

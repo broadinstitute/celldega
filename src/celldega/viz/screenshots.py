@@ -150,6 +150,7 @@ def widget_source(widget) -> dict:
         "mini_map",
         "tissue_border",
         "tissue_border_rings",
+        "cluster_nbhd_rings",
         "num_rows",
         "num_cols",
         "portrait_size_um",

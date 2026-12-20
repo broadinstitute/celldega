@@ -61,17 +61,27 @@ filtered view (one cluster, one gene) can be reasoned about spatially.
   on the scale bar pins it, and pinned, the field of view can be dragged. A
   group landscape shows every dataset's outline; a UMAP, the embedding's
   (`js/utils/mini_map.js`, `js/viz/landscape_outlines.js`).
-- [x] **Tissue border** over the cells (`tissue_border`): computed in the browser
-  from the cell centroids (`js/utils/tissue_outline.js`), or the outline passed
-  from Python (for example an alpha shape, which keeps the tissue's holes).
-- [ ] **Outlines in the DegaFiles.** A tissue outline and an alpha shape per
-  cluster of the default clustering, written at pre-processing, with a one-call
-  backfill for existing DegaFiles (it needs only the cell metadata). Cluster
-  outlines are not computed in the browser: they come from the DegaFiles or from
-  `nbhd`.
-- [ ] **Neighborhood context.** With a cluster selected (a Clustergram column or
-  tile, a bar), draw that cluster's outline lightly with the tissue border, so a
-  gene's gradient within the cluster is seen against the cluster's domain.
+- [x] **Tissue border** (`tissue_border`): an alpha shape of the whole tissue,
+  holes included, drawn over the cells of a filtered view (clusters selected, or
+  cells colored by a gene) and in the mini map. Passed from Python, else a
+  coarse outline computed in the browser from the cell centroids
+  (`js/utils/tissue_outline.js`).
+- [x] **Cell cluster neighborhoods** (`cluster_nbhd`): an alpha shape of each
+  cluster's cells. A selected cluster's neighborhood is outlined in its color,
+  also while cells are colored by a gene. Never computed in the browser.
+  `dega.nbhd.tissue_context` makes both from DegaFiles. The terms are generic
+  on purpose: the algorithm behind either can change (3D, say).
+- [ ] **Borders and neighborhoods in the DegaFiles.** Written at
+  pre-processing for the default clustering, with a one-call backfill for
+  existing DegaFiles (it needs only the cell metadata), and read by the front
+  end without an argument.
+- [ ] **A cohort's borders and neighborhoods in a `DatasetCollection`.** The
+  natural home for each dataset's tissue border and for the neighborhoods of
+  clusters shared across a cohort: one `NeighborhoodCollection` per dataset
+  (each with its own transform, so its own physical space) rather than one
+  merged table. A Landscape would take the collection and send each dataset's
+  shapes with its position. Until then a `dataset` column or a list per dataset
+  does this, and shapes that do not name their dataset are refused.
 - [ ] **Mini map and scale bar in SNAP images** when the mini map is pinned.
 - [ ] **A Yearbook mini map**: the portraits of the page as rectangles on one
   tissue outline.

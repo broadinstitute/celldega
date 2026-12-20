@@ -214,21 +214,52 @@ def _grid_shape(shape, count: int, what: str, name: str = "grid") -> list[int]:
     return [rows, cols]
 
 
-def _tissue_border_rings(border, transforms, tolerance: float = 2.0) -> list[dict]:
-    """A Landscape's ``tissue_border`` geometry as rings in image coordinates.
+def _border_rings(
+    border,
+    transforms,
+    tolerance: float = 2.0,
+    *,
+    by_cat: bool = False,
+    option: str = "tissue_border",
+    dataset: int | None = None,
+) -> list[dict]:
+    """A Landscape's ``tissue_border`` or ``cluster_nbhd`` geometry as rings in
+    image coordinates.
 
     Args:
         border: A GeoDataFrame, a GeoSeries, a shapely geometry, or an object
-            exposing ``to_geodataframe()``: the tissue's outline in microns, as
-            ``nbhd`` is. With several datasets, a ``dataset`` column gives each
-            row's dataset as its position in ``base_url`` (the first by default).
+            exposing ``to_geodataframe()``: outlines in microns, as ``nbhd`` is.
+            With several datasets, each outline is in its own dataset's microns:
+            a ``dataset`` column gives each row's dataset as its position in
+            ``base_url``, or ``border`` is a list with one entry per dataset.
+            Outlines that do not say which dataset they are in are refused, so
+            that one dataset's are never drawn over another.
         transforms: The Landscape's micron-to-image transforms.
         tolerance: How far, in image pixels, an outline is simplified.
+        by_cat: Keep each row's category (its ``cat`` column, else its index):
+            the outlines of clusters.
+        option: The Landscape argument, for error messages.
+        dataset: The dataset every row is in (an entry of a list).
 
     Returns:
         list of dict: ``[{"dataset": position, "rings": [[[x, y], ...], ...]}]``,
-        a polygon's holes as rings of their own.
+        a polygon's holes as rings of their own; with ``by_cat``, one per
+        category of each dataset, with its ``"cat"``.
     """
+    if isinstance(border, list | tuple):
+        if len(border) != len(transforms):
+            raise ValueError(
+                f"{option} as a list needs one entry per dataset "
+                f"({len(transforms)}), in the order of base_url; it has {len(border)}."
+            )
+        return [
+            item
+            for index, entry in enumerate(border)
+            if entry is not None
+            for item in _border_rings(
+                entry, transforms, tolerance, by_cat=by_cat, option=option, dataset=index
+            )
+        ]
     if isinstance(border, gpd.GeoDataFrame):
         gdf = border
     elif isinstance(border, gpd.GeoSeries):
@@ -239,8 +270,8 @@ def _tissue_border_rings(border, transforms, tolerance: float = 2.0) -> list[dic
         gdf = _nbhd_geometry(border)
     if gdf is None:
         raise TypeError(
-            "tissue_border must be True, False, or the tissue's outline as a GeoDataFrame, "
-            "a GeoSeries or a shapely geometry"
+            f"{option} must be outlines as a GeoDataFrame, a GeoSeries or a shapely geometry"
+            + (", or True or False" if option == "tissue_border" else "")
         )
 
     def rings_of(geom) -> list:
@@ -263,20 +294,36 @@ def _tissue_border_rings(border, transforms, tolerance: float = 2.0) -> list[dic
                 rings.append(coords.tolist())
         return rings
 
-    datasets = (
-        pd.to_numeric(gdf["dataset"], errors="coerce").fillna(0).astype(int).to_numpy()
-        if "dataset" in gdf and len(transforms) > 1
-        else np.zeros(len(gdf), dtype=int)
-    )
-    by_dataset: dict[int, list] = {}
-    for geom, index in zip(gdf.geometry, datasets, strict=True):
+    if dataset is not None:
+        datasets = np.full(len(gdf), dataset, dtype=int)
+    elif len(transforms) > 1:
+        if "dataset" not in gdf:
+            raise ValueError(
+                f"{option}: with several datasets, say which dataset each outline is in "
+                "(a 'dataset' column with its position in base_url, or a list with one "
+                "entry per dataset). Each dataset has its own physical space."
+            )
+        datasets = pd.to_numeric(gdf["dataset"], errors="raise").astype(int).to_numpy()
+        if ((datasets < 0) | (datasets >= len(transforms))).any():
+            raise ValueError(f"{option}: 'dataset' must be a position in base_url.")
+    else:
+        datasets = np.zeros(len(gdf), dtype=int)
+    cats = [""] * len(gdf)
+    if by_cat:
+        cats = (gdf["cat"] if "cat" in gdf else gdf.index.to_series()).astype(str).to_list()
+    grouped: dict[tuple[int, str], list] = {}
+    for geom, index, cat in zip(gdf.geometry, datasets, cats, strict=True):
         if geom is None:
             continue
         a, b, tx = transforms.matrix(int(index))[0]
         c, d, ty = transforms.matrix(int(index))[1]
         placed = affine_transform(geom, [a, b, c, d, tx, ty]).simplify(tolerance)
-        by_dataset.setdefault(int(index), []).extend(rings_of(placed))
-    return [{"dataset": index, "rings": rings} for index, rings in by_dataset.items() if rings]
+        grouped.setdefault((int(index), cat), []).extend(rings_of(placed))
+    return [
+        {"dataset": index, "rings": rings, **({"cat": cat} if by_cat else {})}
+        for (index, cat), rings in grouped.items()
+        if rings
+    ]
 
 
 def _landscape_grid(grid, technology, n_datasets: int) -> list[int]:
@@ -1623,17 +1670,25 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             on the scale bar keeps it; ``"on"`` keeps it from the start;
             ``"off"`` never shows it. Pinned, its field of view can be dragged.
             Default: ``"auto"``.
-        tissue_border (bool or GeoDataFrame, optional): Draw a thin outline of
-            the tissue (of each dataset's, with ``grid``) over the cells: white
-            over the image background, dark otherwise. It gives context to a
-            filtered view (one cluster's cells, one gene's expression). ``True``
-            computes a coarse outline from the cell centroids in the browser;
-            ``False`` draws none. Or pass the outline itself, in microns as
-            ``nbhd`` is (a GeoDataFrame, GeoSeries or shapely geometry, such as
-            ``dega.nbhd.alpha_shape(adata.obsm["spatial"], 100)``): holes are
-            kept, and the mini map shows the same outline. With several
-            datasets, a ``dataset`` column gives each row's position in
-            ``base_url``. Default: True.
+        tissue_border (bool or GeoDataFrame, optional): A thin outline of the
+            tissue (of each dataset's, with ``grid``) over the cells of a
+            filtered view: when clusters are selected, or cells are colored by a
+            gene's expression. It shows where the tissue ends; white over the
+            image background, dark otherwise. ``True`` computes a coarse outline
+            from the cell centroids in the browser; ``False`` draws none. Or
+            pass the outline itself, in microns as ``nbhd`` is (a GeoDataFrame,
+            GeoSeries or shapely geometry, such as the first result of
+            ``dega.nbhd.tissue_context``): holes are kept, and the mini map
+            shows the same outline. With several datasets, a ``dataset`` column
+            gives each row's position in ``base_url``. Default: True.
+        cluster_nbhd (GeoDataFrame, optional): Each cluster's outline, in
+            microns, with the cluster's name in a ``cat`` column (and a
+            ``dataset`` column with several datasets): the second result of
+            ``dega.nbhd.tissue_context``, or ``alpha_shape_cell_clusters``
+            filtered to one ``inv_alpha``. The outlines of the selected clusters
+            are drawn in their colors, also while cells are colored by a gene,
+            so that expression within a cluster is seen against the cluster's
+            domain. Names are matched to the categories of the attribute shown.
         dataset_name (str, optional): The name of the dataset to visualize. This
             will show up in the user interface bar.
         cell_name_prefix (bool, optional): If True, ``adata.obs_names`` are
@@ -1710,6 +1765,8 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     tissue_border = traitlets.Bool(True).tag(sync=True)
     # Outlines given as tissue_border: [{"dataset", "rings"}], in image coordinates.
     tissue_border_rings = traitlets.List([]).tag(sync=True)
+    # Outlines given as cluster_nbhd: [{"dataset", "cat", "rings"}].
+    cluster_nbhd_rings = traitlets.List([]).tag(sync=True)
 
     # All neighborhoods, with a `space` column and full coordinate_space metadata.
     nbhd = traitlets.Instance(gpd.GeoDataFrame, allow_none=True)
@@ -2056,6 +2113,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         image_scale = kwargs.pop("image_scale", None)
         nbhd_edit = kwargs.pop("nbhd_edit", False)
         tissue_border = kwargs.pop("tissue_border", True)
+        cluster_nbhd = kwargs.pop("cluster_nbhd", None)
         use_adata_3d_centroids = kwargs.get("use_adata_3d_centroids", True)
         z_key = kwargs.pop("z_key", "Z")
         meta_cluster_df = None
@@ -2297,8 +2355,12 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         if tissue_border is None or isinstance(tissue_border, bool | np.bool_):
             kwargs["tissue_border"] = tissue_border is None or bool(tissue_border)
         else:
-            kwargs["tissue_border_rings"] = _tissue_border_rings(tissue_border, self._transforms)
+            kwargs["tissue_border_rings"] = _border_rings(tissue_border, self._transforms)
             kwargs["tissue_border"] = True
+        if cluster_nbhd is not None:
+            kwargs["cluster_nbhd_rings"] = _border_rings(
+                cluster_nbhd, self._transforms, by_cat=True, option="cluster_nbhd"
+            )
 
         nbhd_geojson = None
         gates = kwargs.get("gates") or {}

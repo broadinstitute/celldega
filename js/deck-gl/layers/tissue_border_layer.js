@@ -1,24 +1,51 @@
 /**
- * The tissue border: a thin outline of the tissue (of each tissue of a group
- * landscape) drawn over the cells, so that a gene's expression or a cluster's
- * cells are seen against where the tissue ends. The outline is the mini map's
- * (viz/landscape_outlines.js), kept in `viz_state.tissue_border`.
+ * Context for a filtered view: the tissue border, a thin outline of the
+ * tissue (of each tissue of a group landscape), and the cluster border, the
+ * outline of each selected cluster in its color. Drawn over the cells when
+ * clusters are selected or cells are colored by a gene's expression, so that
+ * what is shown is seen against where the tissue ends and where the cluster
+ * is. The outlines are kept in `viz_state.tissue_border`
+ * (viz/landscape_outlines.js).
  */
 import { PathLayer } from 'deck.gl';
+
+import { getVizCellColorContext, is_cluster_color_mode } from './cell_color';
 
 const ON_DARK = [255, 255, 255, 220];
 const ON_LIGHT = [40, 40, 40, 200];
 const BORDER_WIDTH_PX = 1.25;
+const CLUSTER_WIDTH_PX = 1.75;
 
 /** White over the black image background, dark otherwise. */
 export const tissue_border_color = (viz_state) =>
   viz_state?.obs_store?.viz_background_layer?.get?.() ? ON_DARK : ON_LIGHT;
 
 /**
- * The layer, or null with no border to draw. Made again for each layer list
- * (its data is the same array until the outline changes, so deck.gl keeps its
- * buffers). Hidden in a UMAP, where the tissue has no place. Each path ends
- * where it starts, which is how deck.gl knows a path is closed.
+ * What of the view is filtered: `gene` (cells colored by expression),
+ * `clusters` (the selected clusters' names) and `cells` (cells picked by
+ * name). `filtered` when any is.
+ */
+export const view_filter = (viz_state) => {
+  const context = getVizCellColorContext(viz_state);
+  const gene = !is_cluster_color_mode(viz_state.cats || {});
+  const clusters = (context.clusterFilter || []).map(String);
+  const cells = Boolean(context.hasHighlights);
+  return {
+    gene,
+    clusters,
+    cells,
+    filtered: gene || cells || clusters.length > 0,
+    colors: context.colorDict || {},
+  };
+};
+
+const in_tissue_view = (viz_state) => !viz_state.obs_store?.umap_state?.get?.();
+
+/**
+ * The tissue border, or null with none to draw. Made again for each layer
+ * list (its data is the same array until the outline changes, so deck.gl
+ * keeps its buffers). Shown in a filtered view of the tissue (not in a UMAP).
+ * Each path ends where it starts, which is how deck.gl knows a path is closed.
  */
 export const make_tissue_border_layer = (viz_state) => {
   const border = viz_state?.tissue_border;
@@ -32,7 +59,44 @@ export const make_tissue_border_layer = (viz_state) => {
     widthUnits: 'pixels',
     jointRounded: true,
     pickable: false,
-    visible: !viz_state.obs_store?.umap_state?.get?.(),
+    visible: in_tissue_view(viz_state) && view_filter(viz_state).filtered,
     updateTriggers: { getPath: border.token },
+  });
+};
+
+/**
+ * The outlines of the selected clusters, each in its cluster's color, or null
+ * when no outlines were given (`cluster_nbhd`).
+ */
+export const make_cluster_nbhd_layer = (viz_state) => {
+  const border = viz_state?.tissue_border;
+  if (!border?.cluster_paths?.size) return null;
+  const { clusters, colors } = view_filter(viz_state);
+  const shown = clusters.filter((cat) => border.cluster_paths.has(cat));
+  const key = [
+    border.token,
+    ...shown.map((cat) => `${cat}:${colors[cat] || ''}`),
+  ].join('|');
+  // The same array until the selection or the outlines change.
+  if (border.cluster_key !== key) {
+    border.cluster_key = key;
+    border.cluster_data = shown.flatMap((cat) => {
+      const [r = 0, g = 0, b = 0] = colors[cat] || [];
+      return border.cluster_paths
+        .get(cat)
+        .map((path) => ({ path, color: [r, g, b, 255] }));
+    });
+  }
+  return new PathLayer({
+    id: 'cluster-nbhd-layer',
+    data: border.cluster_data,
+    getPath: (d) => d.path,
+    getColor: (d) => d.color,
+    getWidth: CLUSTER_WIDTH_PX,
+    widthUnits: 'pixels',
+    jointRounded: true,
+    pickable: false,
+    visible: in_tissue_view(viz_state) && shown.length > 0,
+    updateTriggers: { getPath: key, getColor: key },
   });
 };

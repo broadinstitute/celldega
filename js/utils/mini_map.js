@@ -322,9 +322,20 @@ export const create_mini_map = ({
     };
     element.addEventListener('pointerup', end_drag);
     element.addEventListener('pointercancel', end_drag);
-    // The view under the mini map does not zoom or select through it.
-    ['click', 'dblclick', 'wheel'].forEach((type) =>
+    // The view under the mini map does not select through it.
+    ['click', 'dblclick'].forEach((type) =>
       element.addEventListener(type, (event) => event.stopPropagation())
+    );
+    // Pinned, scrolling over the mini map does nothing: the view does not
+    // zoom and the page does not scroll. (While it only lingers the pointer
+    // goes through, so zooming right above the scale bar still works.)
+    element.addEventListener(
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      { passive: false }
     );
   }
 

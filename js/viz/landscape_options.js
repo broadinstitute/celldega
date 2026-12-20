@@ -8,6 +8,7 @@ export const LANDSCAPE_DEFAULTS = {
   cell_attr: ['leiden'],
   cell_clusters: {},
   cell_name_prefix: false,
+  cluster_nbhd_rings: [],
   centroids_url: '',
   cluster_attr: 'leiden',
   creds: {},

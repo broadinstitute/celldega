@@ -15,13 +15,20 @@ All notable changes to Celldega are documented here. This project follows
   view. A group landscape shows every dataset's outline, and a UMAP the
   embedding's. `mini_map="on"` keeps it from the start and `mini_map="off"`
   turns it off.
-- **Tissue border.** A thin outline of the tissue over the cells (white over
-  the image background, dark otherwise), so that one cluster's cells or one
-  gene's expression are seen against where the tissue ends. By default the
-  outline is computed in the browser from the cell centroids; pass
-  `tissue_border=` an outline of your own (a GeoDataFrame or shapely geometry
-  in microns, such as an alpha shape) to keep the tissue's holes, or `False`
-  to draw none. The mini map shows the same outline.
+- **Tissue border and cell cluster neighborhoods.** Context for a filtered
+  view: when clusters are selected or cells are colored by a gene's
+  expression, a Landscape draws a thin outline of the tissue (white over the
+  image background, dark otherwise), and outlines the selected clusters'
+  neighborhoods in their colors. A gene's expression within a cluster is then
+  seen against where the cluster and the tissue are. `dega.nbhd.tissue_context`
+  makes both from DegaFiles as alpha shapes (the tissue's holes included), for
+  one dataset or the datasets of a group landscape; pass them as
+  `tissue_border=` and `cluster_nbhd=`. Without them the tissue border is a
+  coarse outline computed in the browser from the cell centroids;
+  `tissue_border=False` draws none. The mini map shows the same tissue border.
+  Outlines of several datasets must say which dataset each is in (a `dataset`
+  column, or a list with one entry per dataset), so that one dataset's are
+  never drawn over another's.
 
 ### Documentation
 

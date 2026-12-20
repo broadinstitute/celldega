@@ -1482,6 +1482,7 @@ export const landscape_ist = async (
     mini_map: model_option('mini_map'),
     tissue_border: model_option('tissue_border'),
     tissue_border_rings: model_option('tissue_border_rings'),
+    cluster_nbhd_rings: model_option('cluster_nbhd_rings'),
     // The mini map's field of view was dragged.
     move_view: (target, done) => {
       if (done) landscape.apply_state({ view: { target } });

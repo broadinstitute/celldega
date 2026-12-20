@@ -116,41 +116,85 @@ const view_kind = (viz_state) =>
   viz_state.obs_store?.landscape_view?.get?.() ?? 'spatial';
 
 /**
- * The tissues outlined, in the coordinates the camera is in:
- * `[{rings, focused}]`.
+ * Where each dataset is drawn: `[{index, focused, entry, point}]`, `point`
+ * taking the dataset's own coordinates to the camera's.
  */
-export const tissue_regions = (viz_state) => {
+const dataset_placements = (viz_state) => {
+  const focused_point = viz_state.rotation?.hasRotation
+    ? (x, y) => rotate_point(x, y, viz_state.rotation)
+    : (x, y) => [x, y];
+  const active = active_index(viz_state);
   const grid = viz_state.dataset_grid;
   if (!grid || grid.stacked) {
-    return [{ rings: focused_rings(viz_state), focused: true }];
+    return [
+      { index: active, focused: true, entry: null, point: focused_point },
+    ];
   }
-  const active = active_index(viz_state);
   const angle = viz_state.rotation?.angleRadians ?? 0;
   return grid.entries
     .filter((entry) => entry.dimensions)
     .map((entry) => {
       if (entry.index === active) {
-        return { rings: focused_rings(viz_state), focused: true };
+        return { index: active, focused: true, entry, point: focused_point };
       }
       const m = dataset_matrix(grid, entry, angle);
-      const rings =
-        viz_state.given_outlines?.get(entry.index) ||
-        local_outline(
-          viz_state,
-          entry.cells?.positions,
-          entry.cells?.size || 2,
-          entry.cells?.count || 0,
-          tissue_bin(viz_state),
-          entry.dimensions
-        );
       return {
-        rings: map_rings(rings, (x, y) => [
+        index: entry.index,
+        focused: false,
+        entry,
+        point: (x, y) => [
           m[0] * x + m[4] * y + m[12],
           m[1] * x + m[5] * y + m[13],
-        ]),
-        focused: false,
+        ],
       };
     });
+};
+
+/**
+ * The tissues outlined, in the coordinates the camera is in:
+ * `[{rings, focused}]`.
+ */
+export const tissue_regions = (viz_state) =>
+  dataset_placements(viz_state).map(({ focused, entry, point }) => {
+    if (focused) return { rings: focused_rings(viz_state), focused: true };
+    const rings =
+      viz_state.given_outlines?.get(entry.index) ||
+      local_outline(
+        viz_state,
+        entry.cells?.positions,
+        entry.cells?.size || 2,
+        entry.cells?.count || 0,
+        tissue_bin(viz_state),
+        entry.dimensions
+      );
+    return { rings: map_rings(rings, point), focused: false };
+  });
+
+/**
+ * The cluster outlines given (`cluster_nbhd_rings`:
+ * `[{dataset, cat, rings}]`, in each dataset's image coordinates) as closed
+ * paths in the camera's coordinates, by cluster name.
+ */
+export const cluster_paths = (viz_state) => {
+  const paths = new Map();
+  const given = viz_state.given_cluster_outlines || [];
+  if (given.length === 0) return paths;
+  const points = new Map(
+    dataset_placements(viz_state).map(({ index, point }) => [index, point])
+  );
+  given.forEach(({ dataset, cat, rings }) => {
+    const point = points.get(Number(dataset) || 0);
+    if (!point) return;
+    const name = String(cat);
+    const closed = (rings || [])
+      .filter((ring) => ring?.length >= 3)
+      .map((ring) => {
+        const placed = ring.map(([x, y]) => point(x, y));
+        return [...placed, placed[0]];
+      });
+    paths.set(name, [...(paths.get(name) || []), ...closed]);
+  });
+  return paths;
 };
 
 /** A UMAP's outline: the islands of the embedding. */
@@ -206,6 +250,8 @@ const same_key = (a, b) =>
  * @param {boolean} [options.tissue_border] - Draw the border over the cells.
  * @param {object[]} [options.tissue_border_rings] - Outlines given for the
  *   datasets (`given_outlines`), used in place of the computed ones.
+ * @param {object[]} [options.cluster_nbhd_rings] - Each cluster's outline
+ *   (`cluster_paths`), drawn while the cluster is selected.
  * @param {(target: number[], done: boolean) => void} [options.move_view] -
  *   Move the camera to `target`; `done` ends the move (what the view shows
  *   then loads).
@@ -219,6 +265,7 @@ export const ini_landscape_outlines = (
     mini_map: mode = 'auto',
     tissue_border = true,
     tissue_border_rings = [],
+    cluster_nbhd_rings = [],
     move_view = null,
     redraw = () => {},
   } = {}
@@ -226,7 +273,16 @@ export const ini_landscape_outlines = (
   if (!has_tissue_outlines(viz_state)) return null;
 
   viz_state.given_outlines = given_outlines(tissue_border_rings);
-  const border = { enabled: tissue_border !== false, paths: [], token: 0 };
+  viz_state.given_cluster_outlines = Array.isArray(cluster_nbhd_rings)
+    ? cluster_nbhd_rings
+    : [];
+  const border = {
+    enabled: tissue_border !== false,
+    paths: [],
+    // The given cluster outlines, by cluster name (cluster_paths).
+    cluster_paths: new Map(),
+    token: 0,
+  };
   viz_state.tissue_border = border;
 
   const mini_map =
@@ -250,11 +306,14 @@ export const ini_landscape_outlines = (
     if (kind === 'spatial') regions = tissue_regions(viz_state);
     else if (kind === 'umap') regions = umap_regions(viz_state);
     mini_map?.set_regions(regions);
-    if (kind === 'spatial' && border.enabled) {
+    if (kind === 'spatial') {
       // Closed: each ends where it starts (see tissue_border_layer.js).
-      border.paths = regions.flatMap((region) =>
-        region.rings.map((ring) => [...ring, ring[0]])
-      );
+      border.paths = border.enabled
+        ? regions.flatMap((region) =>
+            region.rings.map((ring) => [...ring, ring[0]])
+          )
+        : [];
+      border.cluster_paths = cluster_paths(viz_state);
       border.token += 1;
     }
     return true;
@@ -263,6 +322,7 @@ export const ini_landscape_outlines = (
   // until the mini map first shows.
   const needed = () =>
     border.enabled ||
+    viz_state.given_cluster_outlines.length > 0 ||
     Boolean(mini_map && (mini_map.is_shown() || mini_map.is_pinned()));
 
   const place_view = (view) => {
@@ -316,7 +376,7 @@ export const ini_landscape_outlines = (
     },
     /** As `refresh`, then draw the layers again if the border changed. */
     refresh_and_redraw: () => {
-      if (viz_state.outlines.refresh() && border.enabled) redraw();
+      if (viz_state.outlines.refresh()) redraw();
     },
     /** Spatial, UMAP or XY: the mini map follows, the border is the tissue's. */
     view_kind_changed: () => {

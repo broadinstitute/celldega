@@ -8,7 +8,7 @@ Three Xenium sections of human colorectal cancer, from three patients (P1, P2 an
 2. a **Clustergram** of the clusters' marker genes, with a bar that tells the clusters found in one patient from those found in all three,
 3. an **Enrich** widget for gene-set enrichment of the genes you select.
 
-Click a cluster in the Clustergram and its cells light up in all three sections; click a gene and every section is colored by it on one scale.
+Click a cluster in the Clustergram and its cells light up in all three sections; click a gene and every section is colored by it on one scale. Each section's **tissue border** is drawn around such a filtered view, so the cells shown are seen against where the tissue is, and a **mini map** shows where the view is in the cohort.
 
 **Data** (all public):
 
@@ -30,12 +30,13 @@ import anndata as ad
 import celldega as dega
 import pandas as pd
 
-# Group landscapes (the Landscape's `grid`) need Celldega 0.30.0 or newer.
+# Group landscapes (the Landscape's `grid`) need Celldega 0.30.0 or newer; the
+# tissue borders, the cluster neighborhoods and the mini map need 0.31.0.
 installed = tuple(int(x) for x in re.findall(r"\d+", version("celldega"))[:3])
-if installed < (0, 30, 0):
+if installed < (0, 31, 0):
     raise RuntimeError(
-        f"This notebook needs celldega>=0.30.0 but {version('celldega')} is installed. "
-        'Run: pip install -U "celldega>=0.30.0", then restart the kernel.'
+        f"This notebook needs celldega>=0.31.0 but {version('celldega')} is installed. "
+        'Run: pip install -U "celldega>=0.31.0", then restart the kernel.'
     )
 
 # The sections of the cohort. Each name replaces {dataset} in COHORT to give
@@ -144,15 +145,43 @@ print(f"{matrix.to_df().shape[1]} clusters x {matrix.to_df().shape[0]} genes")
 18 clusters x 422 genes
 ```
 
+## Tissue borders and cluster neighborhoods
+
+A filtered view shows only some of the cells (one cluster's, or those that express a gene), which makes it hard to tell where they are in the tissue. `dega.nbhd.tissue_context` makes two sets of outlines that the Landscape draws as context, as alpha shapes in microns:
+
+- the **tissue border** of each section, holes included, drawn in a filtered view and in the mini map,
+- the **neighborhood** of each cluster in each section (where its cells are), drawn while a gene's expression is shown within that cluster.
+
+The cohort AnnData has no cell coordinates, so they are read from each section's DegaFiles (`base_url`, in the order of `SECTIONS`), and `datasets` gives the prefixes that match the AnnData's cells to them. This takes about half a minute.
+
+A cluster whose cells in a section are too few or too scattered to outline gets no neighborhood there. Here that is five of the 54: clusters of one patient (0, 4 and 9) that have only stray cells in another section.
+
+```python
+tissue_border, cluster_nbhd = dega.nbhd.tissue_context(
+    adata,
+    cat=CLUSTERS,
+    base_url=[COHORT.format(dataset=name) for name in SECTIONS],
+    datasets=SECTIONS,
+)
+
+print(f"{len(tissue_border)} tissue borders, {len(cluster_nbhd)} cluster neighborhoods")
+```
+
+```text
+3 tissue borders, 49 cluster neighborhoods
+```
+
 ## The linked view
 
-The **group landscape** is a Landscape given several datasets and a `grid`: here one row of three sections. The AnnData colors all three by the shared clusters. `spatial_clustergram` links it to the Clustergram, and `enrich=True` adds an Enrich widget.
+The **group landscape** is a Landscape given several datasets and a `grid`: here one row of three sections. The AnnData colors all three by the shared clusters, and `tissue_border` and `cluster_nbhd` give it the outlines made above. `spatial_clustergram` links it to the Clustergram, and `enrich=True` adds an Enrich widget.
 
 Things to try:
 
-- **Click a cluster** (a column label) to show only its cells, in all three sections at once. Its top marker genes go to Enrich, which looks them up in the CellMarker library to suggest a cell type. Try a cluster marked P1, P2 or P5 in the `found_in` bar, then a shared one. Click the label again to clear.
+- **Click a cluster** (a column label) to show only its cells, in all three sections at once, inside each section's tissue border. Its top marker genes go to Enrich, which looks them up in the CellMarker library to suggest a cell type. Try a cluster marked P1, P2 or P5 in the `found_in` bar, then a shared one. Click the label again to clear.
 - **Click a gene** (a row label) to color the cells of every section by its expression, on one scale. Try *CEACAM5*, which is high in the epithelium of all three sections.
+- **Click a tile** (a gene in a cluster) to show the gene's expression in that cluster's cells only. The cluster's neighborhood is outlined in the cluster's color, inside the tissue border, so the expression is seen against where the cluster is. Try *MS4A1* in cluster 11, the B cells: dense patches in P1 and P5, scattered in P2. Click the tile again to go back to the default view.
 - **Zoom in on a section**, or click one of its cells, to bring it into focus. The section in focus loads its transcripts and cell boundaries, and the bars under **CELL** count its cells.
+- **Pan or zoom** to see the **mini map** above the scale bar: the outlines of the three sections, and the field of view in blue. With the view on one section, the mini map shows that section alone. Click the scale bar to keep the mini map, then drag the field of view (or click in the mini map) to move the view.
 - **Select a branch of the row dendrogram** to send its genes to Enrich, and choose another gene-set library there.
 - Move the **DIM** slider to show more or fewer top marker genes per cluster (it starts at 5), up to every gene.
 
@@ -164,6 +193,8 @@ landscape = dega.viz.Landscape(
     adata=adata,
     cell_name_prefix=True,
     cluster_attr=CLUSTERS,
+    tissue_border=tissue_border,
+    cluster_nbhd=cluster_nbhd,
     grid=(1, len(SECTIONS)),
     dataset_name="Colorectal cancer cohort — shared clusters",
     height=450,
@@ -194,8 +225,9 @@ What the AnnData needs:
 - **One row per cell of every dataset**, named `<dataset>_<cell>`, where `<cell>` is the cell's name in its DegaFiles (for Xenium, the `cell_id`). `sc.concat` after renaming each dataset's cells does this; see the code at the end.
 - **`obs[CLUSTERS]`**, computed on the cells of all datasets together so that a value means the same thing in each.
 - **`obs["dataset"]`** for the table of shared clusters, and log-normalized expression in `X` for the marker genes. The Landscape itself reads expression from the DegaFiles, not from the AnnData.
+- **No cell coordinates**: `tissue_context` reads them from the DegaFiles. An AnnData that has them in `obsm["spatial"]`, in microns, can be used alone: `dega.nbhd.tissue_context(adata, cat=CLUSTERS, dataset_key="dataset", datasets=SECTIONS)`.
 
-Other choices: `grid=(rows, cols)` lays the datasets out (`grid=True` makes the grid as square as fits), a [Yearbook](https://broadinstitute.github.io/celldega/visualizations/yearbook/#portraits-of-datasets) gives each dataset a portrait of its own, and the [Landscape guide](https://broadinstitute.github.io/celldega/visualizations/landscape/#several-datasets-in-one-view) describes group landscapes.
+Other choices: `grid=(rows, cols)` lays the datasets out (`grid=True` makes the grid as square as fits), `mini_map="on"` shows the mini map from the start (`"off"` never shows it), `tissue_border=False` draws no tissue border, a [Yearbook](https://broadinstitute.github.io/celldega/visualizations/yearbook/#portraits-of-datasets) gives each dataset a portrait of its own, and the [Landscape guide](https://broadinstitute.github.io/celldega/visualizations/landscape/#several-datasets-in-one-view) describes group landscapes.
 
 ## How the AnnData was made
 

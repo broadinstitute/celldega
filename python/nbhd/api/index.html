@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../../assets/img/celldega_logo_32x32_transparent.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
     
     
       
@@ -27,7 +27,7 @@
       
     
     
-      <link rel="stylesheet" href="../../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.484c7ddc.min.css">
       
       
 
@@ -2450,6 +2450,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.nbhd.tissue_border" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tissue_border
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.nbhd.tissue_context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tissue_context
+      
+    </span>
+  </a>
   
 </li>
       
@@ -6302,6 +6324,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#celldega.nbhd.tissue_border" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tissue_border
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#celldega.nbhd.tissue_context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tissue_context
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6542,6 +6586,9 @@ neighborhoods). <code>find_regions</code> finds where a set of cells gathers (fo
 the B and T cells of an aggregate, or the endothelial cells of a vessel) and
 returns those regions as neighborhoods. <code>NeighborhoodCollection</code> stores a set
 of neighborhoods with their geometry and these summaries.</p>
+<p><code>tissue_context</code> (and <code>tissue_border</code>) make, from an AnnData or DegaFiles,
+the alpha shapes a <code>Landscape</code> draws as context in a filtered view: the
+tissue border and the cell cluster neighborhoods.</p>
 
 
 
@@ -8985,6 +9032,458 @@ z : float
 
 </div>
 
+<div class="doc doc-object doc-function">
+
+
+<h2 id="celldega.nbhd.tissue_border" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">tissue_border</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">inv_alpha</span><span class="o">=</span><span class="mi">75</span><span class="p">,</span> <span class="n">thin</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The outline of a set of cells: their alpha shape, holes included.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>points</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Cell coordinates, <code>(n, 2)</code>, in microns.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>inv_alpha</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The alpha shape's coarseness, in microns: gaps and holes
+narrower than about this are closed. Default: 75.</p>
+              </div>
+            </td>
+            <td>
+                  <code>75</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>thin</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Keep one cell per bin of this size before computing the shape,
+which is much faster on a whole tissue and changes the shape
+little. Default: a fifth of <code>inv_alpha</code>; 0 keeps every cell.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+<th>Name</th>          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+<td><code>MultiPolygon</code></td>            <td>
+                  <code><span title="shapely.geometry.MultiPolygon">MultiPolygon</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The outline (empty when none could be computed). Pass it</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="shapely.geometry.MultiPolygon">MultiPolygon</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>to <code>Landscape(tissue_border=...)</code>, which draws it over the cells of a</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="shapely.geometry.MultiPolygon">MultiPolygon</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>filtered view and in the mini map.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>outline = dega.nbhd.tissue_border(adata.obsm["spatial"])
+dega.viz.Landscape(base_url=url, adata=adata, tissue_border=outline)
+</code></pre>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="celldega.nbhd.tissue_context" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">tissue_context</span><span class="p">(</span><span class="n">adata</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">cat</span><span class="o">=</span><span class="s1">'leiden'</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dataset_key</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">datasets</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">spatial_key</span><span class="o">=</span><span class="s1">'spatial'</span><span class="p">,</span> <span class="n">inv_alpha</span><span class="o">=</span><span class="mi">75</span><span class="p">,</span> <span class="n">cluster_inv_alpha</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">min_cells</span><span class="o">=</span><span class="mi">25</span><span class="p">)</span></code>
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The tissue border and the cell cluster neighborhoods of one or more datasets.</p>
+<p>Both are alpha shapes in microns: the tissue border of all of a dataset's
+cells (holes included), and a neighborhood for each cluster's cells. A
+Landscape draws them as context for a filtered view: the tissue border when
+clusters are selected or cells are colored by a gene, and a cluster's
+neighborhood while a gene's expression is shown within that cluster, so the
+expression is seen against where the cluster and the tissue are.</p>
+<p>Cells come from the AnnData when it has coordinates
+(<code>obsm[spatial_key]</code>, in microns), else from DegaFiles (<code>base_url</code>).</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>adata</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>An AnnData (or MuData) with clusters in <code>obs[cat]</code>, or a list
+of them, one per dataset in the order of the Landscape's
+<code>base_url</code>. Optional when <code>base_url</code> is given.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cat</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The <code>obs</code> column of clusters (cell types, niches) to make
+neighborhoods of. Default: <code>"leiden"</code>. Without the column (or
+<code>None</code>), DegaFiles' own clusters are used when <code>base_url</code> is
+given; otherwise no neighborhoods are made.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;leiden&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>base_url</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | <span title="collections.abc.Sequence">Sequence</span>[<span title="str">str</span>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A dataset's DegaFiles (a folder or URL), or a list of them:
+where cell coordinates are read when <code>adata</code> has none, or there
+is no <code>adata</code>. Cells are matched to <code>adata</code> by name.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>dataset_key</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>For one AnnData holding several datasets with coordinates:
+the <code>obs</code> column naming each cell's dataset.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>datasets</code>
+            </td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="str">str</span>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The datasets' names, in the order of the Landscape's
+<code>base_url</code>: the values of <code>dataset_key</code> (default: in their
+categorical order), or, with <code>base_url</code>, the prefixes of cells
+named <code>&lt;dataset&gt;_&lt;cell&gt;</code> in <code>adata</code> (a Landscape's
+<code>cell_name_prefix=True</code>).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>spatial_key</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Key of the cell coordinates in <code>obsm</code>. Default: <code>"spatial"</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;spatial&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>inv_alpha</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The tissue border's coarseness, in microns: gaps and holes
+narrower than about this are closed. Default: 75.</p>
+              </div>
+            </td>
+            <td>
+                  <code>75</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cluster_inv_alpha</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The neighborhoods' coarseness, in microns: at most
+<code>inv_alpha</code>, so that a neighborhood is never coarser than the
+tissue border. Default: <code>inv_alpha</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>min_cells</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Clusters with fewer cells in a dataset get no neighborhood.
+Default: 25.</p>
+              </div>
+            </td>
+            <td>
+                  <code>25</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>tuple of GeoDataFrame: <code>(tissue_border, cluster_nbhd)</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="geopandas.GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>tissue_border</code> has one row per dataset (<code>dataset</code>, <code>geometry</code>);</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="geopandas.GeoDataFrame">GeoDataFrame</span>, <span title="geopandas.GeoDataFrame">GeoDataFrame</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>cluster_nbhd</code> one row per cluster of each dataset (<code>dataset</code>,</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="geopandas.GeoDataFrame">GeoDataFrame</span>, <span title="geopandas.GeoDataFrame">GeoDataFrame</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>cat</code>, <code>inv_alpha</code>, <code>geometry</code>), empty without clusters.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="geopandas.GeoDataFrame">GeoDataFrame</span>, <span title="geopandas.GeoDataFrame">GeoDataFrame</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>dataset</code> is the dataset's position, so that each shape stays in its</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="geopandas.GeoDataFrame">GeoDataFrame</span>, <span title="geopandas.GeoDataFrame">GeoDataFrame</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>own dataset's physical space. Pass them to</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="geopandas.GeoDataFrame">GeoDataFrame</span>, <span title="geopandas.GeoDataFrame">GeoDataFrame</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>Landscape(tissue_border=..., cluster_nbhd=...)</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>cluster_inv_alpha</code> is coarser than <code>inv_alpha</code>, or
+there are no cell coordinates (no <code>obsm[spatial_key]</code> and no
+<code>base_url</code>).</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+        <p>Example::</p>
+<pre><code>tissue_border, cluster_nbhd = dega.nbhd.tissue_context(adata, cat="leiden")
+dega.viz.Landscape(
+    base_url=url, adata=adata, tissue_border=tissue_border, cluster_nbhd=cluster_nbhd
+)
+
+# A cohort: coordinates from each dataset's DegaFiles, shared clusters
+# from one AnnData whose cells are named "&lt;dataset&gt;_&lt;cell&gt;".
+tissue_border, cluster_nbhd = dega.nbhd.tissue_context(
+    adata, cat="leiden", base_url=urls, datasets=["P1", "P2", "P5"]
+)
+</code></pre>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -9071,7 +9570,7 @@ z : float
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.indexes", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.79ae519e.min.js"></script>
       
         <script src="../../../assets/js/gallery_tabula_sapiens.js" type="module"></script>
       

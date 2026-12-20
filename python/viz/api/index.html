@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../../assets/img/celldega_logo_32x32_transparent.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
     
     
       
@@ -27,7 +27,7 @@
       
     
     
-      <link rel="stylesheet" href="../../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.484c7ddc.min.css">
       
       
 
@@ -11342,6 +11342,77 @@ coordinate-space metadata.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>mini_map</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The mini map above the scale bar: the tissue's
+outline (each dataset's, with <code>grid</code>) and the field of view.
+<code>"auto"</code> shows it while the view is panned or zoomed, and a click
+on the scale bar keeps it; <code>"on"</code> keeps it from the start;
+<code>"off"</code> never shows it. Pinned, its field of view can be dragged.
+Default: <code>"auto"</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>tissue_border</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span> or <span title="GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>A thin outline of the
+tissue (of each dataset's, with <code>grid</code>) over the cells of a
+filtered view: when clusters are selected, or cells are colored by a
+gene's expression. It shows where the tissue ends; white over the
+image background, dark otherwise. <code>True</code> computes a coarse outline
+from the cell centroids in the browser; <code>False</code> draws none. Or
+pass the outline itself, in microns as <code>nbhd</code> is (a GeoDataFrame,
+GeoSeries or shapely geometry, such as the first result of
+<code>dega.nbhd.tissue_context</code>): holes are kept, and the mini map
+shows the same outline. With several datasets, a <code>dataset</code> column
+gives each row's position in <code>base_url</code>. Default: True.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cluster_nbhd</code>
+            </td>
+            <td>
+                  <code><span title="GeoDataFrame">GeoDataFrame</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Each cluster's neighborhood (an
+alpha shape of its cells), in microns, with the cluster's name in a
+<code>cat</code> column (and a <code>dataset</code> column with several datasets): the
+second result of <code>dega.nbhd.tissue_context</code>. A cluster's
+neighborhood is outlined in the cluster's color only while a gene's
+expression is shown within that cluster (a click on a Clustergram
+tile of a gene and a cluster), so that the expression is seen
+against the cluster's domain. Clusters selected on their own get
+none, and neither does a gene shown within several clusters. Names are matched to the categories of the attribute shown.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>dataset_name</code>
             </td>
             <td>
@@ -15318,7 +15389,7 @@ by their type (e.g. "Landscape").</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.indexes", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.79ae519e.min.js"></script>
       
         <script src="../../../assets/js/gallery_tabula_sapiens.js" type="module"></script>
       

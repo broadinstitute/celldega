@@ -10,9 +10,11 @@ All notable changes to Celldega are documented here. This project follows
 
 - **Mini map.** A Landscape shows a small map above its scale bar while the view
   is panned or zoomed: the tissue's outline and the field of view, in blue. It
-  fades when the view rests. A click on the scale bar keeps it, and then the
+  is hidden until the view is first panned or zoomed, and fades when the view
+  rests. A click on the scale bar keeps it, and then the
   field of view can be dragged (or put somewhere with a click) to move the
-  view. A group landscape shows every dataset's outline, and a UMAP the
+  view. A group landscape shows every dataset's outline, and glides to one
+  dataset's alone while the field of view is on that dataset. A UMAP shows the
   embedding's. `mini_map="on"` keeps it from the start and `mini_map="off"`
   turns it off.
 - **Tissue border and cell cluster neighborhoods.** Context for a filtered
@@ -20,8 +22,8 @@ All notable changes to Celldega are documented here. This project follows
   expression, a Landscape draws a thin, half-transparent outline of the tissue
   (white over the image background, dark otherwise). When a gene's expression
   is shown within one cluster (a click on a Clustergram tile), that cluster's
-  neighborhood is outlined in its color too (never for several clusters at
-  once), so that the expression is seen
+  neighborhood is outlined in its color too (fainter than the tissue border,
+  and never for several clusters at once), so that the expression is seen
   against where the cluster and the tissue are. `dega.nbhd.tissue_context`
   makes both as alpha shapes (the tissue's holes included) from an AnnData, a
   list of them, or DegaFiles (`base_url`), for one dataset or the datasets of a
@@ -32,6 +34,21 @@ All notable changes to Celldega are documented here. This project follows
   tissue border. Outlines of several datasets must say which dataset each is
   in (a `dataset` column, or a list with one entry per dataset), so that one
   dataset's are never drawn over another's.
+
+### Changed
+
+- **Clustergram tiles linked to a Landscape.** A click on a tile shows the
+  gene's expression in that cluster's cells. A click on the same tile again now
+  goes back to the default view (no gene, no cluster filter).
+
+### Fixed
+
+- Clicking tiles one after another in the same cluster of a linked Clustergram
+  let the cluster filter go on every other click, which showed the gene's
+  expression in all cells. The cluster now stays while the gene changes.
+- Attributes added to a `Matrix` after it was made (columns joined to
+  `meta_col` and named in a new `col_attr` list) reach the Clustergram under
+  their names.
 
 ### Documentation
 

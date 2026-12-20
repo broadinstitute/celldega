@@ -2516,8 +2516,11 @@ class Matrix:
             axis: dat["node_info"][axis]["Y"].tolist() for axis in (Axis.ROW.value, Axis.COL.value)
         }
 
-        viz["row_attr_maxabs"] = self.viz.get("row_attr_maxabs", [])
-        viz["col_attr_maxabs"] = self.viz.get("col_attr_maxabs", [])
+        # The attributes as they are now: `row_attr`/`col_attr` may have been
+        # replaced (not only appended to) since the colors were last set.
+        viz["row_attr"], viz["col_attr"] = list(self.row_attr), list(self.col_attr)
+        viz["row_attr_maxabs"] = self._compute_attr_maxabs(Axis.ROW.value)
+        viz["col_attr_maxabs"] = self._compute_attr_maxabs(Axis.COL.value)
 
         for axis in dat["nodes"]:
             self._process_axis_nodes(axis, dat, viz)

@@ -399,6 +399,21 @@ class TestMatrix:
         for node in mat.viz["row_nodes"]:
             assert "num-0" in node
 
+    def test_attributes_added_after_construction_reach_viz(self) -> None:
+        """Attributes joined to the metadata later are exported under their names."""
+        df = pd.DataFrame(
+            np.random.rand(3, 3), index=["r1", "r2", "r3"], columns=["c1", "c2", "c3"]
+        )
+        mat = Matrix(df)
+        counts = pd.DataFrame({"A cells": [5, 0, 2], "B cells": [1, 9, 4]}, index=df.columns)
+        mat.meta_col = mat.meta_col.join(counts)
+        mat.col_attr = [*mat.col_attr, *counts.columns]
+        mat.cluster()
+        assert mat.viz["col_attr"] == ["A cells", "B cells"]
+        assert mat.viz["col_attr_maxabs"] == [5.0, 9.0]
+        by_name = {node["name"]: node for node in mat.viz["col_nodes"]}
+        assert by_name["c2"]["num-1"] == 9
+
     def test_adata_category_colors_are_preserved(self) -> None:
         """AnnData's ordered category palette should reach Clustergram metadata."""
         from anndata import AnnData

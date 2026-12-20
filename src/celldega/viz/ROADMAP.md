@@ -58,8 +58,10 @@ filtered view (one cluster, one gene) can be reasoned about spatially.
 
 - [x] **Mini map** above the scale bar (`mini_map="auto" | "on" | "off"`): the
   tissue's outline and the field of view. It shows while the view moves; a click
-  on the scale bar pins it, and pinned, the field of view can be dragged. A
-  group landscape shows every dataset's outline; a UMAP, the embedding's
+  on the scale bar pins it, and pinned, the field of view can be dragged. It
+  stays hidden until the view is first panned or zoomed. A group landscape
+  shows every dataset's outline and glides to one dataset's alone while the
+  field of view is on it; a UMAP shows the embedding's
   (`js/utils/mini_map.js`, `js/viz/landscape_outlines.js`).
 - [x] **Tissue border** (`tissue_border`): an alpha shape of the whole tissue,
   holes included, drawn over the cells of a filtered view (clusters selected, or

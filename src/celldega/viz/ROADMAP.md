@@ -50,6 +50,103 @@ sections in a CellCloud or NeighborhoodCloud), and most cohorts are 2D.
   cell selects its category (0.30.1); with clusters of its own, the dataset takes
   focus first.
 
+## Context (0.31.0): plans
+
+Started 2026-12-20. The theme of 0.31.0 is context: where the view is in the
+tissue, where the tissue ends, and where a cluster's cells are, so that a
+filtered view (one cluster, one gene) can be reasoned about spatially.
+
+- [x] **Mini map** above the scale bar (`mini_map="auto" | "on" | "off"`): the
+  tissue's outline and the field of view. It shows while the view moves; a click
+  on the scale bar pins it, and pinned, the field of view can be dragged. It
+  stays hidden until the view is first panned or zoomed. A group landscape
+  shows every dataset's outline and glides to one dataset's alone while the
+  field of view is on it; a UMAP shows the embedding's
+  (`js/utils/mini_map.js`, `js/viz/landscape_outlines.js`).
+- [x] **Tissue border** (`tissue_border`): an alpha shape of the whole tissue,
+  holes included, drawn over the cells of a filtered view (clusters selected, or
+  cells colored by a gene) and in the mini map. Passed from Python, else a
+  coarse outline computed in the browser from the cell centroids
+  (`js/utils/tissue_outline.js`).
+- [x] **Cell cluster neighborhoods** (`cluster_nbhd`): an alpha shape of each
+  cluster's cells, never coarser than the tissue border. A cluster's
+  neighborhood is outlined in its color only while a gene's expression is shown
+  within that cluster; clusters selected on their own already show where they
+  are. Never computed in the browser. `dega.nbhd.tissue_context` makes both
+  from an AnnData (or one per dataset), or from DegaFiles. The terms are generic
+  on purpose: the algorithm behind either can change (3D, say).
+- [ ] **Borders and neighborhoods in the DegaFiles.** Written at
+  pre-processing for the default clustering, with a one-call backfill for
+  existing DegaFiles (it needs only the cell metadata), and read by the front
+  end without an argument.
+- [ ] **A cohort's borders and neighborhoods in a `DatasetCollection`.** The
+  natural home for each dataset's tissue border and for the neighborhoods of
+  clusters shared across a cohort: one `NeighborhoodCollection` per dataset
+  (each with its own transform, so its own physical space) rather than one
+  merged table. A Landscape would take the collection and send each dataset's
+  shapes with its position. Until then a `dataset` column or a list per dataset
+  does this, and shapes that do not name their dataset are refused.
+- [ ] **Mini map and scale bar in SNAP images** when the mini map is pinned.
+- [ ] **A Yearbook mini map**: the portraits of the page as rectangles on one
+  tissue outline.
+- [ ] **Images in a filtered view.** At low zoom a filtered view (a cluster or a
+  gene selected) hides the image layers, and keeps them only at high zoom; the
+  images fade in and out quickly.
+- [ ] **Cohort zoom: a level above the dataset.** Zoomed out on a large group
+  landscape (for example 43 mouse brain sections), datasets draw as a tissue
+  border and translucent cluster alpha shapes read from the DegaFiles, on a
+  white background with no images; cells load for the datasets zoomed in on.
+  The cell bars count the cohort, then the datasets in view, then the view. The
+  levels are then cohort, dataset (today's low zoom) and close-up.
+- [ ] **A cohort panel** in the image controls' place at cohort zoom (images are
+  off there), swapped automatically with a small menu to override. Without
+  dataset attributes: a bar per dataset, its width the number of cells. With
+  dataset attributes (a future `DatasetCollection` argument): a bar per value
+  of an attribute, counting datasets (15 healthy, 15 disease), as the cell bars
+  count cells. Not built in 0.31.0 unless there is time.
+- [ ] **Docs**: the new level of semantic zoom, once the above has been tested.
+
+### How far the group landscape scales (notes, 2026-12-20)
+
+An opinion formed while building the mini map and the borders, not a full audit
+of the group landscape. It holds up for small cohorts (about 3 to 10 datasets)
+and will not reach cohorts of 30 to 43 datasets as it is.
+
+What limits scale:
+
+- Every dataset's cells are loaded and drawn. The three colorectal cancer
+  sections are about 890,000 cells; a cohort of 43 slices would be several
+  million points before the view has moved.
+- Each dataset brings its own requests, layers and placement, so loading time
+  and memory grow with the number of datasets.
+- Tissue borders and cluster neighborhoods travel in the widget's state as
+  JSON (about 644 KB for one breast cancer dataset). Storing them in the
+  DegaFiles and reading them when needed (above) removes this.
+
+What makes it fragile:
+
+- The dataset in focus is a special case: it sits at its own coordinates, with
+  a rotation, and the others are placed around it. Anything spatial (borders,
+  mini map, fitting the view) has to know the grid's placement and the shift
+  made when the focus changes.
+- State is refreshed from several places. The outlines hook into the datasets'
+  redraw, the change of focus, the change of view kind, and a guard while
+  datasets switch. A new layer of per-dataset geometry needs the same hooks,
+  and a missed one shows a stale or misplaced overlay, not an error.
+- Selection is a few shared fields that many interactions toggle, so what a
+  click does depends on the click before it (the Clustergram tile and label
+  fixes of 0.31.0 were all of this kind).
+
+What to do:
+
+- [ ] **One function for where a dataset is placed**, called by everything
+  spatial, so that a new layer needs no refresh hooks of its own. Before the
+  cohort zoom level.
+- [ ] The cohort zoom level (above) is the fix for scale, not a patch: at low
+  zoom draw borders and neighborhoods only, and load cells only for the
+  datasets in the field of view. A cohort then costs its shapes, not its
+  cells.
+
 ## Planned
 
 - [ ] **Reorder a group landscape on the fly.** Order the datasets of a group

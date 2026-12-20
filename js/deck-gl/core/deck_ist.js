@@ -77,6 +77,8 @@ export const set_deck_on_view_state_change = (
       // Track the latest view state (synchronously, before the debounced handler) so
       // raster capture can record the exact zoom/pan for reproducibility.
       viz_state.current_view_state = params.viewState;
+      // On every frame of a pan or zoom: the mini map's rectangle follows.
+      viz_state.mini_map?.view_changed(params.viewState, { user: true });
       pause_point_cloud_pickability(deck_ist, layers_obj, viz_state);
       // Runs on every raw frame, not behind on_view_state_change's 200ms
       // debounce -- see check_nbhd_cloud_camera_side's own comment for why

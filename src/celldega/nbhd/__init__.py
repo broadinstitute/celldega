@@ -12,6 +12,10 @@ neighborhoods). ``find_regions`` finds where a set of cells gathers (for example
 the B and T cells of an aggregate, or the endothelial cells of a vessel) and
 returns those regions as neighborhoods. ``NeighborhoodCollection`` stores a set
 of neighborhoods with their geometry and these summaries.
+
+``tissue_context`` (and ``tissue_border``) make, from an AnnData or DegaFiles,
+the alpha shapes a ``Landscape`` draws as context in a filtered view: the
+tissue border and the cell cluster neighborhoods.
 """
 
 from .alpha_shapes import (
@@ -30,6 +34,7 @@ from .neighborhoods import (
     calc_nbhd_overlap,
     calc_nbhd_transcript_assignment,
 )
+from .outlines import tissue_border, tissue_context
 from .regions import cell_spacing, find_regions
 from .utils import (
     _add_centroids_to_obsm,
@@ -65,4 +70,6 @@ __all__ = [
     "hextile_niche",
     "read_transcripts",
     "stamp_z",
+    "tissue_border",
+    "tissue_context",
 ]

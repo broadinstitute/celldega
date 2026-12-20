@@ -12,6 +12,7 @@ const strip = (file) =>
 const { get_layers_list } = new Function(
   [
     strip('../global_variables/image_info.js'),
+    strip('../deck-gl/layers/tissue_border_layer.js'),
     strip('../deck-gl/utils/layers_ist.js'),
     'return { get_layers_list };',
   ].join('\n')

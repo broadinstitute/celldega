@@ -7,6 +7,10 @@ import {
   panel_cell_layers,
   panel_path_layers,
 } from '../../viz/yearbook_panels';
+import {
+  make_cluster_nbhd_layer,
+  make_tissue_border_layer,
+} from '../layers/tissue_border_layer';
 
 export const get_layers_list = (layers_obj, close_up, viz_state) => {
   // Omit the inactive source so TileLayer does not fetch its hidden tiles.
@@ -52,6 +56,10 @@ export const get_layers_list = (layers_obj, close_up, viz_state) => {
     ...datasets.cells,
     ...cell_layers,
     close_up_layer(layers_obj.trx_layer),
+    // Context for a filtered view, over the cells: the selected clusters'
+    // outlines and the tissue's (viz/landscape_outlines.js).
+    make_cluster_nbhd_layer(viz_state),
+    make_tissue_border_layer(viz_state),
     layers_obj.nbhd_layer,
     layers_obj.nbhd_cloud_shapes_layer,
     layers_obj.nbhd_cloud_cell_layer,

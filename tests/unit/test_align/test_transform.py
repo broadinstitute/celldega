@@ -71,6 +71,25 @@ def test_requires_at_least_two_points():
         fit_transform_procrustes(np.zeros((1, 2)), np.zeros((1, 2)))
 
 
+@pytest.mark.parametrize("coordinate", [0.0, 0.1])
+def test_scaling_requires_distinct_source_points(coordinate):
+    source = np.full((3, 2), coordinate)
+    target = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 3.0]])
+
+    with pytest.raises(ValueError, match="distinct source"):
+        fit_transform_procrustes(source, target)
+
+    rigid = fit_transform_procrustes(source, target, allow_scaling=False)
+    assert rigid.scale == 1.0
+    np.testing.assert_allclose(rigid.apply(source[:1])[0], target.mean(axis=0))
+
+
+def test_scaling_accepts_small_nonzero_source_spread():
+    source = np.array([[0.0, 0.0], [1e-10, 0.0]])
+    transform = fit_transform_procrustes(source, 2 * source)
+    assert transform.scale == pytest.approx(2.0)
+
+
 def test_requires_matching_shapes():
     with pytest.raises(ValueError, match="same shape"):
         fit_transform_procrustes(np.zeros((3, 2)), np.zeros((4, 2)))

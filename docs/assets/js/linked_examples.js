@@ -1,6 +1,8 @@
 import celldega from './celldega.js';
 import { DEMO_PACE, gate_wheel, when_near } from './demo_helpers.js';
-import { add_demo } from './viz_demo.js';
+
+// The guided demo's engine is Celldega's own (js/ui/viz_demo.js).
+const { add_demo } = celldega;
 
 // Live linked visualizations in the "Linked visualizations" guides: a page holds
 // one <div class="linked-example" data-linked-example="<name>"> with a panel for

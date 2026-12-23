@@ -35,6 +35,12 @@ Saving views: ``snapshot`` saves a PNG with a memo and the state to recreate it;
 them. Widgets report their current view as ``latest_state``; ``Landscape``,
 ``Clustergram``, ``Composition`` and the 3D views also take ``apply_state`` to
 set it from code.
+
+Tours: a ``Landscape`` plays a tour, stops (saved views, each with a caption and
+optional details) that a play button over the view plays in order
+(``Landscape(tour="name")``), and makes one in a bar along its view
+(``tour_edit=True``). A tour is a JSON file (``celldega.viz.tours``: ``read_tour``,
+``write_tour``), kept in ``celldega_files/tours`` by default.
 """
 
 import contextlib

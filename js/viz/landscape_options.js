@@ -40,6 +40,9 @@ export const LANDSCAPE_DEFAULTS = {
   tissue_border: true,
   tissue_border_rings: [],
   token: '',
+  tour_data: {},
+  tour_edit: false,
+  tour_unsaved: false,
   update_trigger: {},
   use_adata_3d_centroids: true,
   view_space: {},
@@ -114,6 +117,12 @@ export const landscape_model_values = (options = {}) => {
     // Pins (points of interest from Snapshots): `pins` or the model's `pin_data`.
     pin_data: options.pin_data ?? options.pins ?? [],
     show_pins: Boolean(options.show_pins),
+    // A tour (stops over the Landscape): `tour`, a tour record, or the
+    // model's `tour_data`; `tour_edit` makes it in place of giving it.
+    tour_data:
+      options.tour_data ??
+      (options.tour && typeof options.tour === 'object' ? options.tour : {}),
+    tour_edit: Boolean(options.tour_edit),
   };
 };
 

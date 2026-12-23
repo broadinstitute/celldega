@@ -465,6 +465,114 @@ kernel. In JavaScript, pass `pins` (or `pin_data`) and `show_pins` to
 `celldega.landscape(el, {...})`: each pin is `{name, description, target: [x, y],
 space, snapshot}`, with `space` `"spatial"` (the default) or `"umap"`.
 
+## Tours
+
+A **tour** is a Landscape that explains itself: an ordered list of **stops**, each
+a view of the data with a short caption and, where there is more to say, longer
+details. A play button plays the stops in order. The caption stays over the view
+while the camera glides to the stop and the stop's settings (genes or clusters,
+layers, the space shown) are applied, so a reader is walked through what is
+interesting about a dataset without a narrated recording.
+
+### Making a tour
+
+```python
+landscape = dega.viz.Landscape(base_url=..., tour="glomeruli", tour_edit=True)
+landscape
+```
+
+With `tour_edit=True` a bar runs along the bottom of the view. Browse as usual, and
+when the view shows something worth explaining:
+
+- **+** adds the view as a stop: the camera, the space, the genes or clusters, the
+  layers and the selected cells, as they are.
+- Click **[add text]** to write the stop's caption (Enter keeps it, Shift+Enter
+  starts a new line), and **[add details]** for a longer description in Markdown.
+- Each stop is a segment of the bar. Click a segment to select its stop and return
+  to its view. Move the view while a stop is selected and **use this view**
+  re-takes the stop from what is shown.
+- The **×** on the selected segment deletes its stop (**Undo** is offered for a few
+  seconds), and Alt+← and Alt+→ move it earlier or later.
+- **Preview** plays the tour as it is, from the selected stop.
+- **Save** writes the tour to `celldega_files/tours/glomeruli.json` (set `tour_dir`
+  for another folder). A dot on the button marks edits that are not in the file yet.
+
+A tour named for the first time starts empty, and its file is written on the first
+Save. `landscape.save_tour()` writes it from Python.
+
+### Giving a tour
+
+```python
+landscape = dega.viz.Landscape(base_url=..., tour="glomeruli")
+
+landscape.tour_edit = False  # or switch a Landscape that is making its tour
+```
+
+Without `tour_edit` the Landscape shows a large play button named after the tour
+("glomeruli tour"). Pressing it plays the stops in order. While it plays:
+
+- the bar shows the stops; click one to go to it, and hover one for its name and a
+  small picture of its view;
+- the chevron under a caption opens the stop's details, which pauses the tour until
+  they are closed; the chevron beside the caption hides the captions;
+- **Pause** hands the view over to look around, and **Resume** takes the tour up
+  where it was;
+- **×** ends the tour. The view is put back as it was before the tour, as it is
+  when the tour has played to its end.
+
+`tour` takes a name (a file in `tour_dir`), the path of a tour's `.json` file, or a
+tour record. `landscape.tour` reads the tour and replaces it, and
+`landscape.tour = None` removes it. A tour is of one Landscape's data: one made on
+other data is refused, with a message that says why. A Landscape has one tour at a
+time, and several Landscapes of the same data can each give their own.
+
+A [group landscape](#several-datasets-in-one-view) takes a tour too. Each stop keeps
+which dataset is in focus, so a tour can start on the whole group, go to one dataset
+and on to another.
+
+The tour is kept in the widget's state, so it plays in a saved notebook or a static
+page without a kernel (there, Save downloads the file instead). In JavaScript, pass
+`tour` (a tour record, or the URL of its file) and `tour_edit` to
+`celldega.landscape(el, {...})`.
+
+### The tour file
+
+A tour is one JSON file, written with its keys in a fixed order so that it reads
+well in a diff:
+
+```json
+{
+  "celldega_tour": 1,
+  "name": "glomeruli",
+  "author": "you",
+  "created": "2026-12-23T13:20:25-05:00",
+  "updated": "2026-12-23T13:41:02-05:00",
+  "celldega_version": "0.31.0",
+  "source": {"widget": "Landscape", "base_url": "..."},
+  "identity": {"cells": {"count": 399120, "hash": "..."}},
+  "stops": [
+    {
+      "caption": "Podocytes ring each glomerulus",
+      "details": "Longer **Markdown**, shown when the reader asks for it.",
+      "state": {"space": "spatial", "view": {"target": [30100, 15150, 0], "zoom": -2.2}},
+      "thumbnail": "data:image/png;base64,..."
+    }
+  ]
+}
+```
+
+`source` and `identity` say which data the tour is of. Each stop's `state` is the
+whole of what the Landscape showed (never a difference from the stop before), in
+the settings `landscape.apply_state` takes, and its `thumbnail` is a small picture
+for the bar. `celldega.viz.tours` reads, checks and writes these files.
+
+### Tours and Snapshots
+
+Tours do not use **SNAP**, and a Snapshot is not needed to make a stop. The two are
+related, though: a stop's `state` holds the same replay settings as a
+[Snapshot](../snapshots.md)'s, so a Snapshot is a postcard of one view and a tour is
+the trip between several.
+
 ## Linking to other visualizations
 
 Linked to a [Clustergram](../clustergram.md) with

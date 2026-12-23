@@ -1537,6 +1537,31 @@ class _CellAttributes(traitlets.HasTraits):
             self.label_sets = sets
 
 
+def _open_tour(tour, tour_dir, edit: bool) -> tuple[dict, Path | None]:
+    """The tour a Landscape opens with, and its file.
+
+    ``tour`` is a name (a file in ``tour_dir``), the path of a ``.json`` file, a tour
+    record or None. A tour to give must have a file; one to make (``edit``) starts
+    empty when it has none, and its file is written on the first Save.
+    """
+    from .tours import empty_tour, read_tour, tour_path, validate_tour
+
+    if tour is None:
+        return {}, None
+    if isinstance(tour, dict):
+        validate_tour(tour)
+        return deepcopy(tour), None
+    file = tour_path(tour, tour_dir)
+    if file.exists():
+        return read_tour(file), file
+    if not edit:
+        raise FileNotFoundError(
+            f"There is no tour at {file}. Pass tour_edit=True to make it: its file is "
+            "written when you press Save."
+        )
+    return empty_tour(file.stem), file
+
+
 class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, CelldegaWidget):
     """
     Interactive spatial tissue and low dimensional embedding landscapes.
@@ -1711,6 +1736,21 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         z_key (str, optional): ``adata.obs`` column holding the Z coordinate used
             for ``use_adata_3d_centroids`` (falls back to 0 if absent). Default:
             "Z".
+        tour (str, Path or dict, optional): A tour of this Landscape: stops (saved
+            views, each with a caption and optional details) that a play button
+            over the view plays in order, the camera gliding from one to the
+            next. A name (``"glomeruli"``, kept at ``<tour_dir>/glomeruli.json``),
+            the path of a tour's ``.json`` file, or a tour record. It must be a
+            tour of this Landscape's data. See :attr:`tour`.
+        tour_edit (bool, optional): Make the tour instead of giving it: a bar
+            along the bottom of the view adds a stop from the view as it is
+            (**+**), edits each stop's caption and details where they show,
+            deletes and reorders stops, previews the tour and saves it. With a
+            ``tour`` that has no file yet, the tour starts empty and its file is
+            written on the first Save. Set it later (``landscape.tour_edit =
+            False``) to give the tour as it is, saved or not. Default: False.
+        tour_dir (str or Path, optional): The folder of tours given by name.
+            Default: ``celldega_files/tours``.
 
     ``use_adata_3d_centroids`` writes centroids to a small file next to
     ``base_url`` and fetches it over HTTP when ``base_url`` is a local
@@ -1784,6 +1824,17 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     pin_data = traitlets.List(default_value=[]).tag(sync=True)
     #: Whether the pins are shown (the PINS button toggles it).
     show_pins = traitlets.Bool(False).tag(sync=True)
+    #: The tour (see :attr:`tour`) as the browser has it: its name, what it records
+    #: of the data and its stops. While a tour is made it holds the draft, so
+    #: nothing is lost by turning ``tour_edit`` off before saving.
+    tour_data = traitlets.Dict(default_value={}).tag(sync=True)
+    #: Whether the tour is being made (a bar of controls along the view) instead of
+    #: given (a play button over it). Change it at any time.
+    tour_edit = traitlets.Bool(False).tag(sync=True)
+    #: Whether the tour has edits that are not in its file yet (the dot on Save).
+    tour_unsaved = traitlets.Bool(False).tag(sync=True)
+    #: Folder for tours given by name (default ``celldega_files/tours``).
+    tour_dir: str | Path | None = None
     #: A Snapshot card asks to open its view (``{"id", "snapshot"}``) and the browser
     #: answers in ``view_result``; linked in the browser, so cards work without a
     #: kernel too (see :class:`Snapshot`).
@@ -2097,6 +2148,10 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         # Snapshots to pin on the tissue (``snapshots=``; ``pins=`` is an alias).
         pins = kwargs.pop("snapshots", None)
         pins = kwargs.pop("pins", None) if pins is None else pins
+        # A tour to give, or with tour_edit to make (see the tour property).
+        tour = kwargs.pop("tour", None)
+        tour_dir = kwargs.pop("tour_dir", None)
+        tour_data, tour_file = _open_tour(tour, tour_dir, bool(kwargs.get("tour_edit")))
         adata = kwargs.pop("adata", None) or kwargs.pop("AnnData", None)
         pq_meta_cell = kwargs.pop("meta_cell_parquet", None)
         pq_meta_cluster = kwargs.pop("meta_cluster_parquet", None)
@@ -2419,6 +2474,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
             grid_shape=grid_shape,
             centroids_url=centroids_url,
             nbhd_edit=nbhd_edit,
+            tour_data=tour_data,
         )
         if cell_attr_colors:
             kwargs["cell_attr_colors"] = cell_attr_colors
@@ -2431,6 +2487,16 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
         self._listen_for_raster()
         self._listen_for_pics()
         self._listen_for_state()
+        self.on_msg(self._on_tour_msg)
+        self.tour_dir = tour_dir
+        self._tour_file = tour_file
+        if tour_data:
+            try:
+                self._check_tour_data(tour_data)
+            except ValueError:
+                # No widget is left behind for a tour that cannot be given.
+                self.close()
+                raise
         if pins is not None:
             self.pins = pins
 
@@ -2576,6 +2642,123 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
                 stacklevel=2,
             )
         self.pin_data = kept
+
+    @property
+    def tour(self) -> dict:
+        """The tour of this Landscape: stops that a play button plays in order.
+
+        A tour is a figure that explains itself. Each stop is a saved view (the
+        space, the dataset of several, the camera, the clusters or genes shown and
+        the layers), a short caption and optional longer details in Markdown. The
+        large play button over the view, named after the tour, plays the stops in
+        order: the camera glides from one to the next while each caption stays up.
+        The viewer can pause at a stop to explore, resume, hide the captions, open
+        a stop's details (which pauses the tour) and play from any stop of the bar
+        along the bottom of the view.
+
+        Make one with ``tour_edit``, and give it without::
+
+            landscape = dega.viz.Landscape(base_url=..., tour="glomeruli", tour_edit=True)
+            landscape.tour_edit = False   # play it, saved or not
+            landscape.tour_edit = True    # back to making it
+
+        Save writes ``celldega_files/tours/glomeruli.json`` (see ``tour_dir``); so
+        does :meth:`save_tour`. Set ``tour`` to a name, the path of a ``.json``
+        file, a tour record or ``None`` to show another tour, or none. A tour is
+        of one Landscape's data: one of other data is refused. Snapshots are the
+        postcards and a tour is the trip between them: a Snapshot's name, memo and
+        saved state are a stop's caption, details and state.
+
+        Returns the tour record (``name``, ``stops``, ...) as the browser has it,
+        edits included.
+        """
+        return deepcopy(self.tour_data)
+
+    @tour.setter
+    def tour(self, tour) -> None:
+        data, file = _open_tour(tour, self.tour_dir, self.tour_edit)
+        if data:
+            self._check_tour_data(data)
+        self._tour_file = file
+        with self.hold_sync():
+            self.tour_data = data
+            self.tour_unsaved = False
+
+    def save_tour(self, path: str | Path | None = None) -> Path:
+        """Write the tour, as it is now, to its JSON file (what **Save** does).
+
+        Args:
+            path: The ``.json`` file to write. Default: the tour's own file, which
+                is ``<tour_dir>/<name>.json`` for a tour given by name.
+
+        Returns:
+            pathlib.Path: The file written.
+        """
+        return self._write_tour(self.tour_data, path)
+
+    def _write_tour(self, tour, path=None) -> Path:
+        from .tours import tour_path, validate_tour, write_tour
+
+        validate_tour(tour)
+        file = Path(path) if path is not None else self._tour_file
+        if file is None:
+            file = tour_path(tour.get("name") or "tour", self.tour_dir)
+        written = write_tour(tour, file)
+        if path is None:
+            self._tour_file = written
+        return written
+
+    def _on_tour_msg(self, _widget, content, _buffers) -> None:
+        """Save: the browser sends the tour, Python writes it and answers with its path."""
+        if not isinstance(content, dict) or content.get("event") != "tour_save":
+            return
+        try:
+            written = self._write_tour(content.get("tour"))
+        except Exception as exc:
+            self.send({"event": "tour_error", "id": content.get("id"), "error": str(exc)})
+            return
+        self.send({"event": "tour_saved", "id": content.get("id"), "path": str(written)})
+
+    def _check_tour_data(self, tour: dict) -> None:
+        """Refuse a tour whose ``source`` names other data than this Landscape's.
+
+        The browser compares the data itself (its cell, gene and cluster names)
+        before it plays a tour, as it does before it opens a Snapshot.
+        """
+        from .tours import dataset_urls, listed_urls, source_values
+
+        source = source_values(tour.get("source") or {})
+        if not source:
+            return
+        mine = {
+            key: getattr(self, key, None)
+            for key in ("base_url", "zarr_url", "base_urls", *self._DATA_KEYS)
+            if self.has_trait(key)
+        }
+        ours, theirs = dataset_urls(mine), dataset_urls(source)
+        listed = listed_urls(mine), listed_urls(source)
+        other = ""
+        if all(listed) and max(map(len, listed)) > 1:
+            # Several datasets: a stop names one by its position among them.
+            if listed[0] != listed[1]:
+                other = "its datasets"
+        elif ours and theirs and not ours & theirs:
+            other = ", ".join(sorted(theirs))
+        if not other:
+            for key in self._DATA_KEYS:
+                saved, shown = source.get(key), mine.get(key)
+                if saved in (None, "", []) or shown in (None, "", []):
+                    continue
+                if str(saved) != str(shown):
+                    other = f"{key} {saved!r}, not {shown!r}"
+                    break
+        if other:
+            name = tour.get("name") or "tour"
+            raise ValueError(
+                f"The {name!r} tour is of other data than this Landscape shows "
+                f"({other}), so it cannot be given here. Open it on the data it was "
+                "made with, or make a tour of this data with tour_edit=True."
+            )
 
     # Constructor options that say which data a Landscape shows (besides its URLs).
     _DATA_KEYS = (

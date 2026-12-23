@@ -16,6 +16,7 @@ import {
   handleValidationWarning,
 } from './temp_utils/errorHandler';
 import { show_loading } from './ui/loading';
+import { add_demo } from './ui/viz_demo';
 import { hold_custom_messages } from './utils/held_messages';
 import { link_models, make_options_model } from './utils/options_model';
 import { create_from_png } from './viz/from_png';
@@ -750,6 +751,9 @@ const with_loading_mark =
  * @param {object} options - e.g. `zarr_url` or `base_url`, `cluster_attr`,
  *   `cell_attr`, `technology`, `ini_x`, `ini_y`, `ini_zoom`, `height`, `width`;
  *   `pins` (points of interest, Python's `landscape.pin_data`) and `show_pins`;
+ *   `tour` (a tour of the Landscape: a tour record, or the URL of a tour's JSON
+ *   file) and `tour_edit` (make the tour instead of giving it: Save downloads
+ *   it);
  *   `loading_label` (replaces "Loading…") or `loading: false` (no loading mark)
  * @returns {Promise<object>} The Landscape, with its `model` (see link_models)
  *   and `finalize()`. `model.set('show_pins', true)` shows its pins, as clicking
@@ -757,6 +761,15 @@ const with_loading_mark =
  */
 const landscape = async (el, options = {}) => {
   const { loading, loading_label, ...rest } = options;
+  // A tour given as the URL of its JSON file is read first.
+  if (typeof rest.tour === 'string' && rest.tour) {
+    const response = await fetch(rest.tour);
+    if (!response.ok)
+      throw new Error(
+        `[landscape] The tour could not be read (${response.status}): ${rest.tour}`
+      );
+    rest.tour = await response.json();
+  }
   const model = make_options_model(landscape_model_values(rest));
   const viz = await while_loading(
     el,
@@ -1110,6 +1123,9 @@ export default {
   landscape,
   clustergram,
   enrich,
+  // A guided demo over a visualization: a play button, captions and a script
+  // of what to show (the docs' demos; a Landscape's tour is one of its stops).
+  add_demo,
   // Several visualizations in one place, one shown at a time.
   stack,
   link_models,

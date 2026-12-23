@@ -6,6 +6,35 @@ All notable changes to Celldega are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+
+- **Tours.** A Landscape can give a tour of its data: stops that a play button
+  plays in order, each a view with a short caption held over it and, where
+  there is more to say, longer details in Markdown. The camera glides from one
+  stop to the next, and each stop's settings (genes or clusters, layers, the
+  space) are applied when it arrives. `Landscape(..., tour="glomeruli",
+  tour_edit=True)` makes one in the view itself, with no JSON written by hand:
+  browse to something worth showing and press **+** in the bar along the view
+  to add it as a stop, click the caption to write it, and add details, select,
+  re-take ("use this view"), delete (with Undo) and reorder stops there;
+  **Preview** plays the tour as it is and **Save** writes
+  `celldega_files/tours/glomeruli.json`. `tour_edit=False` (the default) gives
+  the tour: a large play button named after it ("glomeruli tour"), a bar of
+  its stops to play from, Pause to look around and Resume to go on, and the
+  view put back as it was when the tour ends or is closed. Opening a stop's
+  details pauses the tour. `landscape.tour_edit` switches between the two in a
+  shown Landscape, `landscape.tour` reads or replaces the tour, and
+  `landscape.save_tour()` writes its file; `celldega.viz.tours` reads and
+  writes tour files. A tour is of one Landscape's data, and one of other data
+  is refused. On a group landscape each stop keeps which dataset is in focus,
+  so a tour can go from the whole group to one dataset and on to another. A tour is kept in the widget's state, so it plays in a saved
+  notebook or a static page without a kernel; in JavaScript, pass `tour` (a
+  tour record or the URL of its file) and `tour_edit` to
+  `celldega.landscape(el, {...})`. Tours are apart from Snapshots: SNAP is
+  not involved, and a stop keeps the same replay settings a Snapshot does.
+- `celldega.add_demo` (JavaScript): the guided-demo engine of the docs pages
+  now ships in the bundle (`js/ui/viz_demo.js`), and tours play on it.
+
 ### Documentation
 
 - The colorectal cancer cohort tutorial is re-executed on 0.31.0 and shows the

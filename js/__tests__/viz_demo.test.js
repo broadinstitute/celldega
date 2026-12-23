@@ -1,6 +1,7 @@
 /* global require */
 
-// The docs' guided demos (docs/assets/js/viz_demo.js): while one plays, or
+// The guided demo (js/ui/viz_demo.js; the docs' demos are scripts for it, and a
+// Landscape's tour is one of its stops): while one plays, or
 // puts the view back, the visualization takes no input; Pause holds the
 // script where it is and gives the visualization to the visitor to explore,
 // and Resume puts back what they changed and goes on from there; the × alone
@@ -11,13 +12,19 @@
 const fs = require('fs');
 const path = require('path');
 
-const source = fs
-  .readFileSync(
-    path.join(__dirname, '..', '..', 'docs', 'assets', 'js', 'viz_demo.js'),
-    'utf8'
-  )
-  .replace(/^export (const|function) /gm, '$1 ');
-const { add_demo } = new Function(`${source}\nreturn { add_demo };`)();
+// A module of js/ui, without its imports (given here) and exports.
+const load = (file, given, names) =>
+  new Function(
+    ...Object.keys(given),
+    `${fs
+      .readFileSync(path.join(__dirname, '..', 'ui', file), 'utf8')
+      .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];$/gm, '')
+      .replace(/^export (const|function) /gm, '$1 ')}
+    return { ${names.join(', ')} };`
+  )(...Object.values(given));
+const { render_markdown } = load('markdown.js', {}, ['render_markdown']);
+const { make_note } = load('demo_note.js', { render_markdown }, ['make_note']);
+const { add_demo } = load('viz_demo.js', { make_note }, ['add_demo']);
 
 // jsdom draws nothing: what the controller measures has a size here.
 window.SVGElement.prototype.getBBox = () => ({

@@ -13,7 +13,9 @@ import {
   type_into,
   when_near,
 } from './demo_helpers.js';
-import { add_demo } from './viz_demo.js';
+
+// The guided demo's engine is Celldega's own (js/ui/viz_demo.js).
+const { add_demo } = celldega;
 
 // Small interactive previews at the top of the visualization guides and on the
 // Visualizations page. Each runs only on a page that contains its element, and

@@ -1,6 +1,12 @@
+/* eslint-disable no-await-in-loop -- a script's steps, and the frames of what
+   each animates, happen one after another */
+/* eslint-disable no-console -- a script that fails says so in the console; the
+   demo goes on */
 // A guided demo over a live visualization, after Clustergrammer's
 // (https://github.com/MaayanLab/clustergrammer/tree/master/src/demo): a
-// transparent play button over the view. Pressing it plays a script of captions
+// transparent play button over the view. The docs' demos are scripts written
+// for it (docs/assets/js); a Landscape's tour is one made of its stops
+// (ui/tour.js, ui/tour_control.js). Pressing it plays a script of captions
 // and actions on the visualization itself, then gives the view back as it was.
 // The large button is an invitation: once pressed it is gone for good, and
 // after the demo a small Replay button at the lower right of the view plays it
@@ -39,6 +45,8 @@
 // visitor changed it during a pause (it is theirs then, and stays). A demo
 // that plays to its end leaves the view as it first loaded.
 
+import { make_note } from './demo_note';
+
 const SVG = 'http://www.w3.org/2000/svg';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
@@ -75,6 +83,10 @@ const STEP_GUESS_MS = 9000;
 // unfolded, this wide (the view's width, in a narrower view).
 const REPLAY_BAR_WIDTH = 90;
 const TIMELINE_BAR_WIDTH = 300;
+// The name of the step a segment is for, above it: at most this wide, and
+// under a picture of the step (a tour stop's thumbnail) this large.
+const TIP_WIDTH = 280;
+const TIP_PICTURE = 120;
 // How long after a tap the mouse events a browser makes of it may come.
 const TAP_MOUSE_MS = 1500;
 // A dragged slider moves in steps this far apart.
@@ -174,6 +186,34 @@ const pointer = (type) =>
     : new Event(type, { bubbles: true });
 
 /**
+ * A button of a demo's bar, labeled with a word: heavy black on white, as its
+ * Pause and Replay are (and the controls of a tour being made).
+ * @param {string} name - Its class.
+ * @returns {HTMLButtonElement}
+ */
+export const bar_button = (name) => {
+  const made = document.createElement('button');
+  made.className = name;
+  made.type = 'button';
+  Object.assign(made.style, {
+    flex: '0 0 auto',
+    minWidth: '78px',
+    height: '24px',
+    padding: '0 8px',
+    border: '2px solid black',
+    borderRadius: '3px',
+    background: 'white',
+    color: 'black',
+    fontFamily: FONT,
+    fontWeight: '900',
+    fontSize: '13px',
+    lineHeight: '1',
+    cursor: 'pointer',
+  });
+  return made;
+};
+
+/**
  * Add a demo to a visualization.
  *
  * @param {HTMLElement} el - The element the visualization was rendered in.
@@ -201,14 +241,45 @@ const pointer = (type) =>
  * @param {HTMLElement} [options.frame] - What the button, captions and bar are
  *   placed over (the inset taken from it): by default the largest canvas in
  *   `el`; `el` itself for a demo across several linked views.
+ * @param {boolean} [options.cursor=true] - Whether a dot shows each click, drag
+ *   and camera move where a person would make it (a tour has none).
+ * @param {boolean} [options.whole_steps=false] - Each step sets the whole view
+ *   it shows (a tour's stops): a play starts from the view as it is, not from
+ *   the view as it first loaded, and a jump to a step puts nothing back first.
+ * @param {'initial'|'before'} [options.restore='initial'] - The view a demo
+ *   that played to its end leaves: as it first loaded, or as it was when the
+ *   play button was pressed.
+ * @param {string} [options.noun='demo'] - What its controls call it ('tour').
+ * @param {string} [options.title] - The play button's tooltip ("glomeruli
+ *   tour"), and `options.label`, what it is called for a screen reader.
+ * @param {string} [options.part='Part'] - What the timeline calls a step
+ *   without a topic ('Stop').
+ * @param {boolean} [options.open=false] - The bar stays along the bottom of
+ *   the view, with its timeline, while no demo plays, and there is no large
+ *   play button and no Replay: a script being made (a tour being edited). Its
+ *   maker's own controls are `options.extras`.
+ * @param {{before?: HTMLElement[], after?: HTMLElement[]}} [options.extras] -
+ *   Controls of an open bar, left and right of its timeline, shown while no
+ *   demo plays.
+ * @param {(index: number) => void} [options.on_pick] - Called with a step's
+ *   index when its segment is clicked while no demo plays, in place of playing
+ *   the demo from it.
+ * @param {(bar: {playing: boolean}) => void} [options.on_dress] - Called when
+ *   what the bar holds changes: a demo started or ended, or its steps changed.
  * @returns {{play: (from?: number) => Promise<void>, pause: () => void,
  *   resume: () => void, stop: () => void, remove: () => void,
- *   state: () => string, exploring: () => boolean}} `play(from)` plays the
+ *   state: () => string, exploring: () => boolean,
+ *   set_steps: (script: Array|Function) => void,
+ *   segments: () => Array<{button: HTMLElement, track: HTMLElement}>,
+ *   timeline: HTMLElement, bar: HTMLElement, quiet: (index: number) => void,
+ *   note: () => object}} `play(from)` plays the
  *   demo from the step at that index (from the first without one). `state()`
  *   is 'idle', 'playing', 'paused', 'resuming' (a paused demo's view being put
  *   back where it paused) or 'restoring' (the view being put back after the
  *   demo). `exploring()` says whether a paused demo's visualization takes the
- *   visitor's input.
+ *   visitor's input. `set_steps` replaces the script while no demo plays;
+ *   `segments()` are its steps' parts of the `timeline`; `note()` is the held
+ *   caption (see `demo.caption`), for a maker to show a step's caption in.
  */
 export const add_demo = (
   el,
@@ -220,6 +291,17 @@ export const add_demo = (
     caption_size = CAPTION_SIZE,
     pace = 1,
     frame = null,
+    cursor = true,
+    whole_steps = false,
+    restore = 'initial',
+    noun = 'demo',
+    title: button_title = null,
+    label: button_label = null,
+    part: part_name = 'Part',
+    open = false,
+    extras = {},
+    on_pick = null,
+    on_dress = null,
   } = {}
 ) => {
   if (getComputedStyle(el).position === 'static')
@@ -227,9 +309,12 @@ export const add_demo = (
   // The demo's parts stack over the visualization and nothing else: scrolled
   // up the page, the play button passes under the page's header, not over it.
   el.style.isolation = 'isolate';
-  const steps = (Array.isArray(script) ? script : [script]).map((step) =>
-    typeof step === 'function' ? { topic: '', run: step } : step
-  );
+  const as_steps = (given) =>
+    (Array.isArray(given) ? given : [given]).map((step) =>
+      typeof step === 'function' ? { topic: '', run: step } : step
+    );
+  // (Replaced by set_steps: a script being made.)
+  let steps = as_steps(script);
   const slow = (ms) => ms * pace;
   // How long a step is expected to take (`ms` of a step, where it says).
   const guess = (index) => slow(steps[index]?.ms ?? STEP_GUESS_MS);
@@ -271,7 +356,10 @@ export const add_demo = (
   const bar = document.createElement('div');
   bar.className = 'viz-demo-bar';
   bar.setAttribute('role', 'group');
-  bar.setAttribute('aria-label', 'Demo controls');
+  bar.setAttribute(
+    'aria-label',
+    `${noun[0].toUpperCase()}${noun.slice(1)} controls`
+  );
   Object.assign(bar.style, {
     position: 'absolute',
     zIndex: '21',
@@ -309,6 +397,9 @@ export const add_demo = (
     fontSize: '14px',
     pointerEvents: 'none',
     transform: 'translateX(-50%)',
+    maxWidth: `${TIP_WIDTH}px`,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   });
   const counter = document.createElement('span');
   counter.className = 'viz-demo-counter';
@@ -317,33 +408,11 @@ export const add_demo = (
     textAlign: 'right',
     fontVariantNumeric: 'tabular-nums',
   });
-  // A button of the bar, labeled with a word.
-  const bar_button = (name) => {
-    const made = document.createElement('button');
-    made.className = name;
-    made.type = 'button';
-    Object.assign(made.style, {
-      flex: '0 0 auto',
-      minWidth: '78px',
-      height: '24px',
-      padding: '0 8px',
-      border: '2px solid black',
-      borderRadius: '3px',
-      background: 'white',
-      color: 'black',
-      fontFamily: FONT,
-      fontWeight: '900',
-      fontSize: '13px',
-      lineHeight: '1',
-      cursor: 'pointer',
-    });
-    return made;
-  };
   // Plays the demo again, once it has played (the large play button is gone
   // then): in the bar while no demo plays, where Pause is while one does.
   const replay_button = bar_button('viz-demo-replay');
   replay_button.textContent = 'Replay';
-  replay_button.title = 'Play the demo again';
+  replay_button.title = `Play the ${noun} again`;
   replay_button.setAttribute('aria-label', replay_button.title);
   let played = false;
   // Pause, and once paused Resume.
@@ -351,8 +420,8 @@ export const add_demo = (
   const label_pause = (paused) => {
     pause_button.textContent = paused ? 'Resume' : 'Pause';
     pause_button.title = paused
-      ? 'Resume the demo where it paused'
-      : 'Pause the demo';
+      ? `Resume the ${noun} where it paused`
+      : `Pause the ${noun}`;
     pause_button.setAttribute('aria-label', pause_button.title);
     pause_button.style.background = paused ? 'black' : 'white';
     pause_button.style.color = paused ? 'white' : 'black';
@@ -362,8 +431,8 @@ export const add_demo = (
   close.className = 'viz-demo-stop';
   close.type = 'button';
   close.textContent = '×';
-  close.title = 'Stop the demo';
-  close.setAttribute('aria-label', 'Stop the demo');
+  close.title = `Stop the ${noun}`;
+  close.setAttribute('aria-label', `Stop the ${noun}`);
   Object.assign(close.style, {
     flex: '0 0 auto',
     border: 'none',
@@ -376,10 +445,28 @@ export const add_demo = (
     padding: '0 6px 3px',
     cursor: 'pointer',
   });
-  bar.append(segments, counter, replay_button, pause_button, close, tip);
+  // An open bar's own controls (its maker's), beside the timeline.
+  const extra_parts = [...(extras.before || []), ...(extras.after || [])];
+  bar.append(
+    ...(extras.before || []),
+    segments,
+    ...(extras.after || []),
+    counter,
+    replay_button,
+    pause_button,
+    close,
+    tip
+  );
   el.append(blocker, svg, bar);
   // The demo's own parts of the element: the rest is the visualization.
   const own = [blocker, svg, bar];
+  // One demo at a time. Its clock stands still while it is paused, so that a
+  // caption, a camera move, a drag and the progress bar go on from where they
+  // stopped: what the script waits on is counted on it (see sleep).
+  let run = null;
+  let paused_at = null;
+  let paused_for = 0;
+  const now = () => (paused_at ?? performance.now()) - paused_for;
 
   // The largest canvas, in the element's pixels (the whole element without one).
   const canvas_box = () => {
@@ -407,6 +494,22 @@ export const add_demo = (
       height: view.height - (margins.top || 0) - (margins.bottom || 0),
     };
   };
+  // The held caption (demo.caption): made when a script first asks for one,
+  // or a maker does (a tour's stop being captioned). Opening its details
+  // pauses the demo, and closing them resumes it (see hooks.details).
+  const hooks = { details: () => {} };
+  let note = null;
+  const held_note = () => {
+    if (note) return note;
+    note = make_note({
+      area: () => area(caption_inset),
+      caption_size,
+      on_details: (opened) => hooks.details(opened),
+    });
+    el.append(note.el);
+    own.push(note.el);
+    return note;
+  };
   // The bar after a demo: its timeline shows while the pointer is on the bar,
   // or the keyboard is.
   let pointed = false;
@@ -423,9 +526,10 @@ export const add_demo = (
   const place_bar = () => {
     const { left, top, width, height } = canvas_box();
     const unfolded = pointed || keyed;
-    const wide = run
-      ? width
-      : Math.min(width, unfolded ? TIMELINE_BAR_WIDTH : REPLAY_BAR_WIDTH);
+    const wide =
+      run || open
+        ? width
+        : Math.min(width, unfolded ? TIMELINE_BAR_WIDTH : REPLAY_BAR_WIDTH);
     Object.assign(bar.style, {
       left: `${left + width - wide}px`,
       top: `${top + height - BAR_HEIGHT}px`,
@@ -435,21 +539,28 @@ export const add_demo = (
   // What the bar holds. While a demo plays: the timeline, how far the demo has
   // got, Pause and the ×, on a white band. After one: Replay alone, and the
   // timeline on a band beside it when pointed at. Before the first: nothing
-  // (the large play button is the way in).
+  // (the large play button is the way in). An open bar (a script being made)
+  // is there while no demo plays too, along the view, with its timeline and
+  // its maker's controls in place of Replay.
   const dress_bar = () => {
     const playing = Boolean(run);
-    const unfolded = playing || pointed || keyed;
-    bar.style.display = playing || played ? 'flex' : 'none';
+    const unfolded = playing || open || pointed || keyed;
+    bar.style.display = playing || played || open ? 'flex' : 'none';
+    const idle = open ? extra_parts : [replay_button];
+    const hidden_idle = open ? [replay_button] : extra_parts;
     const [come, go] = playing
-      ? [[counter, pause_button, close], [replay_button]]
-      : [[replay_button], [counter, pause_button, close]];
+      ? [
+          [counter, pause_button, close],
+          [replay_button, ...extra_parts],
+        ]
+      : [idle, [counter, pause_button, close, ...hidden_idle]];
     come.forEach((part) => {
       part.style.display = '';
     });
     // The keyboard, on a button that goes, moves to the one in its place
     // first: Replay becomes Pause, and Pause or the × becomes Replay.
     if (go.includes(document.activeElement))
-      (playing ? pause_button : replay_button).focus({ preventScroll: true });
+      (playing ? pause_button : idle[0])?.focus?.({ preventScroll: true });
     go.forEach((part) => {
       part.style.display = 'none';
     });
@@ -457,10 +568,11 @@ export const add_demo = (
     Object.assign(bar.style, {
       padding: unfolded ? '0 6px 0 14px' : '0 6px',
       background: unfolded ? 'rgba(255, 255, 255, 0.9)' : 'transparent',
-      borderTopLeftRadius: playing ? '0' : '4px',
+      borderTopLeftRadius: playing || open ? '0' : '4px',
     });
     if (!unfolded) tip.style.display = 'none';
     place_bar();
+    on_dress?.({ playing });
   };
   // A tap is not pointing: the mouse events a browser makes of one are passed
   // over, or the timeline would stay unfolded on a phone, with nothing to
@@ -490,64 +602,11 @@ export const add_demo = (
     keyed = keyed && bar.contains(event.relatedTarget);
     dress_bar();
   });
-  // A segment for each step: done ones full, the playing one growing. Each
-  // plays its step when clicked, and names it when pointed at.
-  const fills = steps.map((step, index) => {
-    const segment = document.createElement('button');
-    segment.type = 'button';
-    const label = `${index + 1}. ${step.topic || `Part ${index + 1}`}`;
-    segment.setAttribute('aria-label', `Play ${label}`);
-    Object.assign(segment.style, {
-      flex: '1 1 0',
-      display: 'flex',
-      alignItems: 'center',
-      minWidth: '0',
-      padding: '0',
-      border: 'none',
-      background: 'transparent',
-      cursor: 'pointer',
-    });
-    const track = document.createElement('div');
-    Object.assign(track.style, {
-      flex: '1 1 auto',
-      height: '8px',
-      background: 'rgba(0, 0, 0, 0.14)',
-      overflow: 'hidden',
-      transition: 'height 120ms',
-    });
-    const fill = document.createElement('div');
-    Object.assign(fill.style, { width: '0%', height: '100%' });
-    track.append(fill);
-    segment.append(track);
-    segments.append(segment);
-    const point_at = (shown) => {
-      track.style.height = shown ? '12px' : '8px';
-      tip.style.display = shown ? 'block' : 'none';
-      if (!shown) return;
-      tip.textContent = label;
-      const bar_box = bar.getBoundingClientRect();
-      const box = segment.getBoundingClientRect();
-      const half = tip.offsetWidth / 2;
-      const x = box.left - bar_box.left + box.width / 2;
-      // Within the view: left of a bar that does not span it, where need be.
-      const room = bar.offsetLeft - canvas_box().left;
-      tip.style.left = `${Math.min(Math.max(x, half + 4 - room), bar_box.width - half - 4)}px`;
-    };
-    segment.addEventListener('mouseenter', () => point_at(true));
-    segment.addEventListener('mouseleave', () => point_at(false));
-    segment.addEventListener('focus', () => point_at(true));
-    segment.addEventListener('blur', () => point_at(false));
-    // To that step of the demo playing; after a demo, plays it from that step.
-    segment.addEventListener('click', () => (run ? jump(index) : play(index)));
-    return fill;
-  });
-  // One demo at a time. Its clock stands still while it is paused, so that a
-  // caption, a camera move, a drag and the progress bar go on from where they
-  // stopped: what the script waits on is counted on it (see sleep).
-  let run = null;
-  let paused_at = null;
-  let paused_for = 0;
-  const now = () => (paused_at ?? performance.now()) - paused_for;
+  // A segment for each step (see build_segments): its fill, and its parts.
+  let fills = [];
+  let parts = [];
+  // The step whose segment names nothing when pointed at (see `quiet`).
+  let quiet_index = -1;
 
   // The segment growing now, and when (on the demo's clock) it started.
   let growing_fill = null;
@@ -599,7 +658,7 @@ export const add_demo = (
       class: 'viz-demo-play',
       role: 'button',
       tabindex: '0',
-      'aria-label': 'Play a demo of this visualization',
+      'aria-label': button_label || 'Play a demo of this visualization',
     },
     {
       pointerEvents: 'all',
@@ -624,7 +683,7 @@ export const add_demo = (
     { fill: 'black', opacity: BUTTON_OPACITY }
   );
   const title = svg_el('title');
-  title.textContent = 'Play a demo';
+  title.textContent = button_title || 'Play a demo';
   button.append(title, circle, triangle);
   svg.append(button);
   const lit = (on) => {
@@ -974,6 +1033,7 @@ export const add_demo = (
   };
   // To `to`: gliding from where it is, or appearing there after a rest.
   const glide = async (to) => {
+    if (!cursor) return;
     const from = dot_shown ? dot_at : null;
     show_dot();
     if (!from) {
@@ -992,6 +1052,7 @@ export const add_demo = (
   };
   // A ring from the dot: a click, or a zoom (growing in, shrinking out).
   const ring = (at, grow = true) => {
+    if (!cursor) return;
     const mark = svg_el(
       'circle',
       { cx: at[0], cy: at[1], r: RING_RADIUS },
@@ -1122,6 +1183,16 @@ export const add_demo = (
         // demo ends at the script's next step instead.
         if (!(error instanceof Stopped)) throw error;
       }
+    },
+    /**
+     * Show a caption that stays up (lines split at "\n"): until the next one
+     * (an empty one shows nothing) or the demo's end. The visitor can slide it
+     * out of the way, for the rest of the demo. With `details` (Markdown), it
+     * has a control that opens them in a panel under it: the demo pauses
+     * while they are open, and resumes when they are closed.
+     */
+    caption: (text, { details = '' } = {}) => {
+      held_note().show(text, details);
     },
     /**
      * Click, as a person would: the dot glides to a control (an element, or a
@@ -1455,7 +1526,7 @@ export const add_demo = (
      * swept back in at the end.)
      */
     view: async (to, ms = 1000) => {
-      const { view: from, set, frame } = camera();
+      const { view: from, set, frame: move } = camera();
       const keys = [
         ...new Set([
           ...['target', 'zoom'].filter((key) => key in from),
@@ -1477,7 +1548,7 @@ export const add_demo = (
       const moved_by = run;
       // Frames that load nothing: a pause among them loads what its view
       // holds (see hand_over).
-      if (frame) moved_by.moving += 1;
+      if (move) moved_by.moving += 1;
       try {
         for (;;) {
           const at = now();
@@ -1493,7 +1564,7 @@ export const add_demo = (
               view.target
             );
           if (set) set(view);
-          else if (frame) frame(view);
+          else if (move) move(view);
           else await demo.apply({ view });
           place_dot(mix(path.start, path.end, ease(t)));
           if (path.zooming && at - ringed > ZOOM_RING_EVERY_MS && t < 0.9) {
@@ -1504,12 +1575,12 @@ export const add_demo = (
           await sleep(16);
         }
       } finally {
-        if (frame) moved_by.moving -= 1;
+        if (move) moved_by.moving -= 1;
         hold_dot(false);
         rest_dot();
       }
       // At rest: what the view holds loads now.
-      if (frame)
+      if (move)
         await demo.apply({
           view: Object.fromEntries(keys.map((key) => [key, end[key]])),
         });
@@ -1529,6 +1600,8 @@ export const add_demo = (
   const from_person = (event) => event.isTrusted !== false;
   const guard = (event) => {
     if (!from_person(event)) return;
+    // The held caption's controls and details are the visitor's.
+    if (event.target instanceof Node && note?.el.contains(event.target)) return;
     if (event.target instanceof Node && bar.contains(event.target)) {
       // The bar's buttons work, by pointer and by key. Scrolling over the bar
       // does nothing either: the page stays under a playing demo.
@@ -1546,7 +1619,9 @@ export const add_demo = (
     if (!from_person(event) || !(event.target instanceof Node)) return;
     if (!el.contains(event.target)) return;
     event.stopPropagation();
-    if (!bar.contains(event.target) && event.cancelable) event.preventDefault();
+    const own_control =
+      bar.contains(event.target) || note?.el.contains(event.target);
+    if (!own_control && event.cancelable) event.preventDefault();
   };
   const KEYS = ['keydown', 'keypress', 'keyup'];
   let locked = null;
@@ -1590,16 +1665,7 @@ export const add_demo = (
   // and the camera stand still, the bar stops growing, and the next action
   // does not start. Something the visualization was asked for just before (a
   // gene loading) arrives, and the script waits after it. Then the
-  // visualization is the visitor's (see hand_over).
-  const pause = () => {
-    if (!run || run.stopped || run.paused || run.resuming) return;
-    run.paused = true;
-    paused_at = performance.now();
-    [...run.waits].forEach((wait) => wait.hold());
-    hold_progress();
-    label_pause(true);
-    hand_over();
-  };
+  // visualization is the visitor's (see hand_over, and pause after it).
   // The visualization's settings, to tell whether the visitor changed them.
   const settings_key = () => JSON.stringify(viz.get_replay_state());
   // What the visitor may type in, or scroll: text boxes, and the panels the
@@ -1657,6 +1723,15 @@ export const add_demo = (
     pausing.exploring = true;
     unlock();
   };
+  const pause = () => {
+    if (!run || run.stopped || run.paused || run.resuming) return;
+    run.paused = true;
+    paused_at = performance.now();
+    [...run.waits].forEach((wait) => wait.hold());
+    hold_progress();
+    label_pause(true);
+    hand_over();
+  };
   // Whether the visualization's settings are as they were noted.
   const settings_matches = (held) => settings_key() === held.key;
   // Whether the visitor changed the visualization's settings during a pause.
@@ -1698,7 +1773,7 @@ export const add_demo = (
       go_on();
       return;
     }
-    const held = resuming.held;
+    const { held } = resuming;
     resuming.exploring = false;
     resuming.held = null;
     lock();
@@ -1726,6 +1801,18 @@ export const add_demo = (
       point_again();
       go_on();
     });
+  };
+  // The held caption's details: opening them pauses a demo that plays, and
+  // closing them resumes it (one the visitor paused stays paused).
+  hooks.details = (opened) => {
+    if (!run || run.stopped) return;
+    if (opened) {
+      run.for_details = !run.paused;
+      if (run.for_details) pause();
+    } else if (run.for_details) {
+      run.for_details = false;
+      resume();
+    }
   };
   // The × alone stops a demo: while it plays, while it is paused, and while it
   // waits for the visualization (which is not waited for any longer). A view
@@ -1769,6 +1856,7 @@ export const add_demo = (
     hide_dot();
     hold_dot(false);
     caption.style.opacity = '0';
+    note?.clear();
     run.typed.forEach((input) => {
       input.value = '';
     });
@@ -1817,7 +1905,11 @@ export const add_demo = (
       putting_back: null,
       // Stopped with the view the visitor's own: it stays as it is.
       keep_view: false,
+      // Paused by the held caption's details being opened (see hooks.details).
+      for_details: false,
     };
+    // A caption slid out of the way in an earlier play is back.
+    note?.reset();
     paused_at = null;
     paused_for = 0;
     // The settings each step started from, to play it again from them.
@@ -1843,7 +1935,8 @@ export const add_demo = (
     if (from_button) pause_button.focus({ preventScroll: true });
     try {
       await sleep(BUTTON_FADE_MS);
-      await start_over();
+      // (Steps that each set the whole view start from the view as it is.)
+      if (!whole_steps) await start_over();
       let index = first;
       while (index < steps.length) {
         progress(index, true);
@@ -1870,7 +1963,7 @@ export const add_demo = (
           index = run.jump;
           run.jump = null;
           tidy();
-          await demo.apply(defined(starts[index] || initial));
+          if (!whole_steps) await demo.apply(defined(starts[index] || initial));
         }
         if (index < steps.length) progress(index);
       }
@@ -1905,7 +1998,9 @@ export const add_demo = (
       // during a pause.
       if (!run.keep_view) {
         try {
-          await viz.apply_state(completed ? defined(initial) : before);
+          await viz.apply_state(
+            completed && restore === 'initial' ? defined(initial) : before
+          );
         } catch (error) {
           console.warn('[demo] could not restore the view', error);
         }
@@ -1927,6 +2022,83 @@ export const add_demo = (
     }
   };
 
+  // A segment for each step: done ones full, the playing one growing. Each
+  // plays its step when clicked, and names it when pointed at.
+  const build_segments = () => {
+    segments.replaceChildren();
+    tip.style.display = 'none';
+    parts = [];
+    fills = steps.map((step, index) => {
+      const segment = document.createElement('button');
+      segment.type = 'button';
+      const label = `${index + 1}. ${step.topic || `${part_name} ${index + 1}`}`;
+      segment.setAttribute('aria-label', `Play ${label}`);
+      Object.assign(segment.style, {
+        flex: '1 1 0',
+        display: 'flex',
+        alignItems: 'center',
+        minWidth: '0',
+        padding: '0',
+        border: 'none',
+        background: 'transparent',
+        cursor: 'pointer',
+      });
+      const track = document.createElement('div');
+      Object.assign(track.style, {
+        flex: '1 1 auto',
+        height: '8px',
+        background: 'rgba(0, 0, 0, 0.14)',
+        overflow: 'hidden',
+        transition: 'height 120ms',
+      });
+      const fill = document.createElement('div');
+      Object.assign(fill.style, { width: '0%', height: '100%' });
+      track.append(fill);
+      segment.append(track);
+      segments.append(segment);
+      parts.push({ button: segment, track });
+      const point_at = (shown) => {
+        track.style.height = shown ? '12px' : '8px';
+        tip.style.display = shown && index !== quiet_index ? 'block' : 'none';
+        if (!shown || index === quiet_index) return;
+        tip.replaceChildren();
+        // A picture of the step, where it has one (a tour stop's thumbnail).
+        if (step.thumbnail) {
+          const picture = document.createElement('img');
+          picture.src = step.thumbnail;
+          picture.alt = '';
+          Object.assign(picture.style, {
+            display: 'block',
+            maxWidth: `${TIP_PICTURE}px`,
+            maxHeight: `${TIP_PICTURE}px`,
+            margin: '3px auto 4px',
+          });
+          tip.append(picture);
+        }
+        tip.append(label);
+        const bar_box = bar.getBoundingClientRect();
+        const box = segment.getBoundingClientRect();
+        const half = tip.offsetWidth / 2;
+        const x = box.left - bar_box.left + box.width / 2;
+        // Within the view: left of a bar that does not span it, where need be.
+        const room = bar.offsetLeft - canvas_box().left;
+        tip.style.left = `${Math.min(Math.max(x, half + 4 - room), bar_box.width - half - 4)}px`;
+      };
+      segment.addEventListener('mouseenter', () => point_at(true));
+      segment.addEventListener('mouseleave', () => point_at(false));
+      segment.addEventListener('focus', () => point_at(true));
+      segment.addEventListener('blur', () => point_at(false));
+      // To that step of the demo playing; after a demo, plays it from that
+      // step (a script being made picks the step instead: on_pick).
+      segment.addEventListener('click', () => {
+        if (run) jump(index);
+        else if (on_pick) on_pick(index);
+        else play(index);
+      });
+      return fill;
+    });
+  };
+
   button.addEventListener('click', () => play());
   button.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -1935,14 +2107,22 @@ export const add_demo = (
     }
   });
   replay_button.addEventListener('click', () => play());
-  pause_button.addEventListener('click', () =>
-    run?.paused ? resume() : pause()
-  );
+  pause_button.addEventListener('click', () => {
+    if (!run?.paused) {
+      pause();
+      return;
+    }
+    // Resumed with the caption's details open: they close.
+    run.for_details = false;
+    note?.close_details();
+    resume();
+  });
   close.addEventListener('click', stop);
   // The view may change size while the element keeps its own.
   const resized = new ResizeObserver(() => {
     place_button();
     place_bar();
+    note?.place();
   });
   resized.observe(el);
   const view_el =
@@ -1951,7 +2131,14 @@ export const add_demo = (
       (a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight
     )[0];
   if (view_el && view_el !== el) resized.observe(view_el);
+  build_segments();
   place_button();
+  // A script being made has no large play button: its maker's controls are
+  // in the bar, which is there from the start.
+  if (open) {
+    button.style.display = 'none';
+    bar.style.opacity = '1';
+  }
   progress(0);
   dress_bar();
 
@@ -1967,6 +2154,23 @@ export const add_demo = (
       return run.paused ? 'paused' : 'playing';
     },
     exploring: () => Boolean(run?.exploring),
+    set_steps: (next) => {
+      if (run) return;
+      steps = as_steps(next);
+      build_segments();
+      progress(0);
+      dress_bar();
+    },
+    segments: () => parts.map((each) => ({ ...each })),
+    timeline: segments,
+    bar,
+    // The step whose segment shows no name when pointed at (-1: none): the
+    // one a maker has selected, its caption being in the view.
+    quiet: (index) => {
+      quiet_index = index;
+      tip.style.display = 'none';
+    },
+    note: held_note,
     remove: () => {
       stop();
       resized.disconnect();
@@ -1974,6 +2178,7 @@ export const add_demo = (
       svg.remove();
       blocker.remove();
       bar.remove();
+      note?.remove();
     },
   };
 };

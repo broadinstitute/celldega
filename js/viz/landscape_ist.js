@@ -124,6 +124,7 @@ import { add_pins_control } from '../ui/pins';
 import { toggle_slider, set_image_layer_sliders } from '../ui/sliders';
 import { switch_dataset } from '../ui/switch_dataset';
 import { get_img_layer_visible } from '../ui/text_buttons';
+import { add_tour_control } from '../ui/tour_control';
 import { sync_trx_button, update_expression_note } from '../ui/trx_handle';
 import { make_ist_ui_container } from '../ui/ui_containers';
 import { collapse_view_modes } from '../ui/view_mode_menu';
@@ -177,6 +178,7 @@ import {
   wait_for_operation_by,
   wait_until_ready,
   create_snapshot_api,
+  identity_differences,
   landscape_identity,
   landscape_source,
   yearbook_datasets_source,
@@ -2044,6 +2046,23 @@ export const landscape_ist = async (
      */
     get_replay_state: () => get_landscape_replay_state(viz_state),
     /**
+     * Resolves once the view is at rest: of datasets side by side, once the
+     * one zoomed in on has taken focus (a resting camera brings it into
+     * focus, and the camera's coordinates become that dataset's). The
+     * settings read after it are the ones that stay: a tour's stop saves them.
+     */
+    settle: async () => {
+      const unsettled = () =>
+        !viz_state.disposed &&
+        (Boolean(viz_state.dataset_grid?.focus_pending) ||
+          Boolean(viz_state.obs_store.dataset_switching?.get?.()));
+      for (let waited = 0; unsettled() && waited < 10000; waited += 50)
+        // eslint-disable-next-line no-await-in-loop -- looked at until it rests
+        await new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        });
+    },
+    /**
      * Show another of several datasets, as its menu does or, of datasets side
      * by side, as bringing it into focus does. A switch under way ends first.
      * @param {number} index - The dataset's position.
@@ -2196,6 +2215,39 @@ export const landscape_ist = async (
         ),
     })
   );
+
+  // A tour: stops over this Landscape (`tour_data`), given from a play button
+  // over the view or, with `tour_edit`, made in a bar along its bottom (see
+  // ui/tour_control.js). What it records of the data is what a Snapshot does;
+  // of several datasets, its identity is the one then shown.
+  const several = () => (viz_state.base_urls || []).length > 1;
+  const dataset_shown = () =>
+    viz_state.obs_store.current_dataset_index?.get?.() ?? 0;
+  const tour = add_tour_control({
+    el,
+    viz: landscape,
+    model: viz_state.model,
+    record: () => ({
+      source: landscape_source(viz_state),
+      identity: landscape_identity(viz_state),
+      ...(several() ? { identity_dataset: dataset_shown() } : {}),
+    }),
+    differences: (saved) => {
+      if (!saved.identity || !Object.keys(saved.identity).length) return [];
+      // Of another dataset of these than the one shown: not compared here.
+      if (
+        Number.isInteger(saved.identity_dataset) &&
+        saved.identity_dataset !== dataset_shown()
+      )
+        return [];
+      return identity_differences(
+        saved.identity,
+        landscape_identity(viz_state)
+      );
+    },
+  });
+  cleanup_callbacks.push(() => tour.dispose());
+  landscape.tour = tour;
 
   return landscape;
 };

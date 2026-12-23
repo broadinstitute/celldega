@@ -1363,7 +1363,11 @@ export const on_dataset_grid_view = (
   if (!state) return;
   if (is_user_move(interaction)) state.moved_view = view_id;
   clearTimeout(state.focus_timer);
+  // Until the camera has rested, the focus may be about to change (and the
+  // camera's coordinates with it): see the Landscape's `settle`.
+  state.focus_pending = true;
   state.focus_timer = setTimeout(() => {
+    state.focus_pending = false;
     if (viz_state.disposed || !spatial_view(viz_state)) return;
     if (viz_state.obs_store?.dataset_switching?.get?.()) return;
     const index = zoomed_in_dataset(

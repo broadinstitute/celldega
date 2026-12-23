@@ -2,8 +2,11 @@ import {
   atera_kidney_demo,
   atera_kidney_landscape,
 } from './atera_kidney_landscape.js';
+import celldega from './celldega.js';
 import { DEMO_PACE } from './demo_helpers.js';
-import { add_demo } from './viz_demo.js';
+
+// The guided demo's engine is Celldega's own (js/ui/viz_demo.js).
+const { add_demo } = celldega;
 
 // The landing page's Landscape: the Atera kidney section, with the guided demo
 // the Landscape guide's preview plays (both from atera_kidney_landscape.js).

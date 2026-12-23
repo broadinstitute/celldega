@@ -1831,7 +1831,7 @@ class Landscape(Screenshots, _RasterCapture, _StateSnapshots, _CellAttributes, C
     #: Whether the tour is being made (a bar of controls along the view) instead of
     #: given (a play button over it). Change it at any time.
     tour_edit = traitlets.Bool(False).tag(sync=True)
-    #: Whether the tour has edits that are not in its file yet (the dot on Save).
+    #: Whether the tour has edits that are not in its file yet (Save is then blue).
     tour_unsaved = traitlets.Bool(False).tag(sync=True)
     #: Folder for tours given by name (default ``celldega_files/tours``).
     tour_dir: str | Path | None = None

@@ -457,13 +457,18 @@ postcard chosen by name). While shown, the pins are also listed by name in place
 the image controls; click one to open its view. Snapshots of other data than the
 Landscape's are skipped, with a warning. A pin sits in the space its Snapshot shows,
 the tissue or the UMAP, and appears while the Landscape shows that space; the list
-names them all and marks those in the other space, which opening switches to. XY
+names them all and marks those in the other space, which opening switches to. On a
+[group landscape](#several-datasets-in-one-view) a pin belongs to the dataset its
+Snapshot was taken in: it is drawn on that dataset whichever one is in focus, and
+where the datasets are shown one at a time it appears with its own dataset (the list
+names the dataset of the others). XY
 Snapshots aren't pinned (their axes depend on the genes chosen), and Clustergram and
 Yearbook Snapshots are shown as cards instead. Pins live in
 the widget's state, so opening one works in a saved notebook or static page without a
 kernel. In JavaScript, pass `pins` (or `pin_data`) and `show_pins` to
 `celldega.landscape(el, {...})`: each pin is `{name, description, target: [x, y],
-space, snapshot}`, with `space` `"spatial"` (the default) or `"umap"`.
+space, snapshot}`, with `space` `"spatial"` (the default) or `"umap"`, and with
+several datasets `dataset`, the index of the one it belongs to.
 
 ## Tours
 
@@ -488,14 +493,19 @@ when the view shows something worth explaining:
   layers and the selected cells, as they are.
 - Click **[add text]** to write the stop's caption (Enter keeps it, Shift+Enter
   starts a new line), and **[add details]** for a longer description in Markdown.
-- Each stop is a segment of the bar. Click a segment to select its stop and return
-  to its view. Move the view while a stop is selected and **use this view**
-  re-takes the stop from what is shown.
+- Each stop is a segment of the bar. Click a segment to select its stop, and the
+  camera glides back to its view.
+- Moving the view does not change a stop by itself. While the view is no longer the
+  selected stop's, **Cancel** (or Esc, with the pointer over the Landscape) puts the
+  camera, the genes or clusters and the layers back to the stop's, and **Save** keeps
+  what is shown in the stop.
 - The **×** on the selected segment deletes its stop (**Undo** is offered for a few
   seconds), and Alt+← and Alt+→ move it earlier or later.
-- **Preview** plays the tour as it is, from the selected stop.
+- **Preview** plays the tour as it is, from its first stop, and returns to the view
+  it started from.
 - **Save** writes the tour to `celldega_files/tours/glomeruli.json` (set `tour_dir`
-  for another folder). A dot on the button marks edits that are not in the file yet.
+  for another folder). It is blue while there is something to save: edits that are
+  not in the file yet, or a view to keep in the selected stop.
 
 A tour named for the first time starts empty, and its file is written on the first
 Save. `landscape.save_tour()` writes it from Python.
@@ -509,14 +519,17 @@ landscape.tour_edit = False  # or switch a Landscape that is making its tour
 ```
 
 Without `tour_edit` the Landscape shows a large play button named after the tour
-("glomeruli tour"). Pressing it plays the stops in order. While it plays:
+("glomeruli tour"). Pressing it plays the stops in order: the camera glides to a
+stop, its caption stays up for as long as it takes to read, and the view rests half
+a second more before the camera leaves for the next. While it plays:
 
-- the bar shows the stops; click one to go to it, and hover one for its name and a
-  small picture of its view;
+- the bar shows the stops; hover one for its name and a small picture of its view;
+- clicking a stop in the bar pauses the tour there: the stop that is playing at
+  once (click it again to go on), another once the camera has reached it;
 - the chevron under a caption opens the stop's details, which pauses the tour until
   they are closed; the chevron beside the caption hides the captions;
-- **Pause** hands the view over to look around, and **Resume** takes the tour up
-  where it was;
+- **Pause** does the same from the right of the bar: it hands the view over to
+  look around, and **Resume** takes the tour up where it was;
 - **×** ends the tour. The view is put back as it was before the tour, as it is
   when the tour has played to its end.
 

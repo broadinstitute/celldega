@@ -264,6 +264,11 @@ export const bar_button = (name) => {
  * @param {(index: number) => void} [options.on_pick] - Called with a step's
  *   index when its segment is clicked while no demo plays, in place of playing
  *   the demo from it.
+ * @param {boolean} [options.pause_on_pick=false] - A segment clicked while the
+ *   demo plays pauses it, as the Pause button does: the segment of the step
+ *   playing where it is (clicked again, it resumes), another once its step's
+ *   view has arrived (see `demo.arrived`). Without it, a click on a segment
+ *   plays on from its step.
  * @param {(bar: {playing: boolean}) => void} [options.on_dress] - Called when
  *   what the bar holds changes: a demo started or ended, or its steps changed.
  * @returns {{play: (from?: number) => Promise<void>, pause: () => void,
@@ -301,6 +306,7 @@ export const add_demo = (
     open = false,
     extras = {},
     on_pick = null,
+    pause_on_pick = false,
     on_dress = null,
   } = {}
 ) => {
@@ -497,7 +503,7 @@ export const add_demo = (
   // The held caption (demo.caption): made when a script first asks for one,
   // or a maker does (a tour's stop being captioned). Opening its details
   // pauses the demo, and closing them resumes it (see hooks.details).
-  const hooks = { details: () => {} };
+  const hooks = { details: () => {}, arrived: () => {} };
   let note = null;
   const held_note = () => {
     if (note) return note;
@@ -1585,6 +1591,12 @@ export const add_demo = (
           view: Object.fromEntries(keys.map((key) => [key, end[key]])),
         });
     },
+    /**
+     * Says the step's view has arrived (its camera move and settings are
+     * done, and what is left is time to read): a demo sent to this step by a
+     * click on its segment pauses here (`options.pause_on_pick`).
+     */
+    arrived: () => hooks.arrived(),
     /** The visualization's settings now (`viz.get_replay_state`). */
     settings: () => viz.get_replay_state(),
     /** What the visualization shows now (`viz.get_state`). */
@@ -1814,6 +1826,13 @@ export const add_demo = (
       resume();
     }
   };
+  // A step whose view has arrived (demo.arrived): the demo pauses there if it
+  // was sent to the step by a click on its segment.
+  hooks.arrived = () => {
+    if (!run?.rest || run.stopped) return;
+    run.rest = false;
+    pause();
+  };
   // The × alone stops a demo: while it plays, while it is paused, and while it
   // waits for the visualization (which is not waited for any longer). A view
   // the visitor changed during a pause is theirs: it stays as it is.
@@ -1827,10 +1846,26 @@ export const add_demo = (
   // To another step: the one playing stops where it is, then that one plays
   // (a paused demo resumes with it).
   const jump = (index) => {
-    if (!run || run.stopped || run.resuming) return;
+    if (!run || run.stopped || run.resuming) return false;
     run.jump = index;
     resume({ as_paused: false });
     [...run.waits].forEach((wait) => (wait.stop ?? wait.cancel)());
+    return true;
+  };
+  // Pause, pressed (or the segment of the step playing clicked, see
+  // `options.pause_on_pick`): pauses a demo that plays, resumes a paused one.
+  const toggle_pause = () => {
+    if (!run || run.stopped) return;
+    if (!run.paused) {
+      pause();
+      return;
+    }
+    // Resumed with the caption's details open: they close. (And a demo on its
+    // way to a step it was to pause at plays on: it was told to.)
+    run.for_details = false;
+    run.rest = false;
+    note?.close_details();
+    resume();
   };
   // What the script pointed at is pointed at no longer.
   const end_hovers = () => {
@@ -1882,6 +1917,10 @@ export const add_demo = (
       paused: false,
       cancelled: false,
       jump: null,
+      // The step playing, and whether the demo pauses once its view has
+      // arrived (its segment was clicked: see `options.pause_on_pick`).
+      at: first,
+      rest: false,
       waits: new Set(),
       marks: new Set(),
       typed: new Set(),
@@ -1939,6 +1978,7 @@ export const add_demo = (
       if (!whole_steps) await start_over();
       let index = first;
       while (index < steps.length) {
+        run.at = index;
         progress(index, true);
         starts[index] = starts[index] || viz.get_replay_state();
         try {
@@ -2088,12 +2128,21 @@ export const add_demo = (
       segment.addEventListener('mouseleave', () => point_at(false));
       segment.addEventListener('focus', () => point_at(true));
       segment.addEventListener('blur', () => point_at(false));
-      // To that step of the demo playing; after a demo, plays it from that
-      // step (a script being made picks the step instead: on_pick).
+      // To that step of the demo playing (which pauses there, with
+      // pause_on_pick: at once at the step it plays, on arriving at another);
+      // after a demo, plays it from that step (a script being made picks the
+      // step instead: on_pick).
       segment.addEventListener('click', () => {
-        if (run) jump(index);
-        else if (on_pick) on_pick(index);
-        else play(index);
+        if (!run) {
+          if (on_pick) on_pick(index);
+          else play(index);
+        } else if (!pause_on_pick) jump(index);
+        else if (index !== run.at || run.jump != null) {
+          if (jump(index)) run.rest = true;
+        }
+        // (Clicked again on the way to it, a double click: it pauses there
+        // all the same, not here in the middle of the camera's move.)
+        else if (run.paused || !run.rest) toggle_pause();
       });
       return fill;
     });
@@ -2107,16 +2156,7 @@ export const add_demo = (
     }
   });
   replay_button.addEventListener('click', () => play());
-  pause_button.addEventListener('click', () => {
-    if (!run?.paused) {
-      pause();
-      return;
-    }
-    // Resumed with the caption's details open: they close.
-    run.for_details = false;
-    note?.close_details();
-    resume();
-  });
+  pause_button.addEventListener('click', toggle_pause);
   close.addEventListener('click', stop);
   // The view may change size while the element keeps its own.
   const resized = new ResizeObserver(() => {

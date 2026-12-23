@@ -22,14 +22,17 @@ export const TOUR_VERSION = 1;
 
 // A stop's segment lasts as long as the camera takes to get to its view and
 // its caption takes to read: so long a character, and no less than the
-// shortest. A stop without a caption rests a moment. Details add nothing:
-// opening them pauses the tour.
+// shortest. A stop without a caption rests a moment. Then every stop rests
+// half a second more before the camera leaves for the next. Details add
+// nothing: opening them pauses the tour.
 export const GLIDE_MS = 2000;
 // How long the camera takes to a stop selected while a tour is made.
 export const SELECT_GLIDE_MS = 700;
 export const READ_MS_PER_CHARACTER = 60;
 export const READ_MIN_MS = 2500;
 export const BLANK_MS = 1500;
+/** The rest at the end of every stop, after its caption's reading time. */
+export const END_PAUSE_MS = 500;
 /** The longest side of a stop's thumbnail, in px (a PNG kept in the tour). */
 export const THUMBNAIL_SIZE = 96;
 
@@ -72,7 +75,8 @@ export const reading_ms = (caption) => {
 };
 
 /** How long a stop's segment is expected to take, in ms. */
-export const stop_ms = (stop) => GLIDE_MS + reading_ms(stop?.caption);
+export const stop_ms = (stop) =>
+  GLIDE_MS + reading_ms(stop?.caption) + END_PAUSE_MS;
 
 /** Whether `tour` is a tour record this code reads. */
 export const valid_tour = (tour) =>
@@ -135,8 +139,8 @@ const same_view = (a, b) => {
 };
 
 /**
- * Whether two replay settings are of the same view: the "use this view"
- * control shows on a stop while the view is not the one it saved.
+ * Whether two replay settings are of the same view: while the view is not the
+ * one the selected stop saved, Save takes it and Cancel puts it back.
  */
 export const same_state = (a, b) => {
   const { view: view_a, ...rest_a } = a || {};
@@ -168,7 +172,9 @@ export const tour_steps = (tour) =>
       if (view) await demo.view(defined(view), GLIDE_MS);
       const changes = changed_settings(rest, demo.settings());
       if (Object.keys(changes).length) await demo.apply(changes);
-      await demo.wait(reading_ms(stop.caption));
+      // The stop is shown: a tour sent here by a click on its segment pauses.
+      demo.arrived?.();
+      await demo.wait(reading_ms(stop.caption) + END_PAUSE_MS);
     },
   }));
 

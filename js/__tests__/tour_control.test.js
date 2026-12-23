@@ -226,10 +226,14 @@ describe('giving a tour', () => {
     expect(page.caption()).toBe('Podocytes ring\neach glomerulus');
     expect(page.find('.viz-demo-note').style.opacity).toBe('1');
     expect(page.viz.settings.view.target[0]).toBeCloseTo(100);
-    await advance(1000);
+    // Read: it rests half a second more before the camera leaves.
+    await advance(900);
+    expect(page.caption()).toBe('Podocytes ring\neach glomerulus');
+    expect(page.find('.viz-demo-counter').textContent).toBe('1 / 3');
+    await advance(600);
     expect(page.caption()).toBe('The ring breaks here');
     expect(page.find('.viz-demo-counter').textContent).toBe('2 / 3');
-    await advance(4600);
+    await advance(5000);
     // A stop without a caption shows nothing.
     expect(page.find('.viz-demo-counter').textContent).toBe('3 / 3');
     expect(page.caption()).toBe('');
@@ -260,7 +264,7 @@ describe('giving a tour', () => {
     expect(body.style.transform).toBe('translateX(-110%)');
     expect(page.shown('.viz-demo-note-show')).toBe(true);
     // The next stop's caption is written, and out of the way too.
-    await advance(4600);
+    await advance(5100);
     expect(page.caption()).toBe('The ring breaks here');
     expect(body.style.transform).toBe('translateX(-110%)');
     // The tab at the view's edge brings it back.
@@ -288,7 +292,7 @@ describe('giving a tour', () => {
     await advance(700);
     // (The first stop has no details: no control for them.)
     expect(page.shown('.viz-demo-note-expand')).toBe(false);
-    await advance(4600);
+    await advance(5100);
     expect(page.caption()).toBe('The ring breaks here');
     const expand = page.find('.viz-demo-note-expand');
     expect(page.shown('.viz-demo-note-expand')).toBe(true);
@@ -306,14 +310,85 @@ describe('giving a tour', () => {
     expect(panel.style.display).toBe('none');
     await advance(100);
     expect(page.control.demo().state()).toBe('playing');
-    await advance(4600);
+    await advance(5100);
+    expect(page.find('.viz-demo-counter').textContent).toBe('3 / 3');
+  });
+
+  test('a click on the segment playing pauses the tour; another resumes it', async () => {
+    const page = mount({ tour_data: copy(TOUR) });
+    page.play();
+    await advance(3000);
+    page.segments()[0].click();
+    expect(page.control.demo().state()).toBe('paused');
+    expect(page.find('.viz-demo-pause').getAttribute('aria-label')).toMatch(
+      /^Resume/
+    );
+    // As with Pause: the tour waits where it is, however long.
+    await advance(8000);
+    expect(page.caption()).toBe('Podocytes ring\neach glomerulus');
+    expect(page.find('.viz-demo-counter').textContent).toBe('1 / 3');
+    page.segments()[0].click();
+    await advance(100);
+    expect(page.control.demo().state()).toBe('playing');
+    // From where it paused: what was left of the stop, then the next.
+    await advance(3000);
+    expect(page.find('.viz-demo-counter').textContent).toBe('2 / 3');
+    // Pause and a segment are one control: paused by one, resumed by the other.
+    page.find('.viz-demo-pause').click();
+    expect(page.control.demo().state()).toBe('paused');
+    page.segments()[1].click();
+    await advance(100);
+    expect(page.control.demo().state()).toBe('playing');
+  });
+
+  test('a click on another segment goes to its stop, and pauses there', async () => {
+    const page = mount({ tour_data: copy(TOUR) });
+    page.play();
+    await advance(1500);
+    page.segments()[1].click();
+    // On its way (the camera moves): not paused yet. A second click of a
+    // double click changes nothing.
+    await advance(1000);
+    page.segments()[1].click();
+    expect(page.control.demo().state()).toBe('playing');
+    expect(page.caption()).toBe('The ring breaks here');
+    expect(page.find('.viz-demo-counter').textContent).toBe('2 / 3');
+    // Arrived: paused, at the stop's view, its caption up.
+    await advance(1500);
+    expect(page.control.demo().state()).toBe('paused');
+    expect(page.viz.settings.view.target[0]).toBeCloseTo(200);
+    await advance(8000);
+    expect(page.caption()).toBe('The ring breaks here');
+    expect(page.find('.viz-demo-counter').textContent).toBe('2 / 3');
+    // Resumed, it reads the stop out and goes on to the next, which plays.
+    page.find('.viz-demo-pause').click();
+    await advance(100);
+    expect(page.control.demo().state()).toBe('playing');
+    await advance(3200);
+    expect(page.find('.viz-demo-counter').textContent).toBe('3 / 3');
+    await advance(2500);
+    expect(page.control.demo().state()).toBe('playing');
+  });
+
+  test('a paused tour sent to another segment pauses there too', async () => {
+    const page = mount({ tour_data: copy(TOUR) });
+    page.play();
+    await advance(3000);
+    page.find('.viz-demo-pause').click();
+    await advance(1000);
+    page.segments()[2].click();
+    await advance(1000);
+    expect(page.control.demo().state()).toBe('playing');
+    await advance(1500);
+    expect(page.control.demo().state()).toBe('paused');
+    expect(page.viz.settings.view.target[0]).toBeCloseTo(300);
     expect(page.find('.viz-demo-counter').textContent).toBe('3 / 3');
   });
 
   test('Escape closes the details', async () => {
     const page = mount({ tour_data: copy(TOUR) });
     page.play();
-    await advance(5300);
+    await advance(5800);
     page.find('.viz-demo-note-expand').click();
     expect(page.control.demo().state()).toBe('paused');
     key(window, 'Escape');
@@ -325,7 +400,7 @@ describe('giving a tour', () => {
   test('a tour paused by the viewer stays paused when details close', async () => {
     const page = mount({ tour_data: copy(TOUR) });
     page.play();
-    await advance(5300);
+    await advance(5800);
     page.find('.viz-demo-pause').click();
     page.find('.viz-demo-note-expand').click();
     page.find('.viz-demo-note-expand').click();
@@ -384,7 +459,7 @@ describe('making a tour', () => {
     expect(page.shown('.viz-tour-save')).toBe(true);
     expect(page.shown('.viz-demo-replay')).toBe(false);
     expect(page.segments()).toHaveLength(0);
-    expect(status(page)).toBe('No stops yet');
+    expect(status(page)).toBe('No sections yet');
     // No input blocker: the view stays the maker's to move in.
     expect(page.find('.viz-demo-blocker').style.display).toBe('none');
   });
@@ -465,19 +540,147 @@ describe('making a tour', () => {
     );
   });
 
-  test('moving in the view never changes a stop: "use this view" does', async () => {
-    const page = editing();
+  // Save is blue while there is something to save; Cancel is live while the
+  // view is not the selected section's.
+  const ready = (page) => page.find('.viz-tour-save').dataset.ready === 'true';
+  const can_cancel = (page) => !page.find('.viz-tour-cancel').disabled;
+  // A tour with a saved section, the view on it.
+  const saved = async (options = { kernel: true }) => {
+    const page = editing({}, options);
     await add(page, 100);
+    page.find('.viz-tour-save').click();
+    page.model.emit('msg:custom', { event: 'tour_saved', id: 1, path: 'x' });
     await advance(500);
-    expect(page.shown('.viz-tour-use-view')).toBe(false);
+    return page;
+  };
+
+  test('Save is blue while there is something to save', async () => {
+    const page = editing({}, { kernel: true });
+    expect(ready(page)).toBe(false);
+    expect(page.find('.viz-tour-save').style.background).toBe('white');
+    await add(page, 100);
+    expect(ready(page)).toBe(true);
+    expect(page.find('.viz-tour-save').style.background).toBe('blue');
+    expect(page.find('.viz-tour-save').style.color).toBe('white');
+    page.find('.viz-tour-save').click();
+    page.model.emit('msg:custom', { event: 'tour_saved', id: 1, path: 'x' });
+    expect(ready(page)).toBe(false);
+    expect(page.find('.viz-tour-save').style.background).toBe('white');
+    // Cancel sits beside it, with nothing to cancel yet.
+    expect(page.find('.viz-tour-cancel').nextElementSibling).toBe(
+      page.find('.viz-tour-save')
+    );
+    expect(can_cancel(page)).toBe(false);
+  });
+
+  test('moving in the view does not change a section: Save does', async () => {
+    const page = await saved();
     page.viz.settings.view.target = [640, 0, 0];
     await advance(500);
-    expect(page.shown('.viz-tour-use-view')).toBe(true);
+    // The section is as it was; Save and Cancel say that the view is not.
     expect(page.stops()[0].state.view.target[0]).toBe(100);
-    page.find('.viz-tour-use-view').click();
+    expect(ready(page)).toBe(true);
+    expect(can_cancel(page)).toBe(true);
+    expect(page.find('.viz-tour-save').title).toMatch(
+      /^Save this view as section 1/
+    );
+    page.find('.viz-tour-save').click();
     await settle();
+    // The section takes the view, and the tour is sent to be written.
     expect(page.stops()[0].state.view.target[0]).toBe(640);
-    expect(page.shown('.viz-tour-use-view')).toBe(false);
+    expect(page.model.sent).toHaveLength(2);
+    expect(page.model.sent[1].tour.stops[0].state.view.target[0]).toBe(640);
+    page.model.emit('msg:custom', { event: 'tour_saved', id: 2, path: 'x' });
+    expect(ready(page)).toBe(false);
+    expect(can_cancel(page)).toBe(false);
+  });
+
+  test('Cancel puts the view back to the section, and leaves it as it was', async () => {
+    const page = await saved();
+    page.viz.settings.view.target = [640, 0, 0];
+    page.viz.settings.clusters = ['16'];
+    await advance(500);
+    expect(can_cancel(page)).toBe(true);
+    page.find('.viz-tour-cancel').click();
+    await advance(900);
+    // The camera and the settings are the section's again.
+    expect(page.viz.settings.view.target[0]).toBe(100);
+    expect(page.viz.settings.clusters).toEqual([]);
+    expect(page.stops()[0].state.view.target[0]).toBe(100);
+    expect(can_cancel(page)).toBe(false);
+    expect(ready(page)).toBe(false);
+    expect(page.model.sent).toHaveLength(1);
+  });
+
+  test('Escape cancels too, with the keyboard in the visualization', async () => {
+    const page = await saved();
+    page.viz.settings.view.target = [640, 0, 0];
+    await advance(500);
+    // Elsewhere on the page, the key is not this visualization's.
+    key(document.body, 'Escape');
+    await advance(900);
+    expect(page.viz.settings.view.target[0]).toBe(640);
+    page.segments()[0].focus();
+    key(page.segments()[0], 'Escape');
+    await advance(900);
+    expect(page.viz.settings.view.target[0]).toBe(100);
+    expect(can_cancel(page)).toBe(false);
+  });
+
+  test('Escape in a caption being written leaves the text, not the view', async () => {
+    const page = await saved();
+    page.viz.settings.view.target = [640, 0, 0];
+    await advance(500);
+    page.find('.viz-demo-note-caption').click();
+    const box = page.find('.viz-demo-note-input');
+    box.value = 'Not kept';
+    key(box, 'Escape');
+    await advance(900);
+    expect(page.find('.viz-demo-note-input')).toBeNull();
+    expect(page.stops()[0].caption).toBe('');
+    expect(page.viz.settings.view.target[0]).toBe(640);
+    expect(can_cancel(page)).toBe(true);
+  });
+
+  test('a section of a group landscape keeps the dataset it was taken in', async () => {
+    const page = editing();
+    // Three datasets side by side: the replay state names the one in focus.
+    page.viz.settings.dataset = 0;
+    await add(page, 100);
+    page.viz.settings.dataset = 2;
+    await add(page, 200);
+    expect(page.stops().map((each) => each.state.dataset)).toEqual([0, 2]);
+    // Back to the first: its dataset is put in focus before the camera moves
+    // (the view's coordinates are that dataset's).
+    page.viz.applied.length = 0;
+    page.segments()[0].click();
+    await advance(900);
+    expect(page.viz.applied[0]).toEqual({ dataset: 0 });
+    expect(page.viz.settings.dataset).toBe(0);
+    expect(page.viz.settings.view.target[0]).toBe(100);
+    // A view of another dataset is not the section's: Save would take it.
+    page.viz.settings.dataset = 1;
+    await advance(500);
+    expect(can_cancel(page)).toBe(true);
+    page.find('.viz-tour-cancel').click();
+    await advance(900);
+    expect(page.viz.settings.dataset).toBe(0);
+  });
+
+  test('Cancel leaves text that was kept', async () => {
+    const page = await saved();
+    page.find('.viz-demo-note-caption').click();
+    const box = page.find('.viz-demo-note-input');
+    box.value = 'Kept';
+    key(box, 'Enter');
+    page.viz.settings.view.target = [640, 0, 0];
+    await advance(500);
+    page.find('.viz-tour-cancel').click();
+    await advance(900);
+    expect(page.stops()[0].caption).toBe('Kept');
+    expect(page.viz.settings.view.target[0]).toBe(100);
+    // The caption is still to be saved.
+    expect(ready(page)).toBe(true);
   });
 
   test('a click on a segment selects its stop and shows its view', async () => {
@@ -493,15 +696,15 @@ describe('making a tour', () => {
     await advance(350);
     expect(page.viz.settings.view.target[0]).toBeGreaterThan(100);
     expect(page.viz.settings.view.target[0]).toBeLessThan(200);
-    // On its way, the view is not offered to re-take the stop from.
-    expect(page.shown('.viz-tour-use-view')).toBe(false);
+    // On its way, the view is not one to save or to cancel.
+    expect(page.find('.viz-tour-cancel').disabled).toBe(true);
     await advance(500);
     expect(page.viz.settings.view.target[0]).toBe(100);
     expect(page.viz.applied.at(-1)).toEqual({
       view: { target: [100, 0, 0], zoom: 0 },
     });
     await advance(500);
-    expect(page.shown('.viz-tour-use-view')).toBe(false);
+    expect(page.find('.viz-tour-cancel').disabled).toBe(true);
   });
 
   test('a stop selected on the way to another is the one shown', async () => {
@@ -542,7 +745,7 @@ describe('making a tour', () => {
     expect(page.stops().map((each) => each.state.view.target[0])).toEqual([
       100, 300,
     ]);
-    expect(status(page)).toBe('Stop deleted · Undo');
+    expect(status(page)).toBe('Section deleted · Undo');
     // The stop now selected is the one shown.
     await advance(800);
     expect(page.viz.settings.view.target[0]).toBe(300);
@@ -562,7 +765,7 @@ describe('making a tour', () => {
     await add(page, 200);
     page.find('.viz-tour-delete').click();
     await settle();
-    expect(status(page)).toBe('Stop deleted · Undo');
+    expect(status(page)).toBe('Section deleted · Undo');
     await advance(5100);
     expect(status(page)).toBe('1 / 1');
     expect(page.find('.viz-tour-undo')).toBeNull();
@@ -616,13 +819,16 @@ describe('making a tour', () => {
     expect(status(page)).toBe('3 / 3');
   });
 
-  test('Preview plays from the selected stop, then returns to it', async () => {
+  test('Preview plays the tour from its first section, then returns to the selected one', async () => {
     const page = editing();
     await add(page, 100);
     await add(page, 200);
     await add(page, 300);
-    // Pressed while the camera is still on its way to the selected stop, the
-    // preview starts from that stop's view (which it returns to).
+    expect(page.find('.viz-tour-preview').title).toBe(
+      'Play the tour as it is, from its first section'
+    );
+    // Pressed while the camera is still on its way to the selected section,
+    // the preview waits for it to arrive (it returns to that view).
     page.segments()[1].click();
     await settle();
     page.find('.viz-tour-preview').click();
@@ -630,12 +836,22 @@ describe('making a tour', () => {
     expect(page.control.demo().state()).toBe('idle');
     await advance(800);
     expect(page.control.demo().state()).toBe('playing');
-    expect(page.find('.viz-demo-counter').textContent).toBe('2 / 3');
+    // From the top, whichever section is selected.
+    expect(page.find('.viz-demo-counter').textContent).toBe('1 / 3');
     // The stops' own × is not beside the bar's, which stops the preview.
     expect(page.shown('.viz-tour-marks')).toBe(false);
     expect(page.shown('.viz-tour-add')).toBe(false);
     expect(page.shown('.viz-demo-stop')).toBe(true);
-    await advance(9000);
+    await advance(4600);
+    expect(page.find('.viz-demo-counter').textContent).toBe('2 / 3');
+    // A click on a segment while it plays pauses the preview, as when given.
+    page.segments()[1].click();
+    expect(page.control.demo().state()).toBe('paused');
+    await advance(3000);
+    page.segments()[1].click();
+    await advance(100);
+    expect(page.control.demo().state()).toBe('playing');
+    await advance(10500);
     expect(page.control.demo().state()).toBe('idle');
     expect(status(page)).toBe('2 / 3');
     expect(page.viz.settings.view.target[0]).toBeCloseTo(200);
@@ -647,7 +863,7 @@ describe('making a tour', () => {
   test('Save sends the tour to Python, which answers with its file', async () => {
     const page = editing({}, { kernel: true });
     await add(page, 100);
-    expect(page.shown('.viz-tour-unsaved')).toBe(true);
+    expect(page.find('.viz-tour-save').dataset.ready).toBe('true');
     page.find('.viz-tour-save').click();
     expect(page.model.sent).toHaveLength(1);
     expect(page.model.sent[0]).toMatchObject({
@@ -663,7 +879,7 @@ describe('making a tour', () => {
     });
     expect(status(page)).toBe('Saved celldega_files/tours/glomeruli.json');
     expect(page.model.get('tour_unsaved')).toBe(false);
-    expect(page.shown('.viz-tour-unsaved')).toBe(false);
+    expect(page.find('.viz-tour-save').dataset.ready).toBe('false');
     // Saving does not leave the making of the tour.
     expect(page.shown('.viz-tour-add')).toBe(true);
   });

@@ -240,6 +240,23 @@ export const dataset_center = (state, entry) => [
 ];
 
 /**
+ * How far a dataset's own coordinates are drawn from where they are while it
+ * is the one in focus: what moves a place saved in one dataset (a pin, whose
+ * position is in the coordinates of the dataset its Snapshot was taken in) to
+ * where that dataset is drawn now. [0, 0] for the dataset in focus, and
+ * without datasets side by side.
+ */
+export const dataset_shift = (viz_state, index) => {
+  const state = viz_state.dataset_grid;
+  const entry = state?.entries?.[index];
+  if (!entry || index === active_index(viz_state)) return [0, 0];
+  const [center_x, center_y] = dataset_center(state, entry);
+  const { width, height } = entry.dimensions;
+  const [x, y] = rotate_point(width / 2, height / 2, viz_state.rotation);
+  return [center_x - x, center_y - y];
+};
+
+/**
  * The model matrix drawing a dataset (other than the focused one) in its slot:
  * rotated about its own center, as the Landscape rotates, then moved there.
  */

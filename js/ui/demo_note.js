@@ -322,6 +322,9 @@ export const make_note = ({
     if (event.key !== 'Escape' || !root.isConnected) return;
     if (editing) end_editing?.(false);
     else if (open) set_open(false);
+    else return;
+    // Used here: not also a key for what is around the caption.
+    event.preventDefault();
   };
   window.addEventListener('keydown', on_key, true);
 

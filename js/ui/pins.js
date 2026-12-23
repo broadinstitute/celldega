@@ -6,6 +6,11 @@
  * XY), while the Landscape shows that space. Hovering one shows its
  * Snapshot's name, memo and a preview; clicking opens the Snapshot's view.
  *
+ * Of several datasets, a pin belongs to the one its Snapshot was taken in (its
+ * position is in that dataset's coordinates). Side by side (a group
+ * landscape), it is drawn on that dataset wherever the focus is; shown one at a
+ * time, it is drawn while its dataset is the one shown.
+ *
  * While the pins are shown, a scrolling list of them takes the place of the image
  * channel controls (as the XY axes do): the same pins by name, so the view is led
  * by the Snapshots rather than by image settings. Hovering or focusing a row shows
@@ -18,6 +23,7 @@ import {
   valid_pins,
 } from '../deck-gl/layers/pin_layer';
 import { refresh_layer } from '../utils/refresh_layer';
+import { dataset_shift } from '../viz/landscape_datasets';
 import { announce_view } from '../viz/view_requests';
 
 import { CONTROL_FONT_SIZE } from './control_style';
@@ -26,6 +32,43 @@ const FONT =
   '-apple-system, BlinkMacSystemFont, "San Francisco", "Helvetica Neue", Helvetica, Arial, sans-serif';
 
 const ACTIVE_BACKGROUND = '#e3eef7';
+
+// Two URLs of the same data: but for a slash at the end, and for the port of
+// a local server (a new one each session).
+const data_url = (url) => {
+  const text = String(url || '').replace(/\/+$/, '');
+  return text.replace(
+    /^(https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])):\d+/,
+    '$1'
+  );
+};
+
+/**
+ * The position, among a Landscape's datasets, of the one a pin belongs to: the
+ * dataset its Snapshot was taken in (by its URL, else by the position the
+ * Snapshot saved), or the one the pin names (`dataset`: a position). Null with
+ * one dataset, or for a pin that says nothing of its dataset.
+ * @param {object} pin - `{target, snapshot, dataset?}`.
+ * @param {object[]} datasets - The Landscape's `base_urls` entries (`{url}`).
+ * @returns {number|null}
+ */
+export const pin_dataset = (pin, datasets = []) => {
+  if (datasets.length < 2) return null;
+  const url = data_url(pin?.snapshot?.source?.base_url);
+  if (url) {
+    const found = datasets.findIndex(
+      (dataset) => data_url(dataset?.url ?? dataset) === url
+    );
+    if (found >= 0) return found;
+  }
+  const saved =
+    pin?.dataset ??
+    pin?.snapshot?.state?.dataset ??
+    pin?.snapshot?.observed_state?.dataset?.index;
+  return Number.isInteger(saved) && saved >= 0 && saved < datasets.length
+    ? saved
+    : null;
+};
 
 /**
  * @param {{viz_state: object, layers_obj: object, container: HTMLElement|null,
@@ -144,6 +187,36 @@ export const add_pins_control = ({
   const in_space = () => ['spatial', 'umap'].includes(view());
   const here = () =>
     pins().filter((pin) => (pin.space || 'spatial') === view());
+  // Of several datasets: the one in focus, each pin's own, and whether they
+  // are drawn side by side (on the tissue; an embedding is one dataset's).
+  const datasets = () => viz_state.base_urls || [];
+  const focus = () => viz_state.obs_store.current_dataset_index?.get?.() ?? 0;
+  const side_by_side = () =>
+    Boolean(viz_state.dataset_grid) &&
+    !viz_state.dataset_grid.stacked &&
+    view() === 'spatial';
+  const dataset_of = (pin) => pin_dataset(pin, datasets());
+  const elsewhere_dataset = (pin) => {
+    const dataset = dataset_of(pin);
+    return dataset !== null && dataset !== focus() && !side_by_side();
+  };
+  // The pins to draw, each where its dataset is drawn.
+  const drawn = () =>
+    here()
+      .filter((pin) => !elsewhere_dataset(pin))
+      .map((pin) => {
+        const dataset = dataset_of(pin);
+        if (dataset === null || dataset === focus()) return pin;
+        const [dx, dy] = dataset_shift(viz_state, dataset);
+        return {
+          ...pin,
+          target: [Number(pin.target[0]) + dx, Number(pin.target[1]) + dy],
+        };
+      });
+  const dataset_label = (index) => {
+    const entry = datasets()[index];
+    return entry?.short_label || entry?.label || `dataset ${index + 1}`;
+  };
 
   const draw_list = () => {
     hide_card();
@@ -151,10 +224,15 @@ export const add_pins_control = ({
     pins().forEach((pin) => {
       const row = document.createElement('div');
       row.className = 'pins_list_item';
-      // A pin in the other space (tissue or UMAP) is listed too, marked; opening
-      // it switches to that space.
-      const elsewhere = (pin.space || 'spatial') !== view();
-      const where = pin.space === 'umap' ? 'UMAP' : 'tissue';
+      // A pin in the other space (tissue or UMAP), or of a dataset that is not
+      // shown, is listed too, marked; opening it switches to it.
+      const other_space = (pin.space || 'spatial') !== view();
+      const other_dataset = elsewhere_dataset(pin);
+      const elsewhere = other_space || other_dataset;
+      const where = [
+        ...(other_dataset ? [dataset_label(dataset_of(pin))] : []),
+        ...(other_space ? [pin.space === 'umap' ? 'UMAP' : 'tissue'] : []),
+      ].join(', ');
       row.textContent = `${pin.name || 'Snapshot'}${elsewhere ? ` (${where})` : ''}`;
       row.setAttribute(
         'aria-label',
@@ -237,7 +315,7 @@ export const add_pins_control = ({
     }
     list.style.display = on ? '' : 'none';
     draw_list();
-    layers_obj.pin_layer = make_pin_layer(here(), open, on);
+    layers_obj.pin_layer = make_pin_layer(drawn(), open, on);
     refresh_layer(viz_state, layers_obj, 'pin_layer');
   };
 
@@ -263,6 +341,13 @@ export const add_pins_control = ({
   const unsubscribe = viz_state.obs_store.landscape_view?.subscribe?.(on_view, {
     immediate: false,
   });
+  // Another dataset in focus, or shown: the pins are drawn where theirs is
+  // (once the switch is over, and the datasets are laid out about the new one).
+  const dataset_events = ['current_dataset_index', 'dataset_switching']
+    .map((name) =>
+      viz_state.obs_store[name]?.subscribe?.(on_view, { immediate: false })
+    )
+    .filter(Boolean);
   sync();
 
   return {
@@ -272,6 +357,7 @@ export const add_pins_control = ({
     dispose: () => {
       events.forEach((event) => model?.off?.(event, sync));
       unsubscribe?.();
+      dataset_events.forEach((stop) => stop());
       button.remove();
       list.remove();
       card.remove();

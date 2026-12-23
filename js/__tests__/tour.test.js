@@ -13,7 +13,8 @@ const source = fs
 const tour_module = new Function(
   `${source}
   return {
-    BLANK_MS, GLIDE_MS, READ_MIN_MS, READ_MS_PER_CHARACTER, TOUR_VERSION,
+    BLANK_MS, END_PAUSE_MS, GLIDE_MS, READ_MIN_MS, READ_MS_PER_CHARACTER,
+    TOUR_VERSION,
     add_stop, changed_settings, delete_stop, empty_tour, first_line,
     local_time, move_stop, reading_ms, same_state, stop_changes, stop_ms,
     tour_file_name, tour_json, tour_label, tour_steps, tour_title,
@@ -22,6 +23,7 @@ const tour_module = new Function(
 )();
 const {
   BLANK_MS,
+  END_PAUSE_MS,
   GLIDE_MS,
   READ_MIN_MS,
   READ_MS_PER_CHARACTER,
@@ -79,6 +81,7 @@ const make_demo = (settings) => {
       calls.push(['view', copy(view), ms]);
       now.view = { ...now.view, ...copy(view) };
     },
+    arrived: () => calls.push(['arrived']),
     wait: async (ms) => calls.push(['wait', ms]),
   };
 };
@@ -89,7 +92,14 @@ describe('how long a stop lasts', () => {
     const long = 'x'.repeat(100);
     expect(reading_ms(long)).toBe(100 * READ_MS_PER_CHARACTER);
     expect(stop_ms({ caption: long })).toBe(
-      GLIDE_MS + 100 * READ_MS_PER_CHARACTER
+      GLIDE_MS + 100 * READ_MS_PER_CHARACTER + END_PAUSE_MS
+    );
+  });
+
+  test('every stop rests half a second more at its end', () => {
+    expect(END_PAUSE_MS).toBe(500);
+    expect(stop_ms({ caption: 'Short' })).toBe(
+      GLIDE_MS + READ_MIN_MS + END_PAUSE_MS
     );
   });
 
@@ -97,7 +107,7 @@ describe('how long a stop lasts', () => {
     expect(reading_ms('')).toBe(BLANK_MS);
     expect(reading_ms('  \n ')).toBe(BLANK_MS);
     expect(reading_ms(undefined)).toBe(BLANK_MS);
-    expect(stop_ms({})).toBe(GLIDE_MS + BLANK_MS);
+    expect(stop_ms({})).toBe(GLIDE_MS + BLANK_MS + END_PAUSE_MS);
   });
 
   test('details add no time', () => {
@@ -141,7 +151,10 @@ describe('the script a tour plays as', () => {
       ['view', { target: [100, 200, 0], zoom: -2 }, GLIDE_MS],
       // Selecting clusters clears the selected cells: they are set after.
       ['apply', { clusters: ['Podocyte'], selected_cells: [] }],
-      ['wait', READ_MIN_MS],
+      // Shown: a tour sent here by a click on its segment pauses now, with
+      // the reading time (and the rest at its end) still to come.
+      ['arrived'],
+      ['wait', READ_MIN_MS + END_PAUSE_MS],
     ]);
   });
 
@@ -162,6 +175,7 @@ describe('the script a tour plays as', () => {
       'caption',
       'apply',
       'view',
+      'arrived',
       'wait',
     ]);
     expect(demo.calls[1]).toEqual(['apply', { dataset: 2, space: 'umap' }]);
@@ -175,7 +189,8 @@ describe('the script a tour plays as', () => {
       ['caption', '', { details: '' }],
       // (The demo itself makes no move to the view it is at.)
       ['view', { target: [100, 200, 0], zoom: -2 }, GLIDE_MS],
-      ['wait', BLANK_MS],
+      ['arrived'],
+      ['wait', BLANK_MS + END_PAUSE_MS],
     ]);
   });
 

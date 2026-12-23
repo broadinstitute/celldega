@@ -405,6 +405,11 @@ class Snapshots:
         shows (``"spatial"`` or ``"umap"``), and appears while the Landscape shows
         that space. Snapshots of other widgets (a Clustergram or Yearbook), or of
         the XY view, are skipped: they are shown as cards instead.
+
+        A Snapshot of several datasets (a group landscape, or a Landscape that
+        shows them one at a time) is of the dataset then in focus: its pin
+        keeps that dataset's position (``dataset``), and its position is in that
+        dataset's coordinates. The Landscape draws the pin on that dataset.
         """
         out = []
         for name, record in self._items.items():
@@ -412,6 +417,9 @@ class Snapshots:
             state = (view or {}).get("state") or {}
             target = (state.get("view") or {}).get("target")
             space = str(state.get("space") or "spatial")
+            dataset = state.get("dataset")
+            if isinstance(dataset, bool):
+                dataset = None
             if (
                 not view
                 or space not in self.PIN_SPACES
@@ -429,6 +437,8 @@ class Snapshots:
                     "description": str(record.get("description") or view.get("description") or ""),
                     "target": [x, y],
                     "space": space,
+                    # Of several datasets, the one the Snapshot was taken in.
+                    **({"dataset": dataset} if isinstance(dataset, int) else {}),
                     "snapshot": restore_spec(view),
                     # A preview for the pin's tooltip.
                     "thumb": _thumbnail(record),

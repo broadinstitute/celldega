@@ -1,5 +1,6 @@
 """A Landscape's tour, made and given in a notebook: the bar of ``tour_edit``
-(**+**, a caption, Save through the kernel to the tour's file), ``tour_edit``
+(**+**, a caption, Cancel and Escape putting a moved view back, Save turning blue
+and writing the tour's file through the kernel, with the view shown), ``tour_edit``
 switched from Python, the large play button playing the stops with their captions,
 and a second Landscape giving the tour from its file."""
 
@@ -43,6 +44,8 @@ given
 CELLS = {"setup": SETUP, "landscape": "landscape", "given": GIVEN}
 
 CAPTION = "Islets sit among the acini"
+# Longer than the camera takes back to a section's view (0.7 s), and to rest there.
+GLIDE_BACK_MS = 2000
 
 
 def part(notebook, selector, cell="landscape"):
@@ -55,7 +58,10 @@ def stops(notebook) -> int:
 
 def test_a_new_tour_opens_with_an_empty_bar(notebook):
     expect(part(notebook, ".viz-tour-add")).to_be_visible(timeout=120_000)
-    expect(part(notebook, ".viz-tour-status")).to_have_text("No stops yet")
+    expect(part(notebook, ".viz-tour-status")).to_have_text("No sections yet")
+    # Nothing to save or to cancel yet.
+    expect(part(notebook, ".viz-tour-save")).to_have_attribute("data-ready", "false")
+    expect(part(notebook, ".viz-tour-cancel")).to_be_disabled()
     expect(part(notebook, ".viz-tour-preview")).to_be_disabled()
     expect(part(notebook, ".viz-demo-play")).to_be_hidden()
     assert notebook.value("landscape.tour['name']") == "islets"
@@ -83,14 +89,38 @@ def test_a_caption_is_written_in_the_view(notebook):
     notebook.wait_value("landscape.tour_data['stops'][0]['caption']", CAPTION)
 
 
-def test_a_zoomed_view_is_a_second_stop(notebook):
+def zoom_in(notebook):
+    """Zoom the Landscape in with the mouse wheel, the pointer left over it."""
     box = notebook.canvas_box(notebook.output("landscape"))
     notebook.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     for _ in range(4):
         notebook.page.mouse.wheel(0, -250)
         notebook.page.wait_for_timeout(150)
-    # The view is no longer the selected stop's: it can be re-taken from it.
-    expect(part(notebook, ".viz-tour-use-view")).to_be_visible(timeout=20_000)
+
+
+def test_escape_and_cancel_put_a_moved_view_back(notebook):
+    cancel = part(notebook, ".viz-tour-cancel")
+    expect(cancel).to_be_disabled()
+    first = notebook.value("landscape.tour_data['stops'][0]['state']['view']")
+    # The view is no longer the selected section's: it can be cancelled.
+    zoom_in(notebook)
+    expect(cancel).to_be_enabled(timeout=20_000)
+    notebook.page.keyboard.press("Escape")
+    expect(cancel).to_be_disabled(timeout=20_000)
+    # The camera glides back: the view is the section's again once it is there.
+    notebook.page.wait_for_timeout(GLIDE_BACK_MS)
+    zoom_in(notebook)
+    expect(cancel).to_be_enabled(timeout=20_000)
+    cancel.click()
+    expect(cancel).to_be_disabled(timeout=20_000)
+    notebook.page.wait_for_timeout(GLIDE_BACK_MS)
+    assert notebook.value("landscape.tour_data['stops'][0]['state']['view']") == first
+    assert stops(notebook) == 1
+
+
+def test_a_zoomed_view_is_a_second_stop(notebook):
+    zoom_in(notebook)
+    expect(part(notebook, ".viz-tour-cancel")).to_be_enabled(timeout=20_000)
     part(notebook, ".viz-tour-add").click()
     notebook.wait_value("len(landscape.tour_data.get('stops', []))", 2)
     expect(part(notebook, ".viz-tour-status")).to_have_text("2 / 2")
@@ -101,17 +131,37 @@ def test_a_zoomed_view_is_a_second_stop(notebook):
 
 
 def test_save_writes_the_tour_file(notebook):
-    expect(part(notebook, ".viz-tour-unsaved")).to_be_visible()
-    part(notebook, ".viz-tour-save").click()
+    save = part(notebook, ".viz-tour-save")
+    expect(save).to_have_attribute("data-ready", "true")
+    save.click()
     notebook.wait_value("FILE.exists()", True)
     notebook.wait_value("landscape.tour_unsaved", False)
-    expect(part(notebook, ".viz-tour-unsaved")).to_be_hidden()
+    expect(save).to_have_attribute("data-ready", "false")
     saved = notebook.value("json.loads(FILE.read_text())")
     assert saved["celldega_tour"] == 1
     assert saved["name"] == "islets"
     assert [stop["caption"] for stop in saved["stops"]] == [CAPTION, ""]
     assert list(saved)[-1] == "stops"
     assert saved["created"] and saved["updated"] and saved["celldega_version"]
+
+
+def test_save_takes_the_view_shown(notebook):
+    save = part(notebook, ".viz-tour-save")
+    before = notebook.value("landscape.tour_data['stops'][1]['state']['view']['zoom']")
+    zoom_in(notebook)
+    expect(save).to_have_attribute("data-ready", "true", timeout=20_000)
+    save.click()
+    notebook.wait_value(
+        f"landscape.tour_data['stops'][1]['state']['view']['zoom'] > {before!r}", True
+    )
+    notebook.wait_value("landscape.tour_unsaved", False)
+    expect(save).to_have_attribute("data-ready", "false")
+    expect(part(notebook, ".viz-tour-cancel")).to_be_disabled()
+    zoom = notebook.value("landscape.tour_data['stops'][1]['state']['view']['zoom']")
+    assert (
+        notebook.value("json.loads(FILE.read_text())['stops'][1]['state']['view']['zoom']") == zoom
+    )
+    assert stops(notebook) == 2
 
 
 def test_tour_edit_off_gives_the_tour(notebook):

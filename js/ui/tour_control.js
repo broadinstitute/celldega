@@ -7,16 +7,18 @@
 // Made (`tour_edit` on), the same bar is always there, along the bottom of the
 // view, and the view stays the maker's to move in:
 //
-//   Preview | segments ... | + | 3 / 5 | Save
+//   Preview | segments ... | + | 3 / 5 | Cancel | Save
 //
-// "+" adds a stop after the selected one, the view as it is now. A click on a
-// segment selects its stop and shows its view; its caption is then in the view,
-// where it plays, to be written in place, with its details under it. A stop is
-// never changed by moving in the view: "use this view", over the selected
-// segment while the view is not the one it saved, saves the view there now. The
-// × at the segment's corner deletes the stop (Undo, for a few seconds, brings
-// it back), as Delete or Backspace on the segment does; Alt+← and Alt+→ move
-// it. Preview plays the tour as it is, from the selected stop.
+// "+" adds a stop after the selected one, the view as it is now. (The bar
+// calls a stop a section.) A click on a segment selects its stop and shows its
+// view; its caption is then in the view, where it plays, to be written in
+// place, with its details under it. Moving in the view does not change the
+// stop by itself: while the view is not the one the stop saved, Save is blue
+// and takes the view for the stop (and writes the tour), and Cancel, or
+// Escape, puts the view back. The × at the segment's corner deletes the stop
+// (Undo, for a few seconds, brings it back), as Delete or Backspace on the
+// segment does; Alt+← and Alt+→ move it. Preview plays the tour as it is,
+// from its first stop, and returns to the view it started from.
 //
 // What is made is kept in the model's `tour_data` as it is made (so turning
 // `tour_edit` off plays it, saved or not), and Save writes it: Python does,
@@ -48,7 +50,7 @@ import {
 import { add_demo, bar_button } from './viz_demo';
 
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-// How often the view is compared with the selected stop's ("use this view").
+// How often the view is compared with the selected stop's (Save and Cancel).
 const DIRTY_EVERY_MS = 400;
 // How long a deleted stop can be brought back, and a message stays up.
 const UNDO_MS = 5000;
@@ -110,9 +112,11 @@ export const add_tour_control = ({
   const base_options = (tour) => ({
     cursor: false,
     whole_steps: true,
+    // A segment clicked while the tour plays pauses it there.
+    pause_on_pick: true,
     restore: 'before',
     noun: 'tour',
-    part: 'Stop',
+    part: 'Section',
     title: tour_title(tour),
     label: tour_label(tour),
   });
@@ -154,7 +158,7 @@ export const add_tour_control = ({
     preview.textContent = 'Preview';
     const plus = bar_button('viz-tour-add');
     plus.textContent = '+';
-    plus.title = 'Add a stop: the view as it is now';
+    plus.title = 'Add a section: the view as it is now';
     plus.setAttribute('aria-label', plus.title);
     Object.assign(plus.style, { minWidth: '30px', fontSize: '18px' });
     const status = document.createElement('span');
@@ -168,17 +172,19 @@ export const add_tour_control = ({
       fontSize: '14px',
       fontVariantNumeric: 'tabular-nums',
     });
+    // Cancel and Save, side by side in the room of one button. Save is blue
+    // while there is something to save: the view is not the selected
+    // section's any more, or the tour has edits that are not in its file.
+    // Cancel (and Escape) puts the view back to the selected section's.
+    const cancel = bar_button('viz-tour-cancel');
+    cancel.textContent = 'Cancel';
     const save = bar_button('viz-tour-save');
-    // A dot while the tour has edits that are not saved.
-    const dot = document.createElement('span');
-    dot.className = 'viz-tour-unsaved';
-    dot.textContent = '● ';
-    dot.style.fontSize = '9px';
-    dot.style.verticalAlign = 'middle';
-    save.append(dot, 'Save');
+    save.textContent = 'Save';
+    [cancel, save].forEach((button) => {
+      button.style.minWidth = '58px';
+    });
 
-    // Over the selected segment: the × that deletes its stop, at its corner,
-    // and "use this view" (while the view is not the one the stop saved).
+    // Over the selected segment, at its corner: the × that deletes its section.
     const marks = document.createElement('div');
     marks.className = 'viz-tour-marks';
     Object.assign(marks.style, {
@@ -192,7 +198,7 @@ export const add_tour_control = ({
     remove.type = 'button';
     remove.className = 'viz-tour-delete';
     remove.textContent = '×';
-    remove.title = 'Delete this stop';
+    remove.title = 'Delete this section';
     remove.setAttribute('aria-label', remove.title);
     Object.assign(remove.style, {
       position: 'absolute',
@@ -211,33 +217,12 @@ export const add_tour_control = ({
       lineHeight: '1',
       cursor: 'pointer',
     });
-    const use = document.createElement('button');
-    use.type = 'button';
-    use.className = 'viz-tour-use-view';
-    use.textContent = 'use this view';
-    use.title = 'Save the view as it is now in this stop';
-    Object.assign(use.style, {
-      position: 'absolute',
-      top: '-26px',
-      display: 'none',
-      transform: 'translateX(-50%)',
-      padding: '2px 7px',
-      border: '2px solid black',
-      borderRadius: '3px',
-      background: 'white',
-      color: 'black',
-      fontFamily: FONT,
-      fontWeight: '900',
-      fontSize: '11px',
-      lineHeight: '1.2',
-      whiteSpace: 'nowrap',
-      cursor: 'pointer',
-    });
-    marks.append(use, remove);
+    marks.append(remove);
 
     let playing = false;
-    // The view is not the selected stop's.
+    // The view is not the selected section's: Save takes it, Cancel leaves it.
     let dirty = false;
+    let saving = false;
     // A request to the visualization under way: its view is on its way.
     let applying = 0;
     let adding = false;
@@ -262,7 +247,40 @@ export const add_tour_control = ({
       if (!part) return;
       const { offsetLeft: left, offsetWidth: width } = part.button;
       remove.style.left = `${left + width - 10}px`;
-      use.style.left = `${left + width / 2}px`;
+    };
+
+    // Save and Cancel as there is something to save or to put back: redrawn
+    // only when that changes (the view is looked at several times a second).
+    let save_key = null;
+    const dress_save = () => {
+      const unsaved = Boolean(read('tour_unsaved'));
+      const file = tour_file_name(tour());
+      const key = [dirty, unsaved, selected, file].join('|');
+      if (key === save_key) return;
+      save_key = key;
+      const ready = dirty || unsaved;
+      save.dataset.ready = String(ready);
+      Object.assign(
+        save.style,
+        ready
+          ? { background: 'blue', borderColor: 'blue', color: 'white' }
+          : {
+              background: 'white',
+              borderColor: 'rgba(0, 0, 0, 0.35)',
+              color: 'rgba(0, 0, 0, 0.45)',
+            }
+      );
+      save.title = dirty
+        ? `Save this view as section ${selected + 1}, and the tour (${file})`
+        : `Save the tour (${file})`;
+      save.setAttribute('aria-label', save.title);
+      cancel.disabled = !dirty;
+      cancel.style.opacity = dirty ? '1' : '0.4';
+      cancel.style.cursor = dirty ? 'pointer' : 'default';
+      cancel.title = dirty
+        ? `Put the view back to section ${selected + 1} (Esc)`
+        : 'The view is the selected section’s: nothing to cancel';
+      cancel.setAttribute('aria-label', cancel.title);
     };
 
     // What the status shows, redrawn only when it changes: its Undo is not
@@ -291,9 +309,9 @@ export const add_tour_control = ({
         });
         // eslint-disable-next-line no-use-before-define -- called on a click
         back.addEventListener('click', () => undo_delete());
-        status.append('Stop deleted · ', back);
+        status.append('Section deleted · ', back);
       } else if (said) status.textContent = said.text;
-      else status.textContent = stops.length ? count : 'No stops yet';
+      else status.textContent = stops.length ? count : 'No sections yet';
     };
     const say_for = (text, ms = SAID_MS) => {
       if (said) clearTimeout(said.timer);
@@ -343,7 +361,7 @@ export const add_tour_control = ({
         next = false;
       }
       dirty = next;
-      use.style.display = dirty ? '' : 'none';
+      dress_save();
     };
 
     // What the bar shows of the tour as it is: called by the demo whenever it
@@ -365,12 +383,10 @@ export const add_tour_control = ({
       preview.disabled = !stops.length;
       preview.style.opacity = stops.length ? '1' : '0.4';
       preview.title = stops.length
-        ? `Play the tour from ${selected >= 0 ? 'the selected stop' : 'its first stop'}`
-        : 'Add a stop to preview the tour';
+        ? 'Play the tour as it is, from its first section'
+        : 'Add a section to preview the tour';
       preview.setAttribute('aria-label', preview.title);
-      dot.style.display = read('tour_unsaved') ? '' : 'none';
-      save.title = `Save the tour (${tour_file_name(tour())})`;
-      save.setAttribute('aria-label', save.title);
+      dress_save();
       say();
       // A preview shows each stop's caption as it plays: the one being
       // written goes, and is back when the preview is over.
@@ -433,9 +449,9 @@ export const add_tour_control = ({
       show_selected();
       const chosen = stop();
       if (!chosen) return;
-      // On its way, the view is not one to re-take the stop from.
+      // On its way, the view is not one to save in the section.
       dirty = false;
-      use.style.display = 'none';
+      dress_save();
       applying += 1;
       showing += 1;
       const mine = showing;
@@ -456,7 +472,7 @@ export const add_tour_control = ({
         if (Object.keys(rest).length && !gone()) await viz.apply_state(rest);
       } catch (error) {
         console.warn('[tour] could not show the stop', error);
-        say_for('This stop could not be shown');
+        say_for('This section could not be shown');
       } finally {
         applying -= 1;
       }
@@ -514,12 +530,23 @@ export const add_tour_control = ({
       }
     };
 
+    // The selected section takes the view as it is now (Save does this).
     const use_view = async () => {
       if (playing || !stop()) return;
       const at = selected;
       const now = await view_now();
       forget_undo();
       commit(update_stop(tour(), at, now).tour, at);
+    };
+
+    // Cancel, and Escape: the view goes back to the selected section's, and
+    // what was changed in it since (the camera, the genes or clusters, the
+    // layers) is left. Text already kept in the section stays.
+    const cancel_view = () => {
+      check_dirty();
+      if (playing || !dirty || !stop()) return false;
+      select(selected);
+      return true;
     };
 
     const delete_selected = ({ focus = false } = {}) => {
@@ -594,6 +621,26 @@ export const add_tour_control = ({
         say_for(`No kernel answered: downloaded ${tour_file_name(now)}`);
       }, SAVE_REPLY_MS);
     };
+    // Save: what the view shows is what its section saves, then the tour is
+    // written.
+    const save_all = async () => {
+      if (playing || saving) return;
+      check_dirty();
+      if (!dirty || !stop()) {
+        save_tour();
+        return;
+      }
+      saving = true;
+      try {
+        await use_view();
+        save_tour();
+      } catch (error) {
+        console.warn('[tour] could not save the view', error);
+        say_for('The view could not be read');
+      } finally {
+        saving = false;
+      }
+    };
     // Python's answer: tour_saved {id, path}, or tour_error {id, error}.
     const on_message = (msg) => {
       if (!['tour_saved', 'tour_error'].includes(msg?.event)) return;
@@ -606,6 +653,24 @@ export const add_tour_control = ({
         decorate({ playing });
         say_for(`Saved ${msg.path}`);
       } else say_for(`Not saved: ${msg.error}`, 2 * SAID_MS);
+    };
+
+    // Escape cancels what was changed in the view, with the pointer over the
+    // visualization or the keyboard in it: not while text is being written
+    // (Escape leaves the text box) or a section's details are open (Escape
+    // closes them).
+    const on_escape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || playing) return;
+      if (
+        event.target?.closest?.(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+        )
+      )
+        return;
+      const note = demo?.note();
+      if (note?.editing?.() || note?.details_open?.()) return;
+      if (!el.matches(':hover') && !el.contains(document.activeElement)) return;
+      if (cancel_view()) event.preventDefault();
     };
 
     // Delete or Backspace on the selected segment deletes its stop, and
@@ -629,22 +694,22 @@ export const add_tour_control = ({
     demo = add_demo(el, viz, tour_steps(tour()), {
       ...base_options(tour()),
       open: true,
-      extras: { before: [preview], after: [plus, status, save] },
+      extras: { before: [preview], after: [plus, status, cancel, save] },
       on_pick: (index) => select(index),
       on_dress: decorate,
     });
     demo.bar.append(marks);
     demo.timeline.addEventListener('keydown', on_key);
     preview.addEventListener('click', async () => {
-      // From the selected stop's view, which the preview returns to.
+      // The whole tour, from its first stop. (Once the camera is where it
+      // was going: the preview returns to the view it started from.)
       await arrived;
-      if (!playing && tour().stops.length)
-        demo.play(selected >= 0 ? selected : 0);
+      if (!playing && tour().stops.length) demo.play(0);
     });
     plus.addEventListener('click', add);
-    use.addEventListener('click', use_view);
+    cancel.addEventListener('click', cancel_view);
     remove.addEventListener('click', () => delete_selected());
-    save.addEventListener('click', save_tour);
+    save.addEventListener('click', save_all);
     model?.on?.('msg:custom', on_message);
     const on_unsaved = () => decorate({ playing });
     model?.on?.('change:tour_unsaved', on_unsaved);
@@ -655,6 +720,8 @@ export const add_tour_control = ({
     resized?.observe(el);
     const poll = setInterval(check_dirty, DIRTY_EVERY_MS);
     refresh();
+    // (After the caption's own Escape, which the first refresh sets up.)
+    window.addEventListener('keydown', on_escape, true);
 
     return {
       refresh,
@@ -665,6 +732,7 @@ export const add_tour_control = ({
         if (said) clearTimeout(said.timer);
         forget_undo();
         resized?.disconnect();
+        window.removeEventListener('keydown', on_escape, true);
         model?.off?.('msg:custom', on_message);
         model?.off?.('change:tour_unsaved', on_unsaved);
         marks.remove();

@@ -119,7 +119,7 @@ const api = new Function(
     apply_landscape_state, wait_for_operation_by, create_snapshot_api,
     select_genes, revert_gene_selection,
     Layer, TileLayer, build_rotation_state, rotated_size, layout_datasets,
-    dataset_center, dataset_matrix, ini_dataset_grid, dataset_grid_view,
+    dataset_center, dataset_matrix, dataset_shift, ini_dataset_grid, dataset_grid_view,
     grid_frame_size, dataset_grid_extent, refocus_dataset_grid, dataset_categories,
     fit_label_strip, fitted_label, label_zoom_changed,
     on_dataset_cell_click, group_gene_counts, load_group_gene_counts,
@@ -143,6 +143,7 @@ const {
   layout_datasets,
   dataset_center,
   dataset_matrix,
+  dataset_shift,
   ini_dataset_grid,
   dataset_grid_view,
   grid_frame_size,
@@ -932,6 +933,32 @@ describe("stacked (a Yearbook's portraits of datasets)", () => {
     on_dataset_grid_view(viz_state, closer, 550, 400, 'panel-1', replay);
     jest.advanceTimersByTime(500);
     expect(state.focus.mock.calls).toEqual([[1], [2]]);
+  });
+
+  test('a place saved in one dataset is drawn on it, whichever is in focus', async () => {
+    const viz_state = await ini();
+    const state = viz_state.dataset_grid;
+    // A place in the third dataset (u2), in its own coordinates: as far from
+    // that dataset's center as it is drawn, whichever dataset is in focus.
+    const place = [120, 80];
+    const from_center = () => {
+      const [dx, dy] = dataset_shift(viz_state, 2);
+      const [cx, cy] = dataset_center(state, state.entries[2]);
+      return [place[0] + dx - cx, place[1] + dy - cy];
+    };
+    // Not the one in focus: it is drawn beside it, and so is the place.
+    expect(dataset_shift(viz_state, 0)).toEqual([0, 0]);
+    expect(dataset_shift(viz_state, 2)).not.toEqual([0, 0]);
+    const beside = from_center();
+
+    viz_state.show_dataset(2);
+    refocus_dataset_grid(viz_state);
+    // In focus: at its own coordinates.
+    expect(dataset_shift(viz_state, 2)).toEqual([0, 0]);
+    expect(from_center()).toEqual(beside);
+    // A dataset the Landscape does not have, or no datasets side by side.
+    expect(dataset_shift(viz_state, 7)).toEqual([0, 0]);
+    expect(dataset_shift({ obs_store: {} }, 1)).toEqual([0, 0]);
   });
 
   test('a new focus moves every dataset to its center, and the camera by as much', async () => {

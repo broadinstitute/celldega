@@ -82,6 +82,42 @@ def test_snapshots_become_pins_at_their_view_centers(tmp_path):
     assert len(again) == 2 and "Glomerulus (2)" in again
 
 
+def test_a_pin_keeps_the_dataset_its_snapshot_was_taken_in(tmp_path):
+    """A Snapshot of several datasets is of the one in focus: its pin says which, and
+    carries the saved view's source, so the Landscape draws it on that dataset."""
+    snapshot = _view()
+    snapshot["state"]["dataset"] = 2
+    path = write_screenshot(
+        tmp_path / "Crypts.png",
+        [
+            {
+                "image": PNG,
+                "source": {
+                    "widget": "Landscape",
+                    "base_url": "https://example.com/P5",
+                    "options": {
+                        "base_urls": [
+                            {"url": f"https://example.com/{name}"} for name in ("P1", "P2", "P5")
+                        ],
+                        "grid": [1, 3],
+                    },
+                },
+                "snapshot": snapshot,
+            }
+        ],
+        title="Crypts",
+        description="In the third section.",
+    )
+    (pin,) = Snapshots([path]).pins()
+    assert pin["dataset"] == 2
+    assert pin["target"] == [10.0, 20.0]
+    assert pin["snapshot"]["state"]["dataset"] == 2
+    assert pin["snapshot"]["source"]["base_url"] == "https://example.com/P5"
+    # A Snapshot of one dataset names none.
+    (single,) = Snapshots([_snapshot(tmp_path, "Glomerulus", "")]).pins()
+    assert "dataset" not in single
+
+
 def test_a_landscape_takes_pins_at_creation_or_later(tmp_path):
     glom = _snapshot(tmp_path, "Glomerulus", "Podocytes ring the tuft.")
     ls = _landscape(pins=[glom])

@@ -21,10 +21,11 @@ const load = () =>
   new Function(
     'IconLayer',
     'refresh_layer',
+    'dataset_shift',
     `${strip('../ui/control_style.js')}
      ${strip('../deck-gl/layers/pin_layer.js')}
      ${strip('../ui/pins.js')}
-     return { add_pins_control, valid_pins, pin_card_html, PIN_ICON };`
+     return { add_pins_control, valid_pins, pin_card_html, pin_dataset, PIN_ICON };`
   );
 
 const observable = (value) => {
@@ -49,9 +50,16 @@ const PIN = {
   snapshot: { schema: 'celldega.view', kind: 'landscape', state: {} },
 };
 
-const setup = (pins = [PIN], show = false) => {
+// Three datasets side by side, 1000 apart: how far each is drawn from where
+// it is while in focus.
+const shift_from = (viz_state, index) => [
+  (index - viz_state.obs_store.current_dataset_index.get()) * 1000,
+  0,
+];
+
+const setup = (pins = [PIN], show = false, more = {}) => {
   const refresh_layer = jest.fn();
-  const api = load()(IconLayer, refresh_layer);
+  const api = load()(IconLayer, refresh_layer, shift_from);
   const state = { pin_data: pins, show_pins: show };
   const listeners = {};
   const model = {
@@ -69,7 +77,12 @@ const setup = (pins = [PIN], show = false) => {
   const viz_state = {
     model,
     obs_store: { landscape_view: observable('spatial') },
+    ...more,
   };
+  if (more.base_urls) {
+    viz_state.obs_store.current_dataset_index = observable(0);
+    viz_state.obs_store.dataset_switching = observable(false);
+  }
   const layers_obj = {};
   const container = document.createElement('div');
   const restore = jest.fn(async () => ['restored']);
@@ -198,6 +211,104 @@ describe('PINS', () => {
     control.button.click();
     expect(control.list.style.display).toBe('none');
     expect(image_controls.style.display).toBe('');
+  });
+
+  describe('of several datasets', () => {
+    const DATASETS = ['P1', 'P2', 'P5'].map((name) => ({
+      url: `https://data.example/${name}`,
+      short_label: name,
+    }));
+    // A Snapshot taken in the third dataset (P5): its place is in P5's
+    // coordinates.
+    const P5_PIN = {
+      ...PIN,
+      name: 'Crypts',
+      target: [10, 20],
+      snapshot: {
+        ...PIN.snapshot,
+        state: { dataset: 2 },
+        source: { base_url: 'https://data.example/P5/' },
+      },
+    };
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const places = (layers_obj) =>
+      layers_obj.pin_layer.props.data.map((pin) =>
+        layers_obj.pin_layer.props.getPosition(pin)
+      );
+    const rows = (control) =>
+      [...control.list.querySelectorAll('.pins_list_item')].map(
+        (row) => row.textContent
+      );
+
+    test('a pin is of the dataset its Snapshot was taken in', () => {
+      const { api } = setup();
+      // By the Snapshot's URL (whatever the order of the datasets), else by
+      // the position it saved, or the one the pin names.
+      expect(api.pin_dataset(P5_PIN, DATASETS)).toBe(2);
+      expect(api.pin_dataset(P5_PIN, [...DATASETS].reverse())).toBe(0);
+      const by_position = { ...PIN, snapshot: { state: { dataset: 1 } } };
+      expect(api.pin_dataset(by_position, DATASETS)).toBe(1);
+      expect(api.pin_dataset({ ...PIN, dataset: 2 }, DATASETS)).toBe(2);
+      // A Snapshot from before the dataset was a setting names it in what
+      // it observed.
+      const old = {
+        ...PIN,
+        snapshot: { state: {}, observed_state: { dataset: { index: 1 } } },
+      };
+      expect(api.pin_dataset(old, DATASETS)).toBe(1);
+      // One dataset, or a pin that says nothing of its dataset.
+      expect(api.pin_dataset(P5_PIN, DATASETS.slice(0, 1))).toBeNull();
+      expect(api.pin_dataset(PIN, DATASETS)).toBeNull();
+      // A local server's port is new each session.
+      const local = {
+        ...PIN,
+        snapshot: { source: { base_url: 'http://localhost:5001/P2' } },
+      };
+      expect(
+        api.pin_dataset(local, [
+          { url: 'http://localhost:6002/P1' },
+          { url: 'http://localhost:6002/P2' },
+        ])
+      ).toBe(1);
+    });
+
+    test('side by side, a pin stays on its dataset whichever is in focus', async () => {
+      const { viz_state, layers_obj, restore } = setup([P5_PIN], true, {
+        base_urls: DATASETS,
+        dataset_grid: { entries: [] },
+      });
+      // P1 in focus: P5 is drawn two datasets to the right.
+      expect(places(layers_obj)).toEqual([[2010, 20]]);
+      viz_state.obs_store.current_dataset_index.set(2);
+      await tick();
+      expect(places(layers_obj)).toEqual([[10, 20]]);
+      viz_state.obs_store.current_dataset_index.set(1);
+      await tick();
+      expect(places(layers_obj)).toEqual([[1010, 20]]);
+      // Clicked where it is drawn, it opens its Snapshot.
+      layers_obj.pin_layer.props.onClick({
+        object: layers_obj.pin_layer.props.data[0],
+      });
+      await Promise.resolve();
+      expect(restore).toHaveBeenCalledWith(P5_PIN.snapshot);
+    });
+
+    test('one at a time, a pin is drawn while its dataset is shown', async () => {
+      const { viz_state, layers_obj, control } = setup([PIN, P5_PIN], true, {
+        base_urls: DATASETS,
+      });
+      // P1 shown: the pin of P5 is not on this tissue; the list marks it.
+      expect(places(layers_obj)).toEqual([[10, 20]]);
+      expect(layers_obj.pin_layer.props.data[0].name).toBe('Glomerulus');
+      expect(rows(control)).toEqual(['Glomerulus', 'Crypts (P5)']);
+      viz_state.obs_store.current_dataset_index.set(2);
+      await tick();
+      expect(layers_obj.pin_layer.props.data.map((pin) => pin.name)).toEqual([
+        'Glomerulus',
+        'Crypts',
+      ]);
+      expect(rows(control)).toEqual(['Glomerulus', 'Crypts']);
+    });
   });
 
   test("a pin's card shows its name, memo and preview, safely", () => {
